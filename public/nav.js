@@ -162,13 +162,15 @@
       if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
       markCat(a);
     } else if (kind === 'tab') {
-      if (!IDX && typeof go === 'function' && $('app') && document.getElementById('tb')) {
+      var handled = false;
+      if (!IDX && typeof window.AstraGo === 'function' && document.getElementById('tb')) {
         e.preventDefault();
-        go(val);
+        window.AstraGo(val);
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else if (IDX) {
-        try { sessionStorage.setItem('astra_goto', val); } catch (_) {}
+        handled = true;
       }
+      // Inna strona (np. kasyno) albo Bitwy jeszcze się ładują: zapamiętaj zakładkę i otwórz ją po wejściu.
+      if (!handled) { try { sessionStorage.setItem('astra_goto', val); } catch (_) {} }
     }
   }
   side.addEventListener('click', function (e) { act(e); if (e.target.closest('a')) setOpen(false); });
