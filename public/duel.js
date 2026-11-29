@@ -1,0 +1,685 @@
+// ASTRA Konto: logowanie, profil, rankingi, historia oraz opcjonalne bitwy 1v1.
+(() => {
+const codeClean = t => String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+let invite = '';
+try { invite = codeClean(new URLSearchParams(location.search).get('room')); if (invite) sessionStorage.setItem('astra_room', invite); else invite = codeClean(sessionStorage.getItem('astra_room')); } catch (_) {}
+let chatLog = [], lastSend = 0;
+let me = null, prof = null, ch = null, pt = null, tab = 'play', lastK = '';
+let soundOn = false, audioCtx = null;
+const soundPref = () => { try { return localStorage.getItem('astra_snd') === '1'; } catch (_) { return false; } };
+soundOn = soundPref();
+function tone(freq, delay=0, duration=.12, type='sine', volume=.05) {
+  if (!soundOn) return;
+  try {
+    const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+    audioCtx=audioCtx||new AC();if(audioCtx.state==='suspended')audioCtx.resume();
+    const t=audioCtx.currentTime+delay,o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type;o.frequency.setValueAtTime(freq,t);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    o.connect(g);g.connect(audioCtx.destination);o.start(t);o.stop(t+duration+.02);
+  }catch(_){}
+}
+function sfx(kind='click',step=0) {
+  if(!soundOn)return;
+  const seq={
+    click:()=>{tone(900,0,.04,'sine',.05);tone(1400,.012,.03,'sine',.03)},
+    success:()=>[523,659,784,1047].forEach((f,i)=>tone(f,i*.08,.35,'sine',.07)),
+    error:()=>{tone(392,0,.25,'sine',.07);tone(311,.2,.4,'sine',.07)},
+    roll:()=>{tone(500,0,.4,'sine',.05);tone(900,.1,.2,'triangle',.04)},
+    open:()=>{tone(660,0,.12,'sine',.06);tone(990,.1,.2,'sine',.06)},
+    gem:()=>{const f=523.25*Math.pow(2,[0,2,4,7,9,12][step%6]/12);tone(f,0,.18,'sine',.07);tone(f*2,.05,.25,'sine',.04)},
+    boom:()=>{tone(90,0,.6,'sawtooth',.09);tone(160,.05,.3,'triangle',.05)},
+    tick:()=>{tone(700,0,.06,'square',.03)},
+    flip:()=>{tone(300,0,.05,'triangle',.05);tone(520,.04,.07,'triangle',.04)},
+    hit:()=>{tone(220,0,.09,'square',.05);tone(140,.03,.12,'triangle',.05)}
+  };
+  (seq[kind]||seq.click)();
+}
+document.addEventListener('click',ev=>{if(ev.target.closest('button'))sfx('click')});
+const soundButton=document.getElementById('soundToggle');
+if(soundButton){
+  const syncSound=()=>{soundButton.textContent=soundOn?'♫ Dźwięk: wł.':'♫ Dźwięk: wył.';soundButton.setAttribute('aria-pressed',String(soundOn))};
+  syncSound();
+  soundButton.onclick=()=>{soundOn=!soundOn;try{localStorage.setItem('astra_snd',soundOn?'1':'0')}catch(_){}syncSound();if(soundOn)sfx('success')};
+}
+const FACE = '⚀⚁⚂⚃⚄⚅', AV = ['🦊','🐯','🦁','🐼','🐲','🦄','🤖','👾'];
+const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', rejected: 'ODRZUCONE' };
+const app = $('#app');
+const stop = () => { arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) Arena.close(); if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
+
+function authView(mode = 'login') {
+  stop(); friendsStop(); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show(mode);
+}
+
+function recovery() {
+  stop(); app.innerHTML = ''; AstraAuth.recovery(() => { lastK = ''; render(); });
+}
+
+function verifyView() {
+  stop(); app.innerHTML = ''; AstraAuth.verify(me.email);
+}
+
+async function loadProf() {
+  const { data } = await sb.from('profiles').select('*').eq('id', me.id).single();
+  prof = data;
+  if (prof && prof.banned) { AstraAuth.ban(); return; }
+  if (prof) AVU[prof.username] = prof.vip && prof.avatar_url ? prof.avatar_url : '';
+  if (prof && window.AstraNav) AstraNav.update({ name: prof.username, role: prof.role === 'admin' ? 'ADMINISTRATOR' : prof.vip ? 'GRACZ VIP' : 'GRACZ ONLINE', balance: prof.balance, vip: !!prof.vip, admin: prof.role === 'admin', avatar: avH(prof) });
+  const c = $('#chips');
+  if (c && prof) c.innerHTML = '<span class="chip">Saldo: <b>' + prof.balance + '</b> PLN</span>' + (prof.vip ? '<span class="chip" style="border-color:#d6a743;color:#d6a743">✦ VIP</span>' : '') + '<span class="chip">Gry: <b>' + prof.games_played + '</b></span><span class="chip">Wygrane: <b>' + prof.wins + '</b></span>';
+}
+
+async function main() {
+  await loadProf(); await loadAv([prof && prof.username]);
+  if (prof && prof.banned) return;
+  if (!prof) { app.innerHTML = '<div class="card">Nie udało się wczytać profilu. Odśwież stronę.</div>'; return; }
+  AstraAuth.hide(); AstraAuth.watch(me.id);
+  app.innerHTML = '<div class="bar"><div class="who"><span class="av">' + avH(prof) + '</span><b>' + esc(prof.username) + '</b></div><div class="chips" id="chips"></div><button class="btn ghost sm" id="lo">Wyloguj</button></div>' +
+    (prof.banned ? '<div class="card lose">Twoje konto jest zablokowane.</div>' : '') +
+    '<nav class="tabs" id="tb"></nav><div id="view"></div>';
+  $('#lo').onclick = () => sb.auth.signOut();
+  const T = [['play', '⚔ Bitwy'], ['friends', '👥 Znajomi'], ['hist', 'Historia'], ['rank', 'Rankingi'], ['prof', 'Profil'], ['rep', 'Pomoc']];
+  $('#tb').innerHTML = T.map(t => '<button data-t="' + t[0] + '">' + t[1] + '</button>').join('');
+  $('#tb').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
+  let opened = false;
+  if (invite) {
+    const c = invite; invite = ''; try { sessionStorage.removeItem('astra_room'); } catch (_) {}
+    try { const r = await rpc('join_game', { p_code: c }); await loadProf(); openGame(r.game_id); opened = true; } catch (x) { toast(errMsg(x), 1); }
+  }
+  if (!opened) {
+    let saved = ''; try { saved = sessionStorage.getItem(OPEN_KEY) || ''; } catch (_) {}
+    if (saved) { try { const g = await rpc('game_view', { p_game: saved }); if (g && (g.status == 'waiting' || g.status == 'active')) { openGame(saved); opened = true; } } catch (_) {} try { if (!opened) sessionStorage.removeItem(OPEN_KEY); } catch (_) {} }
+  }
+  if (!opened) { let g = ''; try { g = sessionStorage.getItem('astra_goto') || ''; sessionStorage.removeItem('astra_goto'); } catch (_) {} if (['play', 'friends', 'hist', 'rank', 'prof', 'rep'].includes(g)) tab = g; go(tab); }
+  loadProf(); friendsInit().then(updateBadge);
+}
+function go(t) {
+  tab = t; if (window.AstraNav) AstraNav.tab(t); stop(); navShow(true); try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {} setPresence(); resetAv();
+  $('#tb').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == t));
+  ({ play: playView, friends: friendsView, hist: histView, rank: rankView, prof: profView, rep: repView })[t]();
+}
+
+function modeCards() {
+  return (window.Arena ? Arena.GAMES : []).map((g, i) => '<article class="mode-card' + (g.pvp ? ' featured' : '') + '" data-mode="' + g.id + '" tabindex="0" role="button" style="--i:' + i + '" aria-label="' + esc(g.name) + '"><span class="mode-icon">' + g.icon + '</span><span class="mode-status ' + (g.pvp ? 'live' : 'bot') + '">' + (g.pvp ? 'ONLINE 1v1' : 'VS BOT') + '</span><h3>' + esc(g.name) + '</h3><p>' + esc(g.desc) + '</p><b>' + (g.pvp ? 'Utwórz pokój' : 'Graj teraz') + ' <span>→</span></b></article>').join('');
+}
+function arenaCtx() {
+  return {
+    user: { name: prof ? prof.username : 'Ty', avatar: prof ? prof.avatar : '🦊', html: prof ? avH(prof) : '🦊' },
+    getBalance: () => prof ? prof.balance : 0,
+    wallet: async d => { await rpc('casino_wallet_change', { p_delta: d }); await loadProf(); },
+    record: (id, won, profit) => rpc('casino_record_round', { p_game_type: 'duel_' + id, p_won: won, p_profit: profit }),
+    toast, sfx,
+    exit: () => go('play')
+  };
+}
+
+async function playView() {
+  const v = $('#view');
+  let pub = []; try { pub = (await rpc('open_rooms')) || []; await loadAv(pub.map(r => r.host)); } catch (_) {}
+  const { data: open } = await sb.from('games').select('id,room_code,status,stake').in('status', ['waiting', 'active']).order('created_at', { ascending: false });
+  v.innerHTML = '<section class="duel-hero"><div><span class="eyebrow">ASTRA MULTIPLAYER</span><h2>Wybierz przeciwnika.<br><i>Zdobądź zwycięstwo.</i></h2><p>Twórz prywatne pokoje, zapraszaj znajomych i walcz o wirtualne PLN.</p><small class="virtual-note">* PLN to wyłącznie wirtualne punkty w grze — bez wpłat i wypłat.</small></div><div class="duel-emblem">⚔</div></section>' +
+    '<p class="mode-count">Wszystkie gry: ' + (window.Arena ? Arena.GAMES.length : 0) + ' (przewiń w dół)</p><div class="mode-grid">' + modeCards() + '</div>' +
+    '<div class="lobby-grid"><div class="card create-card"><span class="eyebrow">NOWA ROZGRYWKA</span><h3>Stwórz bitwę</h3><p class="mut">Wybierz stawkę i sposób wyboru trybu, a potem wyślij kod pokoju znajomemu.</p><label class="chk"><input type="checkbox" id="pb"> Pokój publiczny (widoczny na liście dla wszystkich)</label><label>Maks. liczba graczy<select id="mp"><option value="2">2 graczy</option><option value="3">3 graczy</option><option value="4">4 graczy</option></select></label><label>Wybór trybu gry<select id="mt"><option value="vote">Głosowanie: obaj musicie zgodzić się na tryb</option><option value="draft">Draft: na zmianę usuwacie tryby, ostatni zostaje</option></select></label><label>Stawka w PLN*<input id="st" type="number" min="0" max="100000" value="50"></label><div class="stake-presets"><button type="button" data-stake="0">0</button><button type="button" data-stake="25">25</button><button type="button" data-stake="50">50</button><button type="button" data-stake="100">100</button><button type="button" data-stake="250">250</button></div><button class="btn" id="cg">＋ Utwórz pokój</button></div>' +
+    '<div class="card join-card"><span class="eyebrow">MASZ KOD ZAPROSZENIA?</span><h3>Dołącz do bitwy</h3><p class="mut">Wpisz kod otrzymany od drugiego gracza.</p><label>Kod pokoju<input id="jc" maxlength="5" autocapitalize="characters" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.18em;font-weight:900;font-size:20px"></label><button class="btn ghost" id="jg">Dołącz do pokoju →</button></div></div>' +
+    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '">Dołącz →</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
+    '<div class="card open-card"><div class="section-head"><div><span class="eyebrow">TWOJE ROZGRYWKI</span><h3>Aktywne bitwy</h3></div><span class="live-count">' + (open ? open.length : 0) + ' aktywne</span></div>' + (open && open.length ? open.map(g => '<div class="row lobby-row"><span><b>🎲 ' + esc(g.room_code) + '</b><small>' + g.stake + ' PLN* · ' + (g.status == 'waiting' ? 'oczekuje na gracza' : 'bitwa w toku') + '</small></span><button class="btn sm" data-g="' + g.id + '">Otwórz →</button></div>').join('') : '<p class="mut empty-state">Nie masz aktywnych bitew. Stwórz pokój i zaproś znajomego!</p>') + '</div>';
+  v.querySelectorAll('[data-mode]').forEach(card => {
+    const run = () => {
+      const id = card.dataset.mode; sfx('open');
+      if (id === 'dice') { const t = $('.create-card'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } return; }
+      if (window.Arena) { window.scrollTo({ top: 0, behavior: 'smooth' }); Arena.open(v, id, arenaCtx()); }
+    };
+    card.onclick = run;
+    card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } };
+  });
+  v.querySelectorAll('[data-stake]').forEach(b => b.onclick = () => { $('#st').value = b.dataset.stake; });
+  const codeInput = $('#jc');
+  codeInput.addEventListener('input', () => { codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
+  $('#cg').onclick = async () => { try { const r = await rpc('create_game', { p_method: $('#mt').value, p_max: +$('#mp').value, p_public: $('#pb').checked, p_stake: Math.floor(+$('#st').value) }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
+  $('#jg').onclick = async () => { try { const r = await rpc('join_game', { p_code: $('#jc').value }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
+  v.querySelectorAll('[data-g]').forEach(b => b.onclick = () => openGame(b.dataset.g));
+  v.querySelectorAll('[data-pj]').forEach(b => b.onclick = async () => { try { const r = await rpc('join_game', { p_code: b.dataset.pj }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); playView(); } });
+  if ($('#pr')) $('#pr').onclick = () => playView();
+}
+
+const OPEN_KEY = 'astra_open_game';
+const navShow = on => { const t = $('#tb'); if (t) t.style.display = on ? '' : 'none'; };
+function openGame(id) {
+  stop(); navShow(false); gk = ''; try { sessionStorage.setItem(OPEN_KEY, id); } catch (_) {} showGame(id);
+  live = {}; ensureChat(); ch = sb.channel('g' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'games', filter: 'id=eq.' + id }, () => showGame(id)).on('broadcast', { event: 'chat' }, m => chatIn(m.payload)).on('broadcast', { event: 'prog' }, m => { live[m.payload.u] = m.payload.s; if (lastG) liveStrip(lastG); }).subscribe();
+  setPresence(); pt = setInterval(() => showGame(id), 2500); // zapasowe odpytywanie, gdy Realtime jest niedostępny
+}
+
+const MODES = { dice_duel: ['🎲', 'Kości'], cards_duel: ['🔢', 'Wyższa karta'], rps_duel: ['✂️', 'Papier, kamień, nożyce'], coin_duel: ['🪙', 'Orzeł czy reszka'], aim_duel: ['🎯', 'Celność'], archery_duel: ['🏹', 'Łucznictwo'], bowling_duel: ['🎳', 'Kręgle'], mines_duel: ['💣', 'Minefield'], bj_duel: ['🃏', 'Blackjack (najbliżej 21)'] };
+const PVP = MODES, ARENA_OF = { aim_duel: 'aim', archery_duel: 'archery', bowling_duel: 'bowling', mines_duel: 'mines', bj_duel: 'bj' };
+const poolFor = n => Object.keys(MODES).filter(m => n == 2 || (m != 'rps_duel' && m != 'coin_duel'));
+const RPS = { r: '✊ Kamień', p: '✋ Papier', s: '✌️ Nożyce' }, COIN = { h: '🦅 Orzeł', t: '🪙 Reszka' };
+const CARD_RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+let gk = '', lastG = null, live = {}, arenaFor = null;
+
+/* ───── Czat pokoju: tylko na żywo (broadcast), bez zapisu w bazie ───── */
+const CHAT_CD = 2500, REACT_CD = 1200, CHAT_MAX = 140, REACTS = ['👍', '🔥', '😂', '😮', '😡', 'GG'];
+let lastReact = 0, burst = [], lockUntil = 0, muted = new Set(), unread = 0, chatOpen = true, chatTick = null, rxMap = {};
+const cleanMsg = t => String(t || '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+const hhmm = () => new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+const blockedIds = () => new Set(((fr && fr.blocked) || []).map(b => b.id));
+
+function chatCleanup() {
+  clearInterval(chatTick); chatTick = null; unread = 0; burst = []; rxMap = {};
+  const L = document.getElementById('reactLayer'); if (L) L.remove();
+}
+
+function ensureChat() {
+  if ($('#roomChat') || !$('#view')) return;
+  const el = document.createElement('div'); el.id = 'roomChat'; el.className = 'card room-chat';
+  el.innerHTML = '<button type="button" class="chat-head" id="chead" aria-expanded="true"><span>💬 Czat pokoju <em id="cunread" hidden></em></span><small>tylko na żywo · nie jest zapisywany · max ' + CHAT_MAX + ' znaków</small></button>' +
+    '<div class="chat-body" id="cbody"><div class="chat-log" id="clog" aria-live="polite"><span class="mut">Kliknij nick gracza, aby wyciszyć go tylko u siebie.</span></div>' +
+    '<div class="chat-react">' + REACTS.map(e => '<button type="button" data-re="' + e + '">' + e + '</button>').join('') + '</div>' +
+    '<div class="chat-row"><input id="cin" maxlength="' + CHAT_MAX + '" placeholder="Napisz do graczy…" autocomplete="off"><button class="btn sm" id="csend" type="button">Wyślij</button></div>' +
+    '<div class="chat-meta"><div class="cd-bar"><i id="cdbar"></i></div><span id="ccount" class="mut">0/' + CHAT_MAX + '</span></div></div>';
+  $('#view').insertAdjacentElement('afterend', el);
+
+  const cin = $('#cin'), csend = $('#csend'), cdbar = $('#cdbar'), ccount = $('#ccount');
+  const send = (raw, isReact) => {
+    const now = Date.now();
+    if (!ch || !me) return;
+    if (now < lockUntil) return toast('Za dużo wiadomości. Odczekaj ' + Math.ceil((lockUntil - now) / 1000) + ' s.', 1);
+    if (isReact ? now - lastReact < REACT_CD : now - lastSend < CHAT_CD) return;
+    const t = cleanMsg(raw); if (!t) return;
+    burst = burst.filter(x => now - x < 12000);
+    if (burst.length >= 6) { lockUntil = now + 8000; return toast('Zwolnij: czat zablokowany na 8 s.', 1); }
+    burst.push(now); if (isReact) lastReact = now; else lastSend = now;
+    try { ch.send({ type: 'broadcast', event: 'chat', payload: { u: me.id, t } }); } catch (_) {}
+    const mp = lastG && lastG.players.find(p => p.id == me.id); if (mp) showMsg(mp, t, true);
+    if (!isReact) { cin.value = ''; ccount.textContent = '0/' + CHAT_MAX; }
+  };
+  const syncCd = () => {
+    const now = Date.now(), left = Math.max(0, CHAT_CD - (now - lastSend)), lock = Math.max(0, lockUntil - now);
+    const wait = Math.max(left, lock);
+    csend.disabled = wait > 0; csend.textContent = wait > 0 ? 'Wyślij (' + Math.ceil(wait / 1000) + ')' : 'Wyślij';
+    cdbar.style.width = wait > 0 ? Math.min(100, wait / (lock ? 8000 : CHAT_CD) * 100) + '%' : '0%';
+    const rl = Math.max(0, REACT_CD - (now - lastReact)) > 0 || lock > 0;
+    el.querySelectorAll('[data-re]').forEach(b => b.disabled = rl);
+  };
+  chatTick = setInterval(syncCd, 150); syncCd();
+  csend.onclick = () => send(cin.value, false);
+  cin.onkeydown = e => { if (e.key == 'Enter') { e.preventDefault(); send(cin.value, false); } };
+  cin.oninput = () => { ccount.textContent = cin.value.length + '/' + CHAT_MAX; };
+  el.querySelectorAll('[data-re]').forEach(b => b.onclick = () => send(b.dataset.re, true));
+  $('#chead').onclick = () => {
+    chatOpen = !chatOpen; $('#cbody').hidden = !chatOpen; $('#chead').setAttribute('aria-expanded', String(chatOpen));
+    if (chatOpen) { unread = 0; $('#cunread').hidden = true; const l = $('#clog'); l.scrollTop = l.scrollHeight; }
+  };
+  $('#clog').onclick = e => {
+    const b = e.target.closest('[data-u]'); if (!b || b.dataset.u == me.id) return;
+    const id = b.dataset.u, pl = lastG && lastG.players.find(p => p.id == id);
+    if (muted.has(id)) { muted.delete(id); toast('Odciszono ' + (pl ? pl.username : 'gracza') + '.'); } else { muted.add(id); toast('Wyciszono ' + (pl ? pl.username : 'gracza') + ' (tylko u Ciebie).'); }
+  };
+  if (chatLog.length) { const l = $('#clog'); l.innerHTML = chatLog.join(''); l.scrollTop = l.scrollHeight; }
+}
+
+// Ochrona po stronie odbiorcy: nawet zmodyfikowany klient nie zaspamuje innych.
+function rxOk(u) {
+  const now = Date.now(), a = (rxMap[u] = (rxMap[u] || []).filter(x => now - x < 10000));
+  if (a.length && now - a[a.length - 1] < 600) return false;
+  if (a.length >= 8) return false;
+  a.push(now); return true;
+}
+
+function floatReact(pl, e) {
+  let L = document.getElementById('reactLayer');
+  if (!L) { L = document.createElement('div'); L.id = 'reactLayer'; L.setAttribute('aria-hidden', 'true'); document.body.appendChild(L); }
+  while (L.children.length >= 10) L.firstChild.remove();
+  const f = document.createElement('div'); f.className = 'react-float' + (e === 'GG' ? ' gg' : '');
+  f.style.left = (6 + Math.random() * 78) + '%';
+  f.innerHTML = '<span>' + esc(e) + '</span><small>' + esc(pl.username) + '</small>';
+  L.appendChild(f); setTimeout(() => f.remove(), 2800);
+}
+
+function showMsg(pl, t, own) {
+  const react = REACTS.includes(t);
+  if (react) floatReact(pl, t);
+  chatLog.push('<div class="cm' + (own ? ' own' : '') + (react ? ' re' : '') + '"><time>' + hhmm() + '</time> <b data-u="' + esc(pl.id) + '" title="' + (own ? '' : 'Kliknij, aby wyciszyć') + '"><span class="av xs">' + avH(pl) + '</span>' + esc(pl.username) + '</b> ' + esc(t) + '</div>');
+  chatLog = chatLog.slice(-50);
+  const l = $('#clog');
+  if (l) { l.innerHTML = chatLog.join(''); l.scrollTop = l.scrollHeight; }
+  if (!own && !chatOpen && !react) { unread++; const u = $('#cunread'); if (u) { u.hidden = false; u.textContent = unread; } }
+}
+
+function chatIn(m) {
+  const pl = lastG && lastG.players.find(p => p.id == (m && m.u)); if (!pl || typeof m.t != 'string' || pl.id == (me && me.id)) return;
+  if (muted.has(pl.id) || blockedIds().has(pl.id) || !rxOk(pl.id)) return;
+  const t = cleanMsg(m.t); if (t) showMsg(pl, t, false);
+}
+
+const liveStrip = g => {
+  const el = $('#pvpLive'); if (!el) return;
+  const R = (g.state && g.state.rolled) || {};
+  el.innerHTML = g.players.map(p => '<span class="chip">' + avH(p) + ' ' + esc(p.username) + ': <b>' + (p.left ? 'wyszedł' : R[p.id] ? '✅ gotowe' : (live[p.id] || 0)) + '</b></span>').join('');
+};
+const pvpCtx = id => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
+  progress: s => { live[me.id] = s; if (ch) { try { ch.send({ type: 'broadcast', event: 'prog', payload: { u: me.id, s } }); } catch (_) {} } if (lastG) liveStrip(lastG); },
+  submit: async s => { try { await rpc('game_submit', { p_game: id, p_score: Math.max(0, Math.round(s)) }); } catch (x) { toast(errMsg(x), 1); } await loadProf(); showGame(id); }
+} });
+
+async function showGame(id) {
+  let g;
+  try { g = await rpc('game_view', { p_game: id }); } catch (x) { toast(errMsg(x), 1); return playView(); }
+  await loadAv(g.players.map(p => p.username));
+  const v = $('#view'); if (!v) return;
+  lastG = g;
+  const mine = g.me, S = g.state || {}, rolled = S.rolled || {}, final = S.final || {}, score = S.score || {};
+  const meP = g.players.find(p => p.id == mine) || {}, alive = g.players.filter(p => !p.left), n = alive.length;
+  const playing = g.status == 'active' && S.phase == 'play', arenaId = ARENA_OF[g.type];
+  const leave = async () => {
+    if (playing && !confirm('Opuszczasz trwającą grę: Twoja stawka przepada. Kontynuować?')) return;
+    try { await rpc('leave_room', { p_game: id }); } catch (x) { toast(errMsg(x), 1); }
+    await loadProf(); go('play');
+  };
+  // Gry zręcznościowe: plansza gry nie może być przerysowywana przy każdej aktualizacji pokoju.
+  if (playing && arenaId && !rolled[mine] && !meP.left) {
+    if (arenaFor !== id) {
+      arenaFor = id; gk = '';
+      v.innerHTML = '<div class="card center"><div class="mut">' + MODES[g.type][0] + ' ' + MODES[g.type][1] + ' · pula ' + g.pot + ' PLN* · wszyscy grają jednocześnie</div><div id="pvpLive" class="chips" style="justify-content:center"></div><button class="btn ghost sm" id="lv">Opuść grę</button></div><div id="pvpArena"></div>';
+      $('#lv').onclick = leave;
+      if (window.Arena) Arena.open($('#pvpArena'), arenaId, pvpCtx(id));
+    }
+    liveStrip(g); return;
+  }
+  if (arenaFor) { if (window.Arena) Arena.close(); arenaFor = null; }
+  const key = JSON.stringify(g); if (key === gk) return; gk = key;
+
+  const nm = u => esc((g.players.find(p => p.id == u) || {}).username || '?');
+  const diceTxt = u => !final[u] ? '' : g.type == 'cards_duel' ? CARD_RANKS[final[u][0] - 2] + ' (' + final[u][0] + ')' : final[u].map(k => FACE[k - 1]).join(' ') + ' = ' + (final[u][0] + final[u][1]);
+  const selecting = g.status == 'active' && S.phase == 'select', mode = MODES[g.type];
+  const sub = p => {
+    if (p.left) return '';
+    if (g.status == 'waiting') return '';
+    if (selecting) return S.method == 'draft' ? (S.turn == p.id ? '⏳ wybiera' : '') : (S.picks && S.picks[p.id] ? MODES[S.picks[p.id]][0] + ' ' + MODES[S.picks[p.id]][1] : '…');
+    if (g.type == 'rps_duel' || g.type == 'coin_duel') return 'Punkty: ' + (score[p.id] || 0) + (g.status == 'active' && rolled[p.id] ? ' · ✅' : '');
+    if (g.type == 'dice_duel' || g.type == 'cards_duel') return g.status == 'finished' ? diceTxt(p.id) : (rolled[p.id] ? '✅ rzucił' : '…');
+    return g.status == 'finished' ? (final[p.id] != null ? 'Wynik: ' + final[p.id] : '') : (rolled[p.id] ? '✅ oddał wynik' : '…');
+  };
+  const title = g.status == 'waiting' ? 'Poczekalnia' : selecting ? 'Wybór trybu · ' + (S.method == 'draft' ? 'draft' : 'głosowanie') : (mode ? mode[0] + ' ' + mode[1] : 'Pokój');
+  let h = '<div class="card center"><div class="mut">' + title + ' · pula ' + g.pot + ' PLN* · ' + n + '/' + g.max + ' graczy</div><div class="code">' + esc(g.code) + '</div>' +
+    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑' : '') + (p.left ? ' · wyszedł' : '') + '</b><div class="dice">' + sub(p) + '</div></div>').join('') + '</div>';
+  if (g.status == 'waiting') {
+    h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
+      (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button>';
+  } else if (selecting) {
+    const pool = poolFor(n), rem = S.method == 'draft' ? (S.remaining || pool) : pool, myTurn = S.turn == mine;
+    h += S.method == 'draft' ? '<p>' + (myTurn ? '<b>Twoja kolej: usuń jeden tryb.</b>' : 'Teraz usuwa: <b>' + nm(S.turn) + '</b>.') + ' Zostanie ostatni.</p>' : '<p>Wskaż tryb. Gra ruszy, gdy <b>wszyscy</b> wybiorą ten sam. Wybory widzicie na żywo, swój możesz zmienić.</p>';
+    h += '<div class="stake-presets">' + pool.map(m => {
+      const out = !rem.includes(m), voters = g.players.filter(p => S.picks && S.picks[p.id] == m).map(p => avH(p)).join(''), picked = S.method != 'draft' && S.picks && S.picks[mine] == m;
+      const dis = S.method == 'draft' ? (out || !myTurn) : false;
+      return '<button type="button" class="btn ' + (picked ? '' : 'ghost') + '" data-sel="' + m + '"' + (dis ? ' disabled' : '') + (out ? ' style="opacity:.4;text-decoration:line-through"' : '') + '>' + MODES[m][0] + ' ' + MODES[m][1] + (voters ? ' ' + voters : '') + (out && S.bans && S.bans[m] ? ' (✕ ' + nm(S.bans[m]) + ')' : '') + '</button>';
+    }).join(' ') + '</div><p><button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button> ' + (g.idle ? '<button class="btn" id="kk">⏱ Anuluj nieaktywny pokój</button>' : '') + '</p>';
+  } else if (g.status == 'active') {
+    if (S.last_tie) h += '<p class="mut">Remis (' + S.last_tie.sum + '): rzucacie jeszcze raz.</p>';
+    if (S.last) h += '<p class="mut">Ostatnia runda: ' + g.players.map(p => nm(p.id) + ' ' + (g.type == 'rps_duel' ? RPS : COIN)[S.last.moves[p.id]]).join(' · ') + (S.last.coin ? ' · wypadło: ' + COIN[S.last.coin] : '') + '</p>';
+    if (g.type == 'rps_duel' || g.type == 'coin_duel') {
+      const o = g.type == 'rps_duel' ? RPS : COIN;
+      h += '<p class="mut">' + (g.type == 'rps_duel' ? 'Do 3 punktów.' : 'Typuj wynik rzutu monetą. Do 2 punktów; gdy obaj trafiacie albo pudłujecie, runda się powtarza.') + '</p>' + (rolled[mine] ? '<p>Czekam na ruch przeciwnika…</p>' : Object.keys(o).map(k => '<button class="btn" data-mv="' + k + '">' + o[k] + '</button>').join(' ') + ' ');
+    } else if (g.type == 'dice_duel' || g.type == 'cards_duel') {
+      h += rolled[mine] ? '<p>Czekam na pozostałych graczy…</p>' : '<button class="btn" id="rl">' + (g.type == 'cards_duel' ? '🔢 Dobierz kartę' : '🎲 Rzuć kośćmi') + '</button> ';
+    } else h += '<p>✅ Twój wynik został zapisany. Czekam na pozostałych graczy…</p>';
+    h += '<button class="btn ghost" id="lv">Opuść grę</button>' + (g.idle ? ' <button class="btn" id="kk">⏱ Wyrzuć nieaktywnych</button>' : '');
+  }
+  if (g.status == 'finished') {
+    const win = g.players.filter(p => p.result == 'win'), iWon = meP.result == 'win', gain = win.length ? Math.floor(g.pot / win.length) - g.stake : 0;
+    h += '<h2 class="' + (iWon ? 'win' : 'lose') + '">' + (iWon ? 'Wygrana! +' + gain : 'Przegrana −' + g.stake) + ' PLN*' + (win.length > 1 ? ' (remis, pula dzielona)' : '') + '</h2><p class="mut">Zwycięża: ' + win.map(p => esc(p.username)).join(', ') + '</p><p><button class="btn" id="rm">🔁 ' + (S.rematch_id ? 'Dołącz do rewanżu' : 'Rewanż') + '</button> <button class="btn ghost" id="bk">Wróć do lobby</button></p>';
+  }
+  if (g.status == 'cancelled') h += '<p>Pokój zamknięty, stawki zwrócone.</p><button class="btn" id="bk">Wróć</button>';
+  v.innerHTML = h + '</div>';
+  if (g.status == 'waiting') inviteBox(g, v);
+  const act = (fn, a) => async () => { try { await rpc(fn, a); } catch (x) { toast(errMsg(x), 1); } await loadProf(); gk = ''; showGame(id); };
+  if ($('#st')) $('#st').onclick = act('start_room', { p_game: id });
+  if ($('#lv')) $('#lv').onclick = leave;
+  if ($('#kk')) $('#kk').onclick = act('kick_idle', { p_game: id });
+  if ($('#rm')) $('#rm').onclick = async () => { try { const r = await rpc('rematch', { p_game: id }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
+  if ($('#cp')) $('#cp').onclick = async () => {
+    const url = location.origin + '/duel.html?room=' + g.code;
+    try { if (navigator.share) { await navigator.share({ title: 'ASTRA Bitwy', text: 'Dołącz do mojej bitwy! Kod: ' + g.code, url }); return; } } catch (_) { return; }
+    try { await navigator.clipboard.writeText(url); toast('Link skopiowany. Wyślij go znajomym.'); } catch (_) { toast('Kod pokoju: ' + g.code); }
+  };
+  if ($('#rl')) $('#rl').onclick = act('game_roll', { p_game: id });
+  if ($('#bk')) $('#bk').onclick = () => go('play');
+  v.querySelectorAll('[data-sel]').forEach(b => b.onclick = act('room_select', { p_game: id, p_mode: b.dataset.sel }));
+  v.querySelectorAll('[data-mv]').forEach(b => b.onclick = act('game_move', { p_game: id, p_move: b.dataset.mv }));
+  if (g.status == 'finished') loadProf(); else if (g.status == 'cancelled') { stop(); loadProf(); }
+}
+
+async function histView() {
+  const v = $('#view');
+  v.innerHTML = '<div class="card"><div class="tabs"><button data-f="">Wszystkie</button><button data-f="win">Wygrane</button><button data-f="loss">Przegrane</button></div><div class="tw" id="hl">Ładowanie…</div></div>';
+  const load = async f => {
+    v.querySelectorAll('[data-f]').forEach(b => b.classList.toggle('on', b.dataset.f == f));
+    let q = sb.from('my_history').select('*').order('finished_at', { ascending: false }).limit(100);
+    if (f) q = q.eq('result', f);
+    const [{ data, error }, casino] = await Promise.all([q, sb.from('casino_rounds').select('*').order('created_at', { ascending: false }).limit(100)]);
+    if (error) return toast(errMsg(error), 1);
+    if (casino.error) return toast(errMsg(casino.error), 1);
+    const rows = [...(data || []).map(r => ({ ...r, kind: 'battle', date: r.finished_at })), ...(casino.data || []).map(r => ({ ...r, kind: 'casino', date: r.created_at, result: r.won ? 'win' : 'loss', chips: r.profit, opponent: '—' }))].filter(r => !f || r.result === f).sort((a,b) => new Date(b.date)-new Date(a.date)).slice(0,100);
+    $('#hl').innerHTML = rows.length ? '<table><tr><th>Tryb / gra</th><th>Przeciwnik</th><th>Wynik</th><th>Zmiana</th><th>Data</th></tr>' + rows.map(r => '<tr><td>' + (r.kind === 'battle' ? 'Bitwa · ' + ((PVP[r.game_type] || [])[1] || 'Kości 1v1') : String(r.game_type).startsWith('duel_') ? 'Bitwa vs Bot · ' + esc(((window.Arena && Arena.GAMES.find(g => 'duel_' + g.id === r.game_type)) || {}).name || r.game_type) : 'Kasyno · ' + esc(r.game_type)) + '</td><td>' + esc(r.opponent || '—') + '</td><td class="' + (r.result == 'win' ? 'win' : 'lose') + '">' + (r.result == 'win' ? 'Wygrana' : 'Przegrana') + '</td><td>' + (r.chips > 0 ? '+' : '') + r.chips + '</td><td>' + fdate(r.date) + '</td></tr>').join('') + '</table>' : '<p class="mut">Brak rozegranych gier.</p>';
+  };
+  v.querySelectorAll('[data-f]').forEach(b => b.onclick = () => load(b.dataset.f));
+  load('');
+}
+
+async function rankView() {
+  const v = $('#view'), L = [['balance', '💰', 'TOP wspólnego balansu', 'PLN'], ['wins', '🏆', 'TOP zwycięstw (gry + bitwy)', 'wygr.'], ['games_played', '🎮', 'TOP rozegranych gier (gry + bitwy)', 'gier'], ['casino_profit', '📈', 'TOP zysku z gier kasyna', 'PLN'], ['casino_games_played', '🎰', 'TOP rund kasyna', 'rund']];
+  v.innerHTML = '<div class="grid2 rk-grid">' + L.map(l => '<div class="card rk-card"><div class="rk-title"><span>' + l[1] + '</span><h3>' + l[2] + '</h3></div><div id="rk_' + l[0] + '" class="rk-list"><p class="mut">Ładowanie…</p></div></div>').join('') + '</div>';
+  const medal = ['🥇', '🥈', '🥉'], fmt = (n, k) => (k == 'casino_profit' && n > 0 ? '+' : '') + Number(n || 0).toLocaleString('pl-PL');
+  await Promise.all(L.map(async ([k, , , unit]) => {
+    const { data, error } = await sb.from('leaderboard').select('*').order(k, { ascending: false }).limit(20);
+    if (!$('#rk_' + k)) return;
+    if (error) { $('#rk_' + k).innerHTML = '<p class="lose">Błąd</p>'; return; }
+    await loadAv(data.map(r => r.username));
+    if (!$('#rk_' + k)) return;
+    $('#rk_' + k).innerHTML = data.length ? data.map((r, i) => '<div class="rk-row' + (i < 3 ? ' top top' + (i + 1) : '') + (prof && r.username == prof.username ? ' me' : '') + '"><span class="rk-pos">' + (medal[i] || i + 1) + '</span><span class="av rk-av">' + avH(r) + '</span><b class="rk-name">' + esc(r.username) + (prof && r.username == prof.username ? '<small>TY</small>' : '') + '</b><span class="rk-val ' + (k == 'casino_profit' ? (r[k] < 0 ? 'neg' : r[k] > 0 ? 'pos' : '') : '') + '">' + fmt(r[k], k) + ' <small>' + unit + '</small></span></div>').join('') : '<p class="mut">Brak danych.</p>';
+  }));
+}
+
+function profView() {
+  const v = $('#view'), p = prof, wr = p.games_played ? Math.round(p.wins / p.games_played * 100) : 0;
+  v.innerHTML = '<div class="grid2"><div class="card"><h3>Profil</h3><div class="avs">' + AV.map(a => '<button data-a="' + a + '" class="' + (a == p.avatar ? 'on' : '') + '">' + a + '</button>').join('') + '</div><label>Nick<input id="pn" maxlength="16" value="' + esc(p.username) + '"></label><button class="btn" id="ps">Zapisz</button>' +
+    '<p class="mut">Dołączono: ' + fdate(p.created_at) + '</p>' + (p.vip ? '<p style="color:#d6a743;font-weight:800">✦ Ranga VIP aktywna · dzienny bonus +250 PLN na stronie głównej</p>' : '<div class="vip-info"><b>✦ VIP na zawsze za 20 PLN</b> — dzienny bonus +250 PLN. Link do płatności (tipply) wkrótce.</div>') + '<div class="chips"><span class="chip">Gry: <b>' + p.games_played + '</b></span><span class="chip">Wygrane: <b>' + p.wins + '</b></span><span class="chip">Przegrane: <b>' + p.losses + '</b></span><span class="chip">Win rate: <b>' + wr + '%</b></span><span class="chip">Saldo: <b>' + p.balance + '</b> PLN*</span></div></div>' +
+    '<div class="card"><h3>Zmiana hasła</h3><label>Nowe hasło<input id="np" type="password" autocomplete="new-password"></label><button class="btn" id="pc">Zmień hasło</button></div>' + avatarCard(p) + '</div>';
+  avatarHandlers();
+  let av = p.avatar;
+  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; v.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('on', x == b)); });
+  $('#ps').onclick = async () => {
+    const u = $('#pn').value.trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(u)) return toast('Nick: 3–16 znaków (litery, cyfry, _).', 1);
+    const { error } = await sb.from('profiles').update({ username: u, avatar: av }).eq('id', me.id);
+    if (error) return toast(errMsg(error), 1);
+    toast('Zapisano.'); await loadProf(); main();
+  };
+  $('#pc').onclick = async () => {
+    const pw = $('#np').value;
+    if (pw.length < 8) return toast('Hasło musi mieć co najmniej 8 znaków.', 1);
+    const { error } = await sb.auth.updateUser({ password: pw });
+    toast(error ? errMsg(error) : 'Hasło zmienione.', !!error); $('#np').value = '';
+  };
+}
+
+async function repView() {
+  const v = $('#view');
+  const { data: hist } = await sb.from('my_history').select('game_id,game_type,finished_at').order('finished_at', { ascending: false }).limit(20);
+  const { data: reports, error: reportsError } = await sb.from('reports').select('*,report_messages(*)').order('created_at', { ascending: false });
+  if (reportsError) { v.innerHTML = '<div class="card"><p class="lose">Nie udało się pobrać zgłoszeń: ' + esc(errMsg(reportsError)) + '</p></div>'; return; }
+  const active = (reports || []).find(r => r.status === 'new' || r.status === 'in_progress');
+  const formMarkup = active
+    ? '<div class="notice-limit"><b>Masz już otwarte zgłoszenie #' + active.id + '.</b><p>Możesz dopisać wiadomość w istniejącym zgłoszeniu. Kolejne zgłoszenie będzie możliwe po zamknięciu obecnego przez administrację.</p></div>'
+    : '<form id="rf"><label>Tytuł<input name="t" maxlength="120" required minlength="3"></label><label>Kategoria<select name="c"><option value="game">Problem z grą</option><option value="balance">Saldo / wirtualne PLN</option><option value="account">Konto i profil</option><option value="opp">Gracz / zachowanie</option></select></label><label>Priorytet<select name="pr"><option value="normal">Normalny</option><option value="low">Niski</option><option value="high">Wysoki</option></select></label><label>Powiązana bitwa (opcjonalnie)<select name="g"><option value="">—</option>' + (hist || []).map(h => '<option value="' + h.game_id + '">' + esc((PVP[h.game_type] || [])[1] || h.game_type) + ' · ' + fdate(h.finished_at) + '</option>').join('') + '</select></label><label>Opis<textarea name="d" required minlength="5" maxlength="4000"></textarea></label><button class="btn" type="submit">Wyślij zgłoszenie</button></form>';
+  v.innerHTML = '<div class="report-layout"><div class="card"><span class="eyebrow">CENTRUM POMOCY</span><h3>🐛 Zgłoś problem</h3><p class="mut">Jedno otwarte zgłoszenie na konto. Odpowiedź administratora pojawi się poniżej.</p>' + formMarkup + '</div><div class="card"><span class="eyebrow">TWOJE KONTO</span><h3>Moje zgłoszenia</h3><div id="rl">Ładowanie…</div></div></div>';
+  if ($('#rf')) $('#rf').onsubmit = async ev => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const title = (f.get('t') || '').trim(), description = (f.get('d') || '').trim();
+    if (title.length < 3 || description.length < 5) return toast('Uzupełnij tytuł i opis (min. 3 i 5 znaków).', 1);
+    const btn = ev.target.querySelector('button[type="submit"]'); btn.disabled = true;
+    const { error } = await sb.from('reports').insert({ user_id: me.id, title, description, category: f.get('c'), priority: f.get('pr'), game_id: f.get('g') || null });
+    if (error) { btn.disabled = false; return toast(error.code == '23505' ? 'Masz już otwarte zgłoszenie.' : errMsg(error), 1); }
+    sfx('success'); toast('Zgłoszenie wysłane.'); repView();
+  };
+  $('#rl').innerHTML = reports && reports.length ? reports.map(r => '<article class="report-item"><div class="report-top"><div><span class="badge ' + r.status + '">' + STL[r.status] + '</span> <b>#' + r.id + ' ' + esc(r.title) + '</b></div><time>' + fdate(r.created_at) + '</time></div><div class="msg">' + esc(r.description) + '</div>' + (r.report_messages || []).sort((a, b) => a.id - b.id).map(m => '<div class="msg ' + (m.is_admin ? 'adm' : '') + '">' + (m.is_admin ? '<b>Administrator:</b> ' : '<b>Ty:</b> ') + esc(m.body) + '</div>').join('') + (r.status === 'new' || r.status === 'in_progress' ? '<div class="report-reply"><input data-r="' + r.id + '" placeholder="Napisz wiadomość…" maxlength="2000"><button class="btn sm" data-s="' + r.id + '">Wyślij</button></div>' : '<p class="mut report-closed">Zgłoszenie zamknięte</p>') + '<button class="btn danger sm" data-del="' + r.id + '">Usuń zgłoszenie</button></article>').join('') : '<p class="mut empty-state">Nie masz jeszcze zgłoszeń.</p>';
+  v.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => {
+    const id = +b.dataset.s, body = v.querySelector('[data-r="' + id + '"]').value.trim();
+    if (!body) return;
+    const { error } = await sb.from('report_messages').insert({ report_id: id, author_id: me.id, body });
+    if (error) return toast(errMsg(error), 1);
+    sfx('success'); repView();
+  });
+  v.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    const id = +b.dataset.del;
+    if (!confirm('Usunąć to zgłoszenie wraz z historią wiadomości? Tej operacji nie można cofnąć.')) return;
+    b.disabled = true;
+    const { error } = await sb.from('reports').delete().eq('id', id).eq('user_id', me.id);
+    if (error) { b.disabled = false; return toast(errMsg(error), 1); }
+    sfx('success'); toast('Zgłoszenie usunięte.'); repView();
+  });
+}
+
+/* ───── Avatary (emoji albo zdjęcie/GIF dla VIP) ───── */
+const AVU = {};
+function avH(o) {
+  const u = o && AVU[o.username || o.name];
+  return u ? '<img class="av-img" alt="" decoding="async" src="' + esc(u) + '">' : esc(o && o.avatar);
+}
+async function loadAv(names) {
+  const need = [...new Set((names || []).filter(n => n && !(n in AVU)))];
+  for (let i = 0; i < need.length; i += 60) {
+    const part = need.slice(i, i + 60); part.forEach(n => AVU[n] = '');
+    try { Object.assign(AVU, (await rpc('avatar_urls', { p_names: part })) || {}); } catch (_) { part.forEach(n => delete AVU[n]); }
+  }
+}
+const resetAv = () => { Object.keys(AVU).forEach(k => delete AVU[k]); if (prof) AVU[prof.username] = prof.vip && prof.avatar_url ? prof.avatar_url : ''; };
+
+async function squareBlob(file, size) {
+  const bmp = await createImageBitmap(file), s = Math.min(bmp.width, bmp.height);
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
+  const b = await new Promise(r => c.toBlob(r, 'image/webp', .88));
+  if (!b) throw new Error('bad_image');
+  return b;
+}
+async function uploadAvatar(file) {
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error('bad_image');
+  let blob = file, ext = file.type.split('/')[1].replace('jpeg', 'jpg');
+  if (file.type === 'image/gif') { if (file.size > 2 * 1024 * 1024) throw new Error('image_too_big'); }
+  else { blob = await squareBlob(file, 256); ext = blob.type === 'image/webp' ? 'webp' : 'png'; }
+  if (blob.size > 2 * 1024 * 1024) throw new Error('image_too_big');
+  const name = Date.now() + '.' + ext, path = me.id + '/' + name, bucket = sb.storage.from('avatars');
+  const { error } = await bucket.upload(path, blob, { contentType: blob.type, cacheControl: '31536000', upsert: false });
+  if (error) throw (/row-level|policy|unauthorized/i.test(error.message || '') ? new Error('vip_required') : error);
+  await rpc('set_avatar_url', { p_url: bucket.getPublicUrl(path).data.publicUrl });
+  try { const { data } = await bucket.list(me.id); const old = (data || []).filter(f => f.name !== name).map(f => me.id + '/' + f.name); if (old.length) await bucket.remove(old); } catch (_) {}
+}
+function avatarCard(p) {
+  if (!p.vip) return '<div class="card vip-lock"><h3>🔒 Własny avatar</h3><div class="av-prev"><span class="av big">' + avH(p) + '</span></div><p class="mut">Zdjęcie lub animowany GIF jako avatar to funkcja rangi <b style="color:#d6a743">✦ VIP</b>. Do tego czasu możesz używać emoji.</p></div>';
+  return '<div class="card"><h3>✦ Avatar VIP</h3><div class="av-prev"><span class="av big" id="avPrev">' + avH(p) + '</span></div>' +
+    '<p class="mut">Wgraj zdjęcie lub GIF (PNG, JPG, WebP, GIF · max 2 MB). Zdjęcia są przycinane do kwadratu 256×256, GIF-y zachowują animację. Widzą go wszyscy gracze w pokojach, czacie i rankingach.</p>' +
+    '<input type="file" id="avf" accept="image/png,image/jpeg,image/webp,image/gif" hidden><button class="btn" id="avu" type="button">📷 Wybierz plik</button> ' + (p.avatar_url ? '<button class="btn ghost" id="avd" type="button">Usuń zdjęcie</button>' : '') + '</div>';
+}
+function avatarHandlers() {
+  const f = $('#avf'), u = $('#avu'), d = $('#avd');
+  if (u && f) {
+    u.onclick = () => f.click();
+    f.onchange = async () => {
+      const file = f.files && f.files[0]; if (!file) return;
+      u.disabled = true; u.textContent = 'Wysyłanie…';
+      try { await uploadAvatar(file); toast('Avatar zapisany.'); await loadProf(); resetAv(); profView(); }
+      catch (x) { toast(errMsg(x), 1); u.disabled = false; u.textContent = '📷 Wybierz plik'; }
+      f.value = '';
+    };
+  }
+  if (d) d.onclick = async () => {
+    d.disabled = true;
+    try { await rpc('set_avatar_url', { p_url: null }); try { const b = sb.storage.from('avatars'), { data } = await b.list(me.id); if (data && data.length) await b.remove(data.map(x => me.id + '/' + x.name)); } catch (_) {} toast('Zdjęcie usunięto.'); await loadProf(); resetAv(); profView(); }
+    catch (x) { toast(errMsg(x), 1); d.disabled = false; }
+  };
+}
+
+/* ───── Znajomi: zaproszenia, blokowanie, obecność online, zaproszenia do pokoju ───── */
+let fr = null, frAt = 0, pres = null, online = {}, frCh = null, frPoll = null, frMode = 'list', sugT = null;
+const invSeen = new Set();
+const invisible = () => { try { return localStorage.getItem('astra_invis') === '1'; } catch (_) { return false; } };
+const stOf = id => { const a = online[id]; return a && a.length ? (a[a.length - 1].st || 'online') : ''; };
+const stTxt = s => s === 'game' ? 'w grze' : s ? 'online' : 'offline';
+const dotH = s => '<i class="dot ' + (s === 'game' ? 'game' : s ? 'on' : '') + '" title="' + stTxt(s) + '"></i>';
+const frNames = () => fr ? [...fr.friends, ...fr.incoming, ...fr.outgoing, ...fr.blocked].map(x => x.username) : [];
+
+async function friendsLoad(force) {
+  if (!force && fr && Date.now() - frAt < 15000) return fr;
+  fr = await rpc('friends_overview'); frAt = Date.now(); updateBadge(); checkInvites();
+  return fr;
+}
+function updateBadge() {
+  const n = fr ? fr.incoming.length + fr.invites.length : 0, b = document.querySelector('#tb [data-t="friends"]');
+  if (window.AstraNav) AstraNav.badge('friends', n);
+  if (b) b.innerHTML = '👥 Znajomi' + (n ? ' <span class="nbadge">' + n + '</span>' : '');
+}
+async function friendsRefresh() {
+  try {
+    const before = fr ? JSON.stringify(fr) : '';
+    await friendsLoad(true);
+    const s = document.activeElement;
+    if (tab === 'friends' && $('#frRoot') && !(s && s.id === 'fs') && JSON.stringify(fr) !== before) { await loadAv(frNames()); renderFriends(); }
+  } catch (_) {}
+}
+function checkInvites() {
+  if (!fr) return;
+  fr.invites.forEach(inv => { if (!invSeen.has(inv.id)) { invSeen.add(inv.id); showInvite(inv); } });
+}
+function showInvite(inv) {
+  let B = document.getElementById('invBanner');
+  if (!B) { B = document.createElement('div'); B.id = 'invBanner'; document.body.appendChild(B); }
+  const d = document.createElement('div'); d.className = 'inv-card';
+  d.innerHTML = '<div><b>' + esc(inv.from) + '</b> zaprasza Cię do bitwy<small>Kod pokoju: ' + esc(inv.code) + '</small></div><div class="inv-act"><button class="btn sm" data-j type="button">Dołącz</button><button class="btn ghost sm" data-x type="button" aria-label="Odrzuć">✕</button></div>';
+  const done = () => { d.remove(); rpc('friend_invite_dismiss', { p_id: inv.id }).catch(() => {}); if (fr) { fr.invites = fr.invites.filter(i => i.id != inv.id); updateBadge(); } };
+  d.querySelector('[data-j]').onclick = async () => { try { const r = await rpc('join_game', { p_code: inv.code }); done(); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); done(); } };
+  d.querySelector('[data-x]').onclick = done;
+  B.appendChild(d); sfx('open'); setTimeout(() => d.remove(), 60000);
+}
+
+function startPresence() {
+  if (pres || !me) return;
+  pres = sb.channel('astra-online', { config: { presence: { key: me.id } } })
+    .on('presence', { event: 'sync' }, () => { online = pres ? pres.presenceState() : {}; if (tab === 'friends' && $('#flist')) renderFriendList(); })
+    .subscribe(s => { if (s === 'SUBSCRIBED') setPresence(); });
+}
+function setPresence() { if (pres) { try { pres.track({ st: ch ? 'game' : 'online', t: Date.now() }); } catch (_) {} } }
+function stopPresence() { if (pres) { try { sb.removeChannel(pres); } catch (_) {} pres = null; online = {}; } }
+
+async function friendsInit() {
+  if (frCh || !me) return;
+  try { await friendsLoad(true); } catch (_) {}
+  frCh = sb.channel('fr-' + me.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => friendsRefresh())
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'friend_invites', filter: 'to_user=eq.' + me.id }, () => friendsRefresh())
+    .subscribe();
+  frPoll = setInterval(friendsRefresh, 30000);
+  if (!invisible()) startPresence();
+}
+function friendsStop() {
+  if (frCh) { try { sb.removeChannel(frCh); } catch (_) {} frCh = null; }
+  clearInterval(frPoll); stopPresence(); fr = null; invSeen.clear();
+  const B = document.getElementById('invBanner'); if (B) B.remove();
+}
+
+const frSort = (a, b) => (stOf(b.id) ? 1 : 0) - (stOf(a.id) ? 1 : 0) || a.username.localeCompare(b.username);
+const frRow = (f, i) => {
+  const st = stOf(f.id), wr = f.games ? Math.round(f.wins / f.games * 100) : 0;
+  return '<div class="row fr-row"><span class="fr-who"><span class="av">' + avH(f) + '</span><span><b>' + (i != null ? (i + 1) + '. ' : '') + dotH(st) + esc(f.username) + (f.vip ? ' <em class="vipt">✦ VIP</em>' : '') + '</b><small>' + stTxt(st) + ' · ' + f.wins + ' wygranych · ' + wr + '% win rate · ' + f.balance + ' PLN*</small></span></span>' +
+    '<span class="fr-act"><button class="btn sm" data-battle="' + f.id + '" title="Utwórz pokój i zaproś">⚔ Zaproś</button><button class="btn ghost sm" data-rm="' + f.id + '" title="Usuń ze znajomych">🗑</button><button class="btn ghost sm" data-bl="' + f.id + '" title="Zablokuj">🚫</button></span></div>';
+};
+function renderFriendList() {
+  const el = $('#flist'); if (!el || !fr) return;
+  let list = [...fr.friends];
+  if (frMode === 'rank') list.sort((a, b) => b.balance - a.balance); else list.sort(frSort);
+  const on = fr.friends.filter(f => stOf(f.id)).length;
+  const cnt = $('#fcount'); if (cnt) cnt.textContent = fr.friends.length + ' znajomych · ' + on + ' online';
+  el.innerHTML = list.length ? list.map((f, i) => frRow(f, frMode === 'rank' ? i : null)).join('') : '<p class="mut empty-state">Nie masz jeszcze znajomych. Wpisz nick gracza powyżej i wyślij zaproszenie.</p>';
+}
+function reqRow(r, kind) {
+  return '<div class="row fr-row"><span class="fr-who"><span class="av">' + avH(r) + '</span><b>' + esc(r.username) + (r.vip ? ' <em class="vipt">✦ VIP</em>' : '') + '</b></span><span class="fr-act">' +
+    (kind == 'in' ? '<button class="btn sm" data-acc="' + r.id + '">✓ Przyjmij</button><button class="btn ghost sm" data-dec="' + r.id + '">Odrzuć</button><button class="btn ghost sm" data-bl="' + r.user_id + '" title="Zablokuj">🚫</button>' : '<button class="btn ghost sm" data-cancel="' + r.user_id + '">Anuluj</button>') + '</span></div>';
+}
+function renderFriends() {
+  const v = $('#view'); if (!v || !fr) return;
+  const fqOld = $('#fq') ? $('#fq').value : null;
+  v.innerHTML = '<div id="frRoot"><div class="grid2"><div class="card"><span class="eyebrow">NOWY ZNAJOMY</span><h3>Dodaj znajomego</h3>' +
+    '<div class="chat-row"><input id="fs" maxlength="16" placeholder="Wpisz nick gracza…" autocomplete="off" autocapitalize="off"><button class="btn sm" id="fadd" type="button">Zaproś</button></div><div id="fsug" class="fr-sug"></div>' +
+    '<h4 class="fr-h">Wysłane zaproszenia (' + fr.outgoing.length + ')</h4>' + (fr.outgoing.length ? fr.outgoing.map(r => reqRow(r, 'out')).join('') : '<p class="mut">Brak oczekujących.</p>') + '</div>' +
+    '<div class="card"><span class="eyebrow">SKRZYNKA</span><h3>Zaproszenia do znajomych ' + (fr.incoming.length ? '<span class="nbadge">' + fr.incoming.length + '</span>' : '') + '</h3>' +
+    (fr.incoming.length ? fr.incoming.map(r => reqRow(r, 'in')).join('') : '<p class="mut empty-state">Brak nowych zaproszeń.</p>') +
+    '<label class="chk"><input type="checkbox" id="finv"' + (invisible() ? ' checked' : '') + '> Tryb niewidoczny (znajomi nie zobaczą, że jesteś online)</label></div></div>' +
+    '<div class="card"><div class="section-head"><div><span class="eyebrow">TWOI ZNAJOMI</span><h3>Lista znajomych</h3><small class="mut" id="fcount"></small></div><div class="tabs mini"><button data-fm="list" class="' + (frMode == 'list' ? 'on' : '') + '">Lista</button><button data-fm="rank" class="' + (frMode == 'rank' ? 'on' : '') + '">Ranking</button></div></div>' +
+    '<label class="fq">Stawka szybkiego zaproszenia (PLN*)<input id="fq" type="number" min="0" max="100000" value="0"></label><div id="flist"></div></div>' +
+    (fr.blocked.length ? '<details class="card"><summary>Zablokowani (' + fr.blocked.length + ')</summary>' + fr.blocked.map(b => '<div class="row"><span>' + avH(b) + ' ' + esc(b.username) + '</span><button class="btn ghost sm" data-unbl="' + b.id + '">Odblokuj</button></div>').join('') + '</details>' : '') + '</div>';
+  if (fqOld !== null) $('#fq').value = fqOld;
+  renderFriendList();
+  const root = $('#frRoot');
+  const run = async (fn, ok, bad) => { try { const r = await fn(); if (ok) toast(typeof ok == 'function' ? ok(r) : ok); } catch (x) { toast(errMsg(x), 1); } await friendsLoad(true).catch(() => {}); await loadAv(frNames()); if ($('#frRoot')) renderFriends(); };
+  const add = name => run(() => rpc('friend_request', { p_username: name }), r => r && r.status == 'accepted' ? 'Jesteście znajomymi!' : 'Zaproszenie wysłane.');
+  $('#fadd').onclick = () => { const n = $('#fs').value.trim(); if (n) add(n); };
+  $('#fs').onkeydown = e => { if (e.key == 'Enter') { e.preventDefault(); $('#fadd').click(); } };
+  $('#fs').oninput = () => {
+    clearTimeout(sugT); const q = $('#fs').value.trim(), box = $('#fsug');
+    if (q.length < 2) { box.innerHTML = ''; return; }
+    sugT = setTimeout(async () => {
+      try {
+        const r = (await rpc('search_users', { p_q: q })) || [];
+        await loadAv(r.map(x => x.username)); if (!$('#fsug')) return;
+        const have = new Set([...fr.friends, ...fr.outgoing].map(x => x.username));
+        $('#fsug').innerHTML = r.map(x => '<div class="row"><span class="fr-who"><span class="av xs">' + avH(x) + '</span>' + esc(x.username) + (x.vip ? ' <em class="vipt">✦</em>' : '') + '</span>' + (have.has(x.username) ? '<small class="mut">już dodany</small>' : '<button class="btn sm" data-add="' + esc(x.username) + '">＋ Zaproś</button>') + '</div>').join('') || '<p class="mut">Brak graczy o takim nicku.</p>';
+      } catch (_) {}
+    }, 300);
+  };
+  $('#finv').onchange = e => { try { localStorage.setItem('astra_invis', e.target.checked ? '1' : '0'); } catch (_) {} if (e.target.checked) stopPresence(); else startPresence(); toast(e.target.checked ? 'Jesteś niewidoczny.' : 'Znajomi widzą, że jesteś online.'); };
+  root.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.fm) { frMode = d.fm; root.querySelectorAll('[data-fm]').forEach(x => x.classList.toggle('on', x == b)); return renderFriendList(); }
+    if (d.add) return add(d.add);
+    if (d.acc) return run(() => rpc('friend_respond', { p_id: d.acc, p_accept: true }), 'Dodano znajomego.');
+    if (d.dec) return run(() => rpc('friend_respond', { p_id: d.dec, p_accept: false }));
+    if (d.cancel) return run(() => rpc('friend_remove', { p_user: d.cancel }), 'Zaproszenie anulowane.');
+    if (d.rm) { const f = fr.friends.find(x => x.id == d.rm); if (!confirm('Usunąć ' + (f ? f.username : 'gracza') + ' ze znajomych?')) return; return run(() => rpc('friend_remove', { p_user: d.rm }), 'Usunięto.'); }
+    if (d.bl) { const f = [...fr.friends, ...fr.incoming.map(x => ({ id: x.user_id, username: x.username }))].find(x => x.id == d.bl); if (!confirm('Zablokować ' + (f ? f.username : 'gracza') + '? Zniknie z listy, nie zaprosi Cię i nie napisze na czacie (u Ciebie).')) return; return run(() => rpc('friend_block', { p_user: d.bl }), 'Zablokowano.'); }
+    if (d.unbl) return run(() => rpc('friend_unblock', { p_user: d.unbl }), 'Odblokowano.');
+    if (d.battle) { const f = fr.friends.find(x => x.id == d.battle); if (f) { b.disabled = true; await battleWith(f); b.disabled = false; } }
+  };
+}
+async function friendsView() {
+  const v = $('#view');
+  v.innerHTML = '<div class="card"><p class="mut">Ładowanie…</p></div>';
+  try { await friendsLoad(true); } catch (x) { v.innerHTML = '<div class="card"><p class="lose">' + esc(errMsg(x)) + '</p><p class="mut">Upewnij się, że uruchomiłeś migrację <code>011_friends_avatars.sql</code>.</p></div>'; return; }
+  await loadAv(frNames()); if (tab === 'friends') renderFriends();
+}
+// Szybkie zaproszenie: tworzy prywatny pokój 1v1 (głosowanie nad trybem), wysyła zaproszenie i otwiera pokój.
+async function battleWith(f) {
+  let r;
+  try { r = await rpc('create_game', { p_method: 'vote', p_max: 2, p_public: false, p_stake: Math.max(0, Math.floor(+($('#fq') && $('#fq').value) || 0)) }); }
+  catch (x) { return toast(errMsg(x), 1); }
+  try { await rpc('friend_invite', { p_user: f.id, p_code: r.room_code }); toast('Zaproszenie wysłane do ' + f.username + '.'); } catch (x) { toast(errMsg(x), 1); }
+  await loadProf(); openGame(r.game_id);
+}
+// Pole „Zaproś znajomych” w poczekalni pokoju.
+async function inviteBox(g, v) {
+  if (g.status !== 'waiting') return;
+  try { await friendsLoad(false); } catch (_) { return; }
+  if (lastG !== g || !fr || !$('#view')) return;
+  const inRoom = new Set(g.players.map(p => p.id)), list = fr.friends.filter(f => !inRoom.has(f.id)).sort(frSort).slice(0, 12);
+  if (!list.length) return;
+  await loadAv(list.map(f => f.username)); if (lastG !== g) return;
+  const old = $('#invBox'); if (old) old.remove();
+  const el = document.createElement('div'); el.id = 'invBox'; el.className = 'card';
+  el.innerHTML = '<h3>👥 Zaproś znajomych</h3>' + list.map(f => '<div class="row fr-row"><span class="fr-who"><span class="av xs">' + avH(f) + '</span>' + dotH(stOf(f.id)) + esc(f.username) + '</span><button class="btn sm" data-fi="' + f.id + '" type="button">Zaproś</button></div>').join('');
+  v.appendChild(el);
+  el.querySelectorAll('[data-fi]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await rpc('friend_invite', { p_user: b.dataset.fi, p_code: g.code }); b.textContent = 'Wysłano ✓'; }
+    catch (x) { toast(errMsg(x), 1); b.disabled = false; }
+  });
+}
+
+window.addEventListener('beforeunload', e => { if (lastG && ch && lastG.status == 'active' && lastG.stake > 0) { e.preventDefault(); e.returnValue = ''; } });
+let busy = false;
+async function render() {
+  if (busy) return; busy = true;
+  try { if (!me) authView(); else if (!me.email_confirmed_at) verifyView(); else await main(); } finally { busy = false; }
+}
+async function boot() {
+  if (!need()) return;
+  sb.auth.onAuthStateChange((ev, s) => {
+    if (ev === 'PASSWORD_RECOVERY') { me = s && s.user; return recovery(); }
+    const u = s && s.user, k = (u ? u.id : '') + (u && u.email_confirmed_at ? 1 : 0);
+    if (k === lastK) return; lastK = k; me = u || null; render();
+  });
+  const { data } = await sb.auth.getSession();
+  const u = data.session && data.session.user;
+  if (!lastK) { lastK = (u ? u.id : '') + (u && u.email_confirmed_at ? 1 : 0); me = u || null; render(); }
+}
+boot();
+})();
