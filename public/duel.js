@@ -98,6 +98,7 @@ function go(t) {
   $('#tb').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == t));
   ({ play: playView, friends: friendsView, hist: histView, rank: rankView, prof: profView, rep: repView })[t]();
 }
+window.AstraGo = go; // udostępnia przełączanie zakładek menu z nav.js
 
 function modeCards() {
   return (window.Arena ? Arena.GAMES : []).map((g, i) => '<article class="mode-card' + (g.pvp ? ' featured' : '') + '" data-mode="' + g.id + '" tabindex="0" role="button" style="--i:' + i + '" aria-label="' + esc(g.name) + '"><span class="mode-icon">' + g.icon + '</span><span class="mode-status ' + (g.pvp ? 'live' : 'bot') + '">' + (g.pvp ? 'ONLINE 1v1' : 'VS BOT') + '</span><h3>' + esc(g.name) + '</h3><p>' + esc(g.desc) + '</p><b>' + (g.pvp ? 'Utwórz pokój' : 'Graj teraz') + ' <span>→</span></b></article>').join('');
