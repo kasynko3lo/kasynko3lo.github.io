@@ -67,6 +67,7 @@ async function loadProf() {
   prof = data;
   if (prof && prof.banned) { AstraAuth.ban(); return; }
   if (prof) AVU[prof.username] = prof.vip && prof.avatar_url ? prof.avatar_url : '';
+  if (prof && prof.role === 'admin') ADM.add(prof.username);
   if (prof && window.AstraNav) AstraNav.update({ name: prof.username, role: prof.role === 'admin' ? 'ADMINISTRATOR' : prof.vip ? 'GRACZ VIP' : 'GRACZ ONLINE', balance: prof.balance, vip: !!prof.vip, admin: prof.role === 'admin', avatar: avH(prof) });
   const c = $('#chips');
   if (c && prof) c.innerHTML = '<span class="chip">Saldo: <b>' + prof.balance + '</b> PLN</span>' + (prof.vip ? '<span class="chip" style="border-color:#d6a743;color:#d6a743">✦ VIP</span>' : '') + '<span class="chip">Gry: <b>' + prof.games_played + '</b></span><span class="chip">Wygrane: <b>' + prof.wins + '</b></span>';
@@ -77,7 +78,7 @@ async function main() {
   if (prof && prof.banned) return;
   if (!prof) { app.innerHTML = '<div class="card">Nie udało się wczytać profilu. Odśwież stronę.</div>'; return; }
   AstraAuth.hide(); AstraAuth.watch(me.id);
-  app.innerHTML = '<div class="bar"><div class="who"><span class="av">' + avH(prof) + '</span><b>' + esc(prof.username) + '</b></div><div class="chips" id="chips"></div><button class="btn ghost sm" id="lo">Wyloguj</button></div>' +
+  app.innerHTML = '<div class="bar"><div class="who"><span class="av">' + avH(prof) + '</span><b>' + admTag(prof.username) + esc(prof.username) + '</b></div><div class="chips" id="chips"></div><button class="btn ghost sm" id="lo">Wyloguj</button></div>' +
     (prof.banned ? '<div class="card lose">Twoje konto jest zablokowane.</div>' : '') +
     '<nav class="tabs" id="tb"></nav><div id="view"></div>';
   $('#lo').onclick = () => sb.auth.signOut();
@@ -128,7 +129,7 @@ async function playView() {
     '<p class="mode-count">Wszystkie gry: ' + (window.Arena ? Arena.GAMES.length : 0) + ' (przewiń w dół)</p><div class="mode-grid">' + modeCards() + '</div>' +
     '<div class="lobby-grid"><div class="card create-card"><span class="eyebrow">NOWA ROZGRYWKA</span><h3>Stwórz bitwę</h3><p class="mut">Wybierz stawkę i sposób wyboru trybu, a potem wyślij kod pokoju znajomemu.</p><label class="chk"><input type="checkbox" id="pb"> Pokój publiczny (widoczny na liście dla wszystkich)</label><label>Maks. liczba graczy<select id="mp"><option value="2">2 graczy</option><option value="3">3 graczy</option><option value="4">4 graczy</option></select></label><label>Wybór trybu gry<select id="mt"><option value="vote">Głosowanie: obaj musicie zgodzić się na tryb</option><option value="draft">Draft: na zmianę usuwacie tryby, ostatni zostaje</option></select></label><label>Liczba gier w serii<select id="ng"><option value="1">1 gra</option><option value="3">Best of 3 (do 2 wygranych)</option><option value="5">Best of 5 (do 3 wygranych)</option><option value="7">Best of 7 (do 4 wygranych)</option></select></label><label>Stawka w PLN* (jednorazowo, pula dla zwycięzcy serii)<input id="st" type="number" min="0" max="100000" value="50"></label><div class="stake-presets"><button type="button" data-stake="0">0</button><button type="button" data-stake="25">25</button><button type="button" data-stake="50">50</button><button type="button" data-stake="100">100</button><button type="button" data-stake="250">250</button></div><button class="btn" id="cg">＋ Utwórz pokój</button></div>' +
     '<div class="card join-card"><span class="eyebrow">MASZ KOD ZAPROSZENIA?</span><h3>Dołącz do bitwy</h3><p class="mut">Wpisz kod otrzymany od drugiego gracza.</p><label>Kod pokoju<input id="jc" maxlength="5" autocapitalize="characters" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.18em;font-weight:900;font-size:20px"></label><button class="btn ghost" id="jg">Dołącz do pokoju →</button></div></div>' +
-    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '">Dołącz →</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
+    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + admTag(r.host) + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '">Dołącz →</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
     '<div class="card open-card"><div class="section-head"><div><span class="eyebrow">TWOJE ROZGRYWKI</span><h3>Aktywne bitwy</h3></div><span class="live-count">' + (open ? open.length : 0) + ' aktywne</span></div>' + (open && open.length ? open.map(g => '<div class="row lobby-row"><span><b>🎲 ' + esc(g.room_code) + '</b><small>' + g.stake + ' PLN* · ' + (g.status == 'waiting' ? 'oczekuje na gracza' : 'bitwa w toku') + '</small></span><button class="btn sm" data-g="' + g.id + '">Otwórz →</button></div>').join('') : '<p class="mut empty-state">Nie masz aktywnych bitew. Stwórz pokój i zaproś znajomego!</p>') + '</div>';
   v.querySelectorAll('[data-mode]').forEach(card => {
     const run = () => {
@@ -252,7 +253,7 @@ function floatReact(pl, e) {
 function showMsg(pl, t, own) {
   const react = REACTS.includes(t);
   if (react) floatReact(pl, t);
-  chatLog.push('<div class="cm' + (own ? ' own' : '') + (react ? ' re' : '') + '"><time>' + hhmm() + '</time> <b data-u="' + esc(pl.id) + '" title="' + (own ? '' : 'Kliknij, aby wyciszyć') + '"><span class="av xs">' + avH(pl) + '</span>' + esc(pl.username) + '</b> ' + esc(t) + '</div>');
+  chatLog.push('<div class="cm' + (own ? ' own' : '') + (react ? ' re' : '') + '"><time>' + hhmm() + '</time> <b data-u="' + esc(pl.id) + '" title="' + (own ? '' : 'Kliknij, aby wyciszyć') + '"><span class="av xs">' + avH(pl) + '</span>' + admTag(pl.username) + esc(pl.username) + '</b> ' + esc(t) + '</div>');
   chatLog = chatLog.slice(-50);
   const l = $('#clog');
   if (l) { l.innerHTML = chatLog.join(''); l.scrollTop = l.scrollHeight; }
@@ -268,7 +269,7 @@ function chatIn(m) {
 const liveStrip = g => {
   const el = $('#pvpLive'); if (!el) return;
   const R = (g.state && g.state.rolled) || {};
-  el.innerHTML = g.players.map(p => '<span class="chip"><span class="av xs">' + avH(p) + '</span> ' + esc(p.username) + ': <b>' + (p.left ? 'wyszedł' : R[p.id] ? '✅ gotowe' : (live[p.id] || 0)) + '</b></span>').join('');
+  el.innerHTML = g.players.map(p => '<span class="chip"><span class="av xs">' + avH(p) + '</span> ' + admTag(p.username) + esc(p.username) + ': <b>' + (p.left ? 'wyszedł' : R[p.id] ? '✅ gotowe' : (live[p.id] || 0)) + '</b></span>').join('');
 };
 // FIX: tok = unikalny token areny (pokój + numer gry + tryb). Stare areny nie zapisują postępu ani wyniku do nowej gry.
 const pvpCtx = (id, tok) => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
@@ -287,6 +288,7 @@ const pvpCtx = (id, tok) => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
   }
 } });
 
+// Własny popup potwierdzenia (zwykłe confirm() bywa blokowane przez przeglądarkę).
 let leaving = false;
 function confirmModal(title, text, yes, no) {
   return new Promise(res => {
@@ -310,7 +312,7 @@ function confirmModal(title, text, yes, no) {
     o.querySelector('[data-n]').focus();
   });
 }
-  
+
 async function showGame(id) {
   if (curGame !== id) return;
   const seq = ++showSeq;
@@ -376,7 +378,7 @@ async function showGame(id) {
   const games = +g.games || 1, rounds = +g.rounds || 0, sw = S.series || {};
   const seriesTxt = (games > 1 ? ' · seria best of ' + games + (g.status == 'active' || g.status == 'finished' ? ' (gra ' + Math.min(g.game_no || 1, games) + '/' + games + ': ' + g.players.map(p => esc(p.username) + ' ' + (sw[p.id] || 0)).join(' – ') + ')' : '') : '') + (rounds ? ' · rundy: ' + rounds : '');
   let h = '<div class="card center"><div class="mut">' + title + ' · pula ' + g.pot + ' PLN* · ' + n + '/' + g.max + ' graczy' + seriesTxt + '</div><div class="code">' + esc(g.code) + '</div>' +
-    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '" style="margin-top:6px">✖ Wyrzuć</button>' : '') + '<div class="dice">' + sub(p) + '</div></div>').join('') + '</div>';
+    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '" style="margin-top:6px">✖ Wyrzuć</button>' : '') + '<div class="dice">' + sub(p) + '</div></div>').join('') + '</div>';
   if (g.status == 'waiting') {
     h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
       (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button>';
@@ -521,6 +523,18 @@ async function repView() {
 }
 
 /* ───── Avatary (emoji albo zdjęcie/GIF dla VIP) ───── */
+const ADM = new Set(), ADMC = new Set(); let admOff = false;
+async function loadAdm(names) {
+  if (admOff) return;
+  const need = [...new Set((names || []).filter(n => n && !ADMC.has(n)))];
+  for (let i = 0; i < need.length; i += 60) {
+    const part = need.slice(i, i + 60);
+    try { ((await rpc('admin_names', { p_names: part })) || []).forEach(n => ADM.add(n)); part.forEach(n => ADMC.add(n)); }
+    catch (x) { if (/function|does not exist|not found/i.test((x && x.message) || '')) admOff = true; return; }
+  }
+}
+const admTag = n => ADM.has(n) ? '<span class="adm-tag">ADMIN</span> ' : '';
+(() => { const s = document.createElement('style'); s.textContent = '.adm-tag{display:inline-block;padding:1px 6px;margin-right:4px;border-radius:5px;background:linear-gradient(120deg,#ffe6a1,#c58a27);color:#241600;font-size:9px;font-weight:900;letter-spacing:.08em;vertical-align:middle;box-shadow:0 0 10px #ffc85744}'; document.head.appendChild(s); })();
 const AVU = {};
 function avH(o) {
   const u = o && AVU[o.username || o.name];
@@ -532,6 +546,7 @@ async function loadAv(names) {
     const part = need.slice(i, i + 60); part.forEach(n => AVU[n] = '');
     try { Object.assign(AVU, (await rpc('avatar_urls', { p_names: part })) || {}); } catch (_) { part.forEach(n => delete AVU[n]); }
   }
+  await loadAdm(names);
 }
 const resetAv = () => { Object.keys(AVU).forEach(k => delete AVU[k]); if (prof) AVU[prof.username] = prof.vip && prof.avatar_url ? prof.avatar_url : ''; };
 
