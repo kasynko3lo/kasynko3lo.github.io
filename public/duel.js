@@ -6,6 +6,70 @@ try { invite = codeClean(new URLSearchParams(location.search).get('room')); if (
 let chatLog = [], lastSend = 0;
 let me = null, prof = null, ch = null, pt = null, tab = 'play', lastK = '';
 let soundOn = false, audioCtx = null;
+
+// ASTRA — ROZSZERZONA BLACKLISTA NICKÓW
+const BAD_NICKS = [
+  // Polski
+  'kurwa', 'kurew', 'kurwiszon', 'kurwisko',
+  'chuj', 'huj', 'chujek', 'chujnia',
+  'pizda', 'pizdo', 'pizdu', 'pizdowaty',
+  'jebac', 'jebany', 'jebana', 'jebie', 'jebali',
+  'jebnij', 'jebniety', 'jebnieta',
+  'pierdol', 'pierdoli', 'pierdolen',
+  'spierdal', 'wypierdal',
+  'sperma', 'sperm', 'spermiarz',
+  'cipa', 'fiut', 'kutas', 'kutasa',
+  'dupek', 'skurwysyn', 'sukinsyn',
+  'dziwka', 'szmata', 'rucha', 'ruchac',
+  'ruchanie', 'pedal', 'pedaly',
+  'zjeb', 'zjebany', 'gowno',
+  'obsrany', 'suka', 'sukinsyn',
+  'debil', 'idiota', 'kretyn',
+
+  // Angielski
+  'fuck', 'fucker', 'fucking', 'motherfucker',
+  'shit', 'bullshit', 'bitch', 'bitches',
+  'dick', 'dickhead', 'asshole',
+  'pussy', 'whore', 'slut',
+  'cock', 'cocksucker', 'bastard',
+  'nigger', 'nigga', 'retard',
+
+  // Seksualne
+  'penis', 'vagina', 'blowjob',
+  'cumshot', 'cum', 'porn',
+  'hentai', 'anal', 'orgasm',
+  'sexslave', 'sexmaniac'
+];
+
+// Normalizacja znaków
+function normalizeNick(nick) {
+  return String(nick)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/0/g, 'o')
+    .replace(/1/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/7/g, 't')
+    .replace(/8/g, 'b')
+    .replace(/9/g, 'g')
+    .replace(/[@]/g, 'a')
+    .replace(/[$]/g, 's')
+    .replace(/[!|]/g, 'i')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+// Sprawdzanie nicku
+function isBadNick(nick) {
+  const clean = normalizeNick(nick);
+
+  return BAD_NICKS.some(word =>
+    clean.includes(normalizeNick(word))
+  );
+}
+
 const soundPref = () => { try { return localStorage.getItem('astra_snd') === '1'; } catch (_) { return false; } };
 soundOn = soundPref();
 function tone(freq, delay=0, duration=.12, type='sine', volume=.05) {
