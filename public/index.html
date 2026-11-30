@@ -650,11 +650,11 @@ $('#logout').onclick=async()=>{await sb.auth.signOut()};
 async function bootOnline(){if(!sb){authView('login','Brak konfiguracji Supabase. Sprawdź public/config.js oraz zmienne środowiskowe Netlify.');return}const akey=u=>(u?u.id:'')+(u&&u.email_confirmed_at?1:0);sb.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){passwordRecoveryView();return}const u=session?.user||null,k=akey(u);if(k===lastAuthKey){if(u)onlineUser=u;return}lastAuthKey=k;enterOnline(u)});const {data,error}=await sb.auth.getSession();if(error){authView('login',errMsg(error));return}const u0=data.session?.user||null,k0=akey(u0);if(k0!==lastAuthKey){lastAuthKey=k0;await enterOnline(u0)}}
 bootOnline();
 
+
 // ASTRA BETA NOTICE
 (function betaNotice(){
   const KEY = 'astra_beta_notice_closed_v1';
 
-  // Nie pokazuj ponownie osobie, która zamknęła komunikat
   if(localStorage.getItem(KEY) === '1') return;
 
   const style = document.createElement('style');
@@ -666,64 +666,117 @@ bootOnline();
       backdrop-filter:blur(9px);
       animation:betaFade .25s ease;
     }
+
     #astraBetaBox {
       width:min(440px,100%);
       padding:30px 25px;
-      border:1px solid #00e67644;
+      border:1px solid #b8ff6544;
       border-radius:23px;
-      background:linear-gradient(145deg,#101b15,#090e0b);
-      box-shadow:0 20px 80px #000b,0 0 35px #00e67612;
-      color:#fff;text-align:center;
+      background:
+        radial-gradient(circle at 90% 0%,#b8ff6518,transparent 38%),
+        linear-gradient(145deg,#141e2e,#0e1522);
+      box-shadow:0 20px 80px #000b,0 0 35px #b8ff6512;
+      color:#e8eef8;
+      text-align:center;
       font-family:inherit;
       animation:betaIn .35s ease;
     }
+
     #astraBetaBox .betaIcon {
       width:65px;height:65px;margin:0 auto 17px;
       display:grid;place-items:center;
       border-radius:20px;
-      background:#00e67615;
-      border:1px solid #00e67640;
+      background:#b8ff6515;
+      border:1px solid #b8ff6540;
       font-size:30px;
     }
+
     #astraBetaBox .betaBadge {
-      display:inline-block;padding:6px 12px;
-      border-radius:30px;background:#00e67618;
-      color:#00e676;font-size:10px;
-      font-weight:900;letter-spacing:1.5px;
+      display:inline-block;
+      padding:6px 12px;
+      border-radius:30px;
+      background:#b8ff6518;
+      color:#b8ff65;
+      font-size:10px;
+      font-weight:900;
+      letter-spacing:1.5px;
     }
+
     #astraBetaBox h2 {
-      font-size:25px;margin:15px 0 10px;
-      font-weight:900;letter-spacing:-.7px;
+      font-size:25px;
+      margin:15px 0 10px;
+      color:#f1f5fb;
+      font-weight:900;
+      letter-spacing:-.7px;
     }
+
     #astraBetaBox p {
-      color:#9eafa4;font-size:13px;
-      line-height:1.7;margin:0;
+      color:#9ba9bd;
+      font-size:13px;
+      line-height:1.7;
+      margin:0;
     }
+
     #astraBetaBox .betaHelp {
-      text-align:left;padding:15px;
-      margin:22px 0;border-radius:14px;
+      text-align:left;
+      padding:15px;
+      margin:22px 0;
+      border-radius:14px;
       background:#ffffff06;
       border:1px solid #ffffff12;
     }
+
     #astraBetaBox .betaHelp b {
-      display:block;color:#00e676;
-      margin-bottom:7px;font-size:14px;
+      display:block;
+      color:#b8ff65;
+      margin-bottom:7px;
+      font-size:14px;
     }
+
     #astraBetaBox .betaClose {
-      width:100%;padding:14px;
-      border:0;border-radius:12px;
-      background:#00e676;color:#04150b;
-      font-weight:900;font-size:14px;
-      cursor:pointer;transition:.2s;
+      width:100%;
+      padding:14px;
+      border:0;
+      border-radius:12px;
+      background:linear-gradient(135deg,#d2ff91,#a8ef55);
+      color:#14200d;
+      font-weight:900;
+      font-size:14px;
+      cursor:pointer;
+      transition:.2s;
+      box-shadow:0 8px 24px #b8ff6522;
     }
+
     #astraBetaBox .betaClose:hover {
-      background:#31f797;transform:translateY(-2px);
+      filter:brightness(1.08);
+      transform:translateY(-2px);
     }
+
     #astraBetaBox .betaFoot {
-      margin-top:14px;font-size:10px;color:#63756a;
+      margin-top:14px;
+      font-size:10px;
+      color:#718096;
     }
-    @keyframes betaFade {from{opacity:0}to{opacity:1}}
-    @keyframes betaIn {from{opacity:0;transform:translateY(15px) scale(.97)}to{opacity:1;transform:none}}
+
+    @keyframes betaFade {
+      from {opacity:0}
+      to {opacity:1}
+    }
+
+    @keyframes betaIn {
+      from {opacity:0;transform:translateY(15px) scale(.97)}
+      to {opacity:1;transform:none}
+    }
+
+    @media(max-width:480px) {
+      #astraBetaBox {
+        padding:25px 20px;
+        border-radius:19px;
+      }
+      #astraBetaBox h2 {
+        font-size:22px;
+      }
+    }
   `;
   document.head.appendChild(style);
 
@@ -739,13 +792,16 @@ bootOnline();
         <span class="betaBadge">ASTRA · BETA TESTS</span>
         <h2>Jesteśmy w fazie testów!</h2>
         <p>ASTRA jest stale rozwijana. Niektóre funkcje mogą jeszcze nie działać idealnie.</p>
+
         <div class="betaHelp">
           <b>🐛 Znalazłeś błąd?</b>
           <p>Przejdź do kategorii <strong>Pomoc</strong> i stwórz zgłoszenie. Każdy raport pomaga nam ulepszać platformę!</p>
         </div>
+
         <button class="betaClose" id="astraBetaClose">
           Rozumiem, przejdź dalej →
         </button>
+
         <div class="betaFoot">Ten komunikat nie będzie wyświetlany ponownie.</div>
       </div>
     `;
@@ -763,7 +819,6 @@ bootOnline();
     };
   };
 
-  // Poczekaj na zalogowanie użytkownika
   if(document.body.classList.contains('authenticated')){
     show();
   } else {
@@ -773,6 +828,7 @@ bootOnline();
         show();
       }
     });
+
     observer.observe(document.body,{
       attributes:true,
       attributeFilter:['class']
