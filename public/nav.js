@@ -218,6 +218,37 @@
     document.addEventListener('DOMContentLoaded', sync);
   }
 
+  // Kasyno: „Resetuj saldo” i „Bonus VIP” obsługujemy tutaj (strona gier ich nie podpina).
+  if (IDX) {
+    var busy = false;
+    var say = function (t) {
+      var el = document.getElementById('toast');
+      if (!el) { alert(t); return; }
+      el.textContent = t; el.classList.add('on');
+      clearTimeout(say.t); say.t = setTimeout(function () { el.classList.remove('on'); }, 2400);
+    };
+    var wallet = function (btn, rpc, ask, okMsg) {
+      btn.onclick = function () {
+        if (busy) return;
+        if (ask && !confirm(ask)) return;
+        if (typeof sb === 'undefined' || !sb) { say('Brak połączenia z serwerem.'); return; }
+        busy = true; btn.disabled = true;
+        sb.rpc(rpc).then(function (r) {
+          if (r.error) throw r.error;
+          $('bal').textContent = Math.round(Number(r.data) || 0).toLocaleString('pl-PL');
+          say(okMsg);
+          // odśwież stronę, żeby saldo w grach zgadzało się z serwerem
+          setTimeout(function () { location.reload(); }, 1100);
+        }).catch(function (e) {
+          say((e && e.message) ? e.message : 'Operacja nie powiodła się.');
+          busy = false; btn.disabled = false;
+        });
+      };
+    };
+    wallet($('resetBalance'), 'casino_reset_balance', 'Ustawić Twoje saldo na dokładnie 1000 PLN?', 'Saldo ustawione na 1000 PLN.');
+    wallet($('vipBonus'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
+  }
+
   // Wywoływane przez duel.js (profil, aktywna zakładka, odznaka znajomych).
   window.AstraNav = {
     update: function (o) {
@@ -227,6 +258,7 @@
       if (o.role != null) { $('playerRole').textContent = o.role; $('menuRole').textContent = o.role; }
       $('vipBadge').hidden = !o.vip;
       $('adminLink').hidden = !o.admin;
+      if ($('vipBonus')) $('vipBonus').hidden = !o.vip;
       body.classList.toggle('is-vip', !!o.vip);
       if (o.balance != null) $('bal').textContent = Math.round(Number(o.balance) || 0).toLocaleString('pl-PL');
     },
