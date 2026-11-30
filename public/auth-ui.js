@@ -5,6 +5,58 @@ const PAGE = ((document.querySelector('script[data-page]') || {}).dataset || {})
 const REDIRECT = location.origin + ({ index: '/', duel: '/duel.html', admin: '/admin.html' }[PAGE] || '/');
 const NOTICE_KEY = 'astra_notice';
 const BAN_MSG = 'Twoje konto zostało zablokowane. Skontaktuj się z administracją.';
+// FILTR NIEDOZWOLONYCH NICKÓW
+const BAD_NICKS = [
+  'sperma',
+  'sperm',
+  'kurwa',
+  'kurew',
+  'chuj',
+  'huj',
+  'pizda',
+  'pizd',
+  'jebac',
+  'jebany',
+  'jebana',
+  'jebie',
+  'jebi',
+  'pierdol',
+  'pierdoli',
+  'pierdolen',
+  'spierdal',
+  'wypierdal',
+  'dupek',
+  'cipa',
+  'penis',
+  'penisa',
+  'huj',
+  'fuck',
+  'fucker',
+  'shit',
+  'bitch',
+  'dick',
+  'nigger',
+  'nigga'
+];
+
+function normalizeNick(nick) {
+  return nick
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[0@]/g, 'o')
+    .replace(/[1!|]/g, 'i')
+    .replace(/[3]/g, 'e')
+    .replace(/[4@]/g, 'a')
+    .replace(/[5$]/g, 's')
+    .replace(/[7]/g, 't')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function isBadNick(nick) {
+  const normalized = normalizeNick(nick);
+  return BAD_NICKS.some(word => normalized.includes(word));
+}
 const getNotice = () => { try { return sessionStorage.getItem(NOTICE_KEY) || ''; } catch (_) { return ''; } };
 const setNotice = m => { try { m ? sessionStorage.setItem(NOTICE_KEY, m) : sessionStorage.removeItem(NOTICE_KEY); } catch (_) {} };
 const h = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -75,7 +127,11 @@ function show(mode = 'login', message = '') {
         // sukces: stronę przerysuje onAuthStateChange; blokadę sprawdzi strona po wczytaniu profilu
       } else if (mode === 'register') {
         const u = String(f.get('u') || '').trim();
-        if (!/^[A-Za-z0-9_]{3,16}$/.test(u)) throw new Error('Nick musi mieć 3–16 znaków: litery, cyfry lub _.');
+       if (!/^[A-Za-z0-9_]{3,16}$/.test(u))
+  throw new Error('Nick musi mieć 3–16 znaków: litery, cyfry lub _.');
+
+if (isBadNick(u))
+  throw new Error('Ten nick zawiera niedozwolone słowa. Wybierz inną nazwę.');
         if (p.length < 8) throw new Error('Hasło musi mieć co najmniej 8 znaków.');
         if (p !== f.get('p2')) throw new Error('Hasła nie są takie same.');
         if (!(await rpc('username_available', { p_name: u }))) throw new Error('Ten nick jest już zajęty.');
