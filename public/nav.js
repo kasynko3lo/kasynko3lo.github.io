@@ -298,12 +298,38 @@
   // ----- Dzienny bonus VIP: stany (gotowy / odbieranie / odliczanie), przyjazne komunikaty -----
   // Zasada resetu: 'utc-midnight' = nowy bonus od północy UTC (01:00/02:00 w Polsce),
   // albo 'hours:24' = 24 h od odbioru. Ustaw tak, jak liczy to funkcja casino_vip_daily_bonus w bazie.
-  var VIP_RESET = 'utc-midnight';
+  var VIP_RESET = 'hours:24'; // 24 h od chwili odbioru (np. odbiór 16:30 -> kolejny dopiero jutro o 16:30)
   var vipUser = '', vipBusyFlag = false, vipTimer = null;
   function vipNextReset() {
     var d = new Date();
     if (VIP_RESET.indexOf('hours:') === 0) return d.getTime() + Number(VIP_RESET.slice(6)) * 3600000;
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  }
+  function vipPeriod() { return VIP_RESET.indexOf('hours:') === 0 ? Number(VIP_RESET.slice(6)) * 3600000 : 86400000; }
+  // Gdy serwer mówi „już odebrano”, a nie znamy godziny odbioru (inne urządzenie), próbujemy ją odczytać z profilu.
+  function vipDetect(cb) {
+    try {
+      sb.auth.getUser().then(function (r) {
+        var u = r && r.data && r.data.user;
+        return u ? sb.from('profiles').select('*').eq('id', u.id).single() : null;
+      }).then(function (r) {
+        var row = r && r.data, best = 0;
+        if (row) Object.keys(row).forEach(function (k) {
+          var v = row[k];
+          if (/vip|bonus|claim|clim/i.test(k) && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) { var t = Date.parse(v); if (t > best) best = t; }
+        });
+        cb(best);
+      }).catch(function () { cb(0); });
+    } catch (_) { cb(0); }
+  }
+  // Przy wejściu na stronę pobierz z serwera godzinę ostatniego odbioru, żeby odliczanie było zawsze zgodne z bazą.
+  var vipSynced = '';
+  function vipSync() {
+    if (typeof sb === 'undefined' || !sb || vipSynced === vipUser) return;
+    vipSynced = vipUser;
+    vipDetect(function (t) {
+      if (t && t + vipPeriod() > Date.now()) { ls(vipKey(), String(t + vipPeriod())); vipPaint(); }
+    });
   }
   function vipKey() { return 'astra_vip_next' + (vipUser ? ':' + vipUser : ''); }
   function vipLeft() { var t = Number(ls(vipKey())); return t > Date.now() ? t - Date.now() : 0; }
@@ -317,7 +343,7 @@
     cb.classList.toggle('cool', cool); cb.classList.toggle('busy', vipBusyFlag); mb.classList.toggle('cool', cool);
     cb.querySelector('b').textContent = vipBusyFlag ? '✦ Odbieram…' : cool ? '✓ Bonus odebrany' : '✦ Odbierz bonus VIP';
     cb.querySelector('span').textContent = vipBusyFlag ? 'Chwileczkę…' : cool ? 'Następny za ' + vipFmt(left) : '+250 PLN raz dziennie';
-    cb.querySelector('.ai-cbar u').style.width = cool ? Math.max(0, Math.min(100, (1 - left / 86400000) * 100)) + '%' : '0%';
+    cb.querySelector('.ai-cbar u').style.width = cool ? Math.max(0, Math.min(100, (1 - left / vipPeriod()) * 100)) + '%' : '0%';
     mb.textContent = cool ? '✓ Następny bonus za ' + vipFmt(left) : '✦ Bonus VIP +250';
     cb.setAttribute('aria-disabled', String(cool || vipBusyFlag));
     if (cool && !vipTimer) vipTimer = setInterval(vipPaint, 1000);
@@ -339,9 +365,15 @@
       if (IDX) setTimeout(function () { location.reload(); }, 1400); // Kasyno: odśwież saldo w grach
     }).catch(function (e) {
       var m = String((e && (e.message || e.code)) || '');
-      if (/already|claimed|cooldown|too.?soon|wait|today|once|daily|odebran|limit/i.test(m)) {
-        ls(vipKey(), String(vipNextReset()));
-        say('Bonus na dziś już odebrany. Następny za ' + vipFmt(vipLeft()) + '.');
+      if (/claim|clim|already|cooldown|too.?soon|wait|today|once|daily|odebran|limit|bonus/i.test(m) && !/not_vip|require|only_vip/i.test(m)) {
+        return new Promise(function (resolve) {
+          vipDetect(function (t) {
+            var next = t && t + vipPeriod() > Date.now() ? t + vipPeriod() : vipNextReset();
+            ls(vipKey(), String(next));
+            say('Bonus już odebrany. Następny za ' + vipFmt(vipLeft()) + '.');
+            resolve();
+          });
+        });
       } else if (/vip/i.test(m) && /(requir|only|not|brak|must)/i.test(m)) {
         say('Bonus dziennego odbioru jest tylko dla kont VIP.');
       } else {
@@ -350,8 +382,12 @@
       }
     }).then(function () { vipBusyFlag = false; vipPaint(); });
   }
-  $('vipBonus').onclick = vipClaimNow;
-  $('vipClaim').onclick = vipClaimNow;
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('#vipBonus,#vipClaim');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    vipClaimNow();
+  }, true);
   vipPaint();
 
 
@@ -462,6 +498,7 @@
       if (o.name != null) { if (vipUser !== o.name) { vipUser = o.name; vipPaint(); } $('playerName').textContent = o.name; $('menuName').textContent = o.name; }
       if (o.role != null) { $('playerRole').textContent = o.role; $('menuRole').textContent = o.role; }
       $('vipBadge').hidden = !o.vip;
+      if (o.vip) vipSync();
       $('adminLink').hidden = !o.admin;
       if ($('vipBonus')) $('vipBonus').hidden = !o.vip;
       body.classList.toggle('is-vip', !!o.vip);
