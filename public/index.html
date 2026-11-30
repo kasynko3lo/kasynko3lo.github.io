@@ -477,16 +477,27 @@ const col=n=>n==0?'#14c15a':red.has(n)?'#d6334f':'#1d1840',sg=360/37;let rot=0;s
 $('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);say('');const n=R(37);rot=(Math.floor(rot/360)+5)*360+360-(n+.5)*sg;$('#wh').style.transform=`rotate(${rot}deg)`;for(let d=40;d<480;d*=1.15){sfx('tick');await sleep(d)}await sleep(250);$('#wn').textContent=n;$('#wn').style.color=n==0?'#3ddc97':red.has(n)?'#ff5d7a':'#e8e4ff';
 const c=n==0?'g':red.has(n)?'r':'b';pay(b,c!=pk?0:pk=='g'?36:2);busy=0;lock(false)};};
 
-G.blackjack=()=>{let d,p,live=0,b;const suits='♠♥♦♣',C=()=>({r:1+R(13),s:R(4)}),nm=r=>r==1?'A':r>10?'JQK'[r-11]:r;
+G.blackjack=()=>{let d=[],p=[],live=0,busy=0,dead=0,b=0;const suits='♠♥♦♣',C=()=>({r:1+R(13),s:R(4)}),nm=r=>r==1?'A':r>10?'JQK'[r-11]:r;
+off=()=>{dead=1};
 const val=a=>{let s=0,x=0;for(const c of a){s+=c.r>10?10:c.r==1?11:c.r;if(c.r==1)x++}while(s>21&&x--)s-=10;return s};
 ct().innerHTML=BET+'<button class="go lk" id="go">Rozdaj</button><div class="row"><button class="btn" id="hit" disabled>Dobierz</button><button class="btn ghost" id="stand" disabled>Pasuję</button><button class="btn ghost" id="dbl" disabled>Podwój</button></div>'+MSG;bindBet();
 const cd=(c,h)=>h?'<div class="card h">?</div>':`<div class="card ${c.s%2?'r':''}">${nm(c.r)}${suits[c.s]}</div>`;
-const paint=()=>{st().innerHTML=`<div class="col"><b>Krupier ${live?'':val(d)}</b><div class="row">${d.map((c,i)=>cd(c,live&&i)).join('')}</div><div class="row">${p.map(c=>cd(c)).join('')}</div><b>Ty ${val(p)}</b></div>`;$('#hit').disabled=$('#stand').disabled=!live;$('#dbl').disabled=!live||p.length>2||bal<b};
-const end=x=>{live=0;lock(false);paint();pay(b,x)};
-const stand=async()=>{live=0;paint();await sleep(800);while(val(d)<17){d.push(C());sfx('card');paint();await sleep(800)}const a=val(p),z=val(d);end(z>21||a>z?2:a==z?1:0)};
-$('#go').onclick=async()=>{if(live)return;b=await take();if(!b)return;p=[C(),C()];d=[C(),C()];live=1;sfx('card');lock(true);say('');paint();if(val(p)==21){live=0;end(val(d)==21?1:2.5)}};
-$('#hit').onclick=()=>{p.push(C());sfx('card');if(val(p)>21)return end(0);if(val(p)==21)return stand();paint()};
-$('#stand').onclick=stand;$('#dbl').onclick=async()=>{if(bal<b)return;if(!(await add(-b)))return;b*=2;p.push(C());sfx('card');if(val(p)>21)return end(0);stand()};st().innerHTML='<div class="big">21</div>'};
+const paint=()=>{if(dead)return;const act=live&&!busy;st().innerHTML=`<div class="col"><b>Krupier ${live?'':val(d)}</b><div class="row">${d.map((c,i)=>cd(c,live&&i==1)).join('')}</div><div class="row">${p.map(c=>cd(c)).join('')}</div><b>Ty ${val(p)}</b></div>`;$('#hit').disabled=!act;$('#stand').disabled=!act;$('#dbl').disabled=!act||p.length>2||bal<b};
+const end=x=>{live=0;if(!dead){lock(false);paint()}pay(b,x)};
+const stand=async()=>{if(!live||busy)return;busy=1;live=0;paint();
+ try{if(!dead)await sleep(500);
+  while(val(d)<17){d.push(C());if(!dead){sfx('card');paint();await sleep(600)}}
+  const a=val(p),z=val(d);end(z>21||a>z?2:a==z?1:0)}
+ finally{busy=0}};
+$('#go').onclick=async()=>{if(live||busy)return;busy=1;
+ try{b=await take();if(!b)return;p=[C(),C()];d=[C(),C()];live=1;sfx('card');lock(true);say('');busy=0;paint();
+  if(val(p)==21){end(val(d)==21?1:2.5)}}
+ finally{busy=0}};
+$('#hit').onclick=()=>{if(!live||busy)return;p.push(C());sfx('card');if(val(p)>21)return end(0);if(val(p)==21)return stand();paint()};
+$('#stand').onclick=()=>stand();
+$('#dbl').onclick=async()=>{if(!live||busy||p.length>2||bal<b)return;busy=1;paint();const ok=await add(-b);busy=0;if(!ok){paint();return}
+ b*=2;p.push(C());sfx('card');if(val(p)>21)return end(0);stand()};
+st().innerHTML='<div class="big">21</div>'};
 
 G.dice=()=>{ct().innerHTML=BET+'<label>Wygrywasz, gdy wynik jest poniżej: <b id="tv">50</b><input id="tg" type="range" min="2" max="95" value="50"></label><div class="msg" id="ml"></div><button class="go lk" id="go">Rzuć</button>'+MSG;bindBet();
 const upd=()=>{$('#tv').textContent=$('#tg').value;$('#ml').textContent='×'+(97/$('#tg').value).toFixed(2)+' · wypłata '+fmt((+$('#bet').value||0)*97/$('#tg').value)+' PLN'};$('#tg').oninput=upd;$('#bet').oninput=upd;upd();
