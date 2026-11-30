@@ -193,3 +193,9 @@ body.is-vip #vipBonus{display:flex}
 @media(max-width:380px){.ai-vtop span{display:none}.ai-vtop{padding:0 9px}}
 @media(prefers-reduced-motion:reduce){.ai-vtop{animation:none}}
 @media(max-width:560px){body.is-vip:not(.vip-claimed) .ai-top>.ai-brand{font-size:0}body.is-vip:not(.vip-claimed) .ai-top>.ai-brand i{display:none}}
+
+/* naprawa: karta VIP była ściskana w menu (flex) */
+.ai-side>*{flex-shrink:0}
+.ai-side>.ai-spacer{flex:1 0 12px}
+.ai-claim,.ai-promo{flex:none;min-height:max-content}
+.ai-claim b,.ai-claim span,.ai-claimbtn{position:relative;z-index:1}
