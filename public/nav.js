@@ -1,305 +1,205 @@
-// ASTRA CASINO — wspólna nawigacja (styl Stake) dla Gier i Bitew.
-// Wstawiana SYNCHRONICZNIE zaraz po <body>, więc elementy z id (#bal, #playerAvatar, #settingsToggle,
-// #snd, #logout …) istnieją, zanim wystartują skrypty strony.
-(function () {
-  'use strict';
-  var me = document.currentScript;
-  var PAGE = (me && me.getAttribute('data-page')) || 'index';
-  var IDX = PAGE === 'index';
-  var body = document.body;
-  // Netlify na darmowym planie doklejają w prawym dolnym rogu plakietkę „Powered by Netlify”.
-  // Na telefonie zostawiamy dla niej osobny pasek pod menu (ustaw false, jeśli plakietki nie masz).
-  var RESERVE_BADGE = true;
+/* ASTRA CASINO — wspólna nawigacja w stylu Stake (gry + bitwy).
+   Pasek górny + sidebar (desktop) / szuflada + dolny pasek (telefon) + menu profilu. */
 
-  document.documentElement.classList.add('ai-nav');
-  body.classList.add('ai-nav', 'ai-page-' + PAGE);
-  if (RESERVE_BADGE && /\.netlify\.app$/i.test(location.hostname)) body.classList.add('ai-reserve');
+html.ai-nav{padding-top:env(safe-area-inset-top,0px);scroll-padding-top:calc(76px + env(safe-area-inset-top,0px))}
+body.ai-nav{--ai-h:60px;--ai-w:244px;padding-top:var(--ai-h)!important}
+body.ai-nav.ai-collapsed{--ai-w:72px}
+body.ai-nav.ai-open{overflow:hidden}
 
-  function ls(k, v) {
-    try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {}
-    return null;
-  }
-  function on(p) { return PAGE === p ? ' on' : ''; }
+/* ---------- pasek górny ---------- */
+.ai-top{position:fixed;left:0;right:0;top:0;z-index:40;height:calc(var(--ai-h,60px) + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) clamp(10px,2vw,20px) 0;display:flex;align-items:center;gap:12px;background:#1a2c38;box-shadow:0 2px 8px #0006;font-family:Figtree,system-ui,sans-serif}
+.ai-ico{display:grid;place-content:center;gap:4px;width:40px;height:40px;padding:0;border:0;border-radius:8px;background:transparent;cursor:pointer}
+.ai-ico:hover{background:#213743}
+.ai-burger span{display:block;width:18px;height:2px;border-radius:2px;background:#b1bad3;transition:background .15s}
+.ai-burger:hover span{background:#fff}
+.ai-brand{display:inline-flex;align-items:center;font:800 22px Figtree,system-ui,sans-serif;font-style:italic;letter-spacing:.01em;text-transform:lowercase;color:#fff;text-decoration:none;white-space:nowrap}
+.ai-brand i{color:#00e701;font-style:italic;margin-left:.06em}
+.ai-brand:hover{filter:brightness(1.12)}
+.ai-mid{flex:1;min-width:0;display:flex;justify-content:center}
 
-  // ----- ikony (spójny zestaw SVG zamiast emoji) -----
-  var P = {
-    chip: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.4"/><path d="M12 3v3.2M12 17.8V21M3 12h3.2M17.8 12H21"/>',
-    swords: '<path d="M14.5 5.5L19 3l2 2-2.5 4.5L9 19l-2.5.5L5 18l.5-2.5z"/><path d="M9.5 5.5L5 3 3 5l2.5 4.5L15 19l2.5.5L19 18l-.5-2.5z"/><path d="M4.5 19.5l2.5-2.5M19.5 19.5L17 17"/>',
-    grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/>',
-    cards: '<rect x="3" y="6" width="11" height="15" rx="2"/><path d="M8 4.2l8.7-1.6a1.6 1.6 0 0 1 1.9 1.3l2.1 11.6a1.6 1.6 0 0 1-1.3 1.9L17 17.6"/><path d="M8.5 11.5l1.5 1.8 1.5-1.8"/>',
-    slot: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M9 5v14M15 5v14"/><path d="M5.8 12h.01M12 12h.01M18.2 12h.01" stroke-width="2.6"/>',
-    bolt: '<path d="M13 2.5L4.5 14H11l-1 7.5L19.5 10H13z"/>',
-    gift: '<rect x="3" y="8" width="18" height="4.5" rx="1.2"/><path d="M12 8v13M5 12.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7.5"/><path d="M7.6 8a2.5 2.5 0 1 1 0-5C10 3 12 8 12 8s2-5 4.4-5a2.5 2.5 0 1 1 0 5"/>',
-    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
-    trophy: '<path d="M8 4h8v5.2a4 4 0 0 1-8 0z"/><path d="M8 6H4v1.2A4 4 0 0 0 8 11M16 6h4v1.2A4 4 0 0 1 16 11M12 13.5V17M8.5 21h7M10 17h4"/>',
-    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20.5a6.5 6.5 0 0 1 13 0"/><path d="M15.8 4.6a3.5 3.5 0 0 1 0 6.8M18.2 14.2a6.5 6.5 0 0 1 3.3 6.3"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/>',
-    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-    help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.4a2.7 2.7 0 1 1 3.7 2.5c-.7.3-1.1.9-1.1 1.7M12 17.2h.01"/>',
-    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
-  };
-  function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>'; }
+/* saldo na środku, jak w Stake */
+.ai-bal{display:flex;align-items:center;gap:9px;height:40px;padding:0 14px 0 8px;border-radius:8px;background:#0f212e;border:1px solid #2f4553;color:#fff;font:800 14px Figtree,system-ui,sans-serif;white-space:nowrap}
+.ai-bal #bal{font-variant-numeric:tabular-nums;color:#fff}
+.ai-bal small{font:700 11px Figtree,system-ui,sans-serif;color:#b1bad3;letter-spacing:.06em}
+.ai-coin{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#00e701;color:#04210a;font:900 11px Figtree,system-ui,sans-serif}
 
-  // pozycja listy: ikona + etykieta (+ odznaka)
-  function li(icon, label, href, attrs, badge, active) {
-    return '<a class="ai-li' + (active ? ' on' : '') + '" href="' + href + '" title="' + label + '" ' + (attrs || '') + '>' + ic(icon) +
-      '<span class="lb">' + label + '</span>' + (badge ? '<span class="ai-badge" hidden></span>' : '') + '</a>';
-  }
+/* profil */
+.ai-profile{position:relative;flex:none}
+.ai-me{display:flex;align-items:center;gap:6px;height:42px;padding:0 10px 0 4px;border-radius:999px;background:#0f212e;border:1px solid #2f4553;color:#b1bad3;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.ai-me:hover,.ai-me[aria-expanded=true]{border-color:#00e701;box-shadow:0 0 0 3px #00e70118}
+.ai-av{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#213743;font-size:18px;line-height:1;overflow:hidden;flex:none}
+.ai-av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.ai-caret{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #b1bad3;transition:transform .15s}
+.ai-me[aria-expanded=true] .ai-caret{transform:rotate(180deg)}
 
-  // ----- JEDNO menu dla Kasyna i Bitew (identyczne na każdej stronie) -----
-  // cat:*  -> kategoria gier (strona główna)   tab:* -> zakładka Bitew   goto:* -> przewinięcie na stronie głównej
-  var G = IDX ? '#' : 'index.html';
-  var list =
-    '<p class="ai-cap"><span>Gry</span></p>' +
-    li('grid', 'Wszystkie gry', G, 'data-act="cat:"', false, IDX) +
-    li('cards', 'Stoły', G, 'data-act="cat:0"') +
-    li('slot', 'Automaty i loteria', G, 'data-act="cat:1"') +
-    li('bolt', 'Szybkie gry', G, 'data-act="cat:2"') +
-    li('gift', 'Za darmo', G, 'data-act="cat:3"') +
-    li('star', 'Ulubione', G, 'data-act="cat:fav"') +
-    '<p class="ai-cap"><span>Bitwy</span></p>' +
-    li('swords', 'Bitwy z graczami', 'duel.html', 'data-act="tab:play" data-tab="play"', false, !IDX) +
-    li('users', 'Znajomi', 'duel.html', 'data-act="tab:friends" data-tab="friends"', true) +
-    '<p class="ai-cap"><span>Konto</span></p>' +
-    li('trophy', 'Ranking gier', G, 'data-act="goto:rankings"') +
-    li('trophy', 'Ranking bitew', 'duel.html', 'data-act="tab:rank" data-tab="rank"') +
-    li('clock', 'Historia', 'duel.html', 'data-act="tab:hist" data-tab="hist"') +
-    li('user', 'Profil', 'duel.html', 'data-act="tab:prof" data-tab="prof"') +
-    li('help', 'Pomoc', 'duel.html', 'data-act="tab:rep" data-tab="rep"');
+.ai-menu{position:absolute;right:0;top:calc(100% + 10px);width:264px;max-height:calc(100vh - 90px);overflow:auto;overscroll-behavior:contain;padding:8px;border-radius:12px;background:#1a2c38;border:1px solid #2f4553;box-shadow:0 18px 48px #000b;font-family:Figtree,system-ui,sans-serif;transform-origin:top right;animation:aiPop .16s ease both;z-index:5}
+.ai-menu[hidden]{display:none}
+@keyframes aiPop{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
+.ai-mhead{display:grid;gap:2px;padding:8px 10px 10px;margin-bottom:6px;border-bottom:1px solid #ffffff14}
+.ai-mhead b{font-size:15px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-mhead small{font-size:10px;font-weight:800;color:#00e701;letter-spacing:.1em;text-transform:uppercase}
+.ai-vip{justify-self:start;margin-top:4px;padding:2px 8px;border-radius:999px;background:#d6a74322;border:1px solid #d6a743;color:#f0c35a;font-size:10px;font-weight:900;letter-spacing:.06em}
+.ai-vip[hidden]{display:none}
+.ai-menu .lv,.ai-menu #lv{display:flex!important;flex-direction:column;gap:6px;min-width:0;margin:0 0 6px;padding:10px 12px;border-radius:8px;background:#0f212e;color:#b1bad3;font:800 12px Figtree,system-ui,sans-serif;cursor:default}
+.ai-menu #lv:after{display:none!important}
+.ai-menu .lv i{display:block;height:5px;border-radius:3px;background:#07141d;overflow:hidden}
+.ai-menu .lv u{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#00e701,#7dffb0);transition:width .6s}
+.ai-item{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#e6eef3;text-align:left;text-decoration:none;font:700 14px Figtree,system-ui,sans-serif;cursor:pointer;transition:background .15s,color .15s}
+.ai-item:hover{background:#213743;color:#fff}
+.ai-item[hidden]{display:none}
+.ai-item.gold{color:#f0c35a}
+.ai-item.danger{color:#ff8fa1}
+.ai-item.danger:hover{background:#ff5d7a18;color:#ffb3bf}
+/* stare style #snd z index.html nie mogą zmieniać wyglądu przycisku w menu */
+.ai-menu #snd{font-size:14px!important;padding:0 12px!important}
+.ai-menu #snd:before{content:none!important}
 
-  var sound = IDX
-    ? '<button class="ai-item" id="snd" type="button">♫ Dźwięki: wył.</button>'
-    : '<button class="ai-item" id="soundToggle" type="button" aria-pressed="false">♫ Dźwięk: wył.</button>';
+/* ---------- sidebar ---------- */
+.ai-side{position:fixed;left:0;top:calc(var(--ai-h,60px) + env(safe-area-inset-top,0px));bottom:0;width:var(--ai-w);z-index:39;display:flex;flex-direction:column;gap:4px;padding:16px 12px calc(14px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,#10242f 0,#0b1a24 100%);border-right:1px solid #ffffff10;overflow-y:auto;overflow-x:hidden;font-family:Figtree,system-ui,sans-serif;transition:width .2s ease,transform .25s ease;scrollbar-width:thin;scrollbar-color:#2f4553 transparent}
+.ai-side-head{display:none}
+.ai-seg{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:4px;margin-bottom:6px;border-radius:14px;background:#07141d;box-shadow:inset 0 1px 4px #0008}
+.ai-seg a{display:flex;align-items:center;justify-content:center;gap:8px;height:42px;border-radius:11px;color:#8fa3b5;font:800 13px Figtree,system-ui,sans-serif;text-decoration:none;transition:background .15s,color .15s,box-shadow .15s}
+.ai-seg a svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ai-seg a:hover{color:#fff}
+.ai-seg a.on{background:linear-gradient(180deg,#355063,#2a4150);color:#fff;box-shadow:0 3px 10px #0007,inset 0 1px 0 #ffffff14}
+.ai-seg a.on svg{color:#00e701}
+.ai-list{display:grid;gap:3px}
+.ai-cap{display:flex;align-items:center;gap:10px;margin:16px 10px 6px;font-size:10.5px;font-weight:900;letter-spacing:.16em;color:#5d7589;text-transform:uppercase}
+.ai-cap:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#ffffff16,transparent)}
+.ai-li{position:relative;display:flex;align-items:center;gap:13px;height:46px;padding:0 12px;border-radius:10px;color:#a9b8c6;font:700 14px Figtree,system-ui,sans-serif;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s,transform .15s}
+.ai-li svg{width:21px;height:21px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:#6f869a;transition:color .15s,transform .15s}
+.ai-li:hover{background:#ffffff0b;color:#fff;transform:translateX(2px)}
+.ai-li:hover svg{color:#cfe0ee;transform:scale(1.08)}
+.ai-li.on{background:linear-gradient(90deg,#00e70124,#00e70108 70%,transparent);color:#fff}
+.ai-li.on svg{color:#00e701;filter:drop-shadow(0 0 6px #00e70166)}
+.ai-li.on:before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:4px;border-radius:0 4px 4px 0;background:#00e701;box-shadow:0 0 12px #00e701aa}
+.ai-badge{margin-left:auto;min-width:20px;padding:0 6px;border-radius:99px;background:#ed4163;color:#fff;font:900 11px/20px Figtree,system-ui,sans-serif;text-align:center}
+.ai-badge[hidden]{display:none}
+.ai-spacer{flex:1;min-height:12px}
+.ai-promo{position:relative;overflow:hidden;display:grid;gap:4px;padding:15px 15px 14px;border-radius:14px;background:radial-gradient(130% 130% at 100% 0,#24803f 0,transparent 62%),linear-gradient(150deg,#14452c,#0c2a1c);border:1px solid #00e70044;box-shadow:0 8px 24px #0006}
+.ai-promo:after{content:"✦";position:absolute;right:10px;top:-2px;font-size:54px;color:#00e70122;pointer-events:none}
+.ai-promo b{font-size:15px;color:#fff;letter-spacing:.01em}
+.ai-promo span{font-size:12px;line-height:1.45;color:#b9e8c6;font-weight:600}
+.ai-promo small{margin-top:4px;font-size:10px;font-weight:900;letter-spacing:.12em;color:#00e701;text-transform:uppercase}
+body.is-vip .ai-promo{display:none}
+.ai-side-foot{margin-top:10px;padding:2px 10px 0;color:#4d6477;font-size:10.5px;font-weight:700;line-height:1.45}
+.ai-scrim{display:none}
+.ai-bottom{display:none}
 
-  var html =
-    '<div class="ai-top" role="banner">' +
-      '<button class="ai-ico ai-burger" id="aiBurger" type="button" aria-label="Zwiń / rozwiń menu" aria-controls="aiSide" aria-expanded="false"><span></span><span></span><span></span></button>' +
-      '<a class="ai-brand" href="index.html" aria-label="ASTRA CASINO"><img class="brand-logo" src="logo.png" alt="" width="36" height="36">astra<i>casino</i></a>' +
-      '<div class="ai-mid"><div class="ai-bal" title="Twoje saldo"><span class="ai-coin">zł</span><span id="bal">0</span><small>PLN</small></div>' +
-      '<button class="ai-vtop" id="vipTop" type="button" title="Odbierz dzienny bonus VIP" aria-label="Odbierz dzienny bonus VIP +250 PLN"><svg viewBox="0 0 24 24" aria-hidden="true">' + P.gift + '</svg><span>+250</span></button></div>' +
-      '<div class="settings-wrap ai-profile" id="settingsWrap">' +
-        '<button class="ai-me" id="settingsToggle" type="button" aria-label="Profil i ustawienia" aria-expanded="false" aria-controls="settingsMenu">' +
-          '<span class="ai-av" id="playerAvatar">🦊</span><span class="ai-caret" aria-hidden="true"></span></button>' +
-        '<div class="ai-menu" id="settingsMenu" hidden>' +
-          '<div class="ai-mhead"><b id="playerName">Ładowanie profilu…</b><small id="playerRole">online</small>' +
-            '<span class="ai-vip" id="vipBadge" hidden>✦ VIP</span>' +
-            '<span id="menuName" hidden></span><span id="menuRole" hidden></span></div>' +
-          (IDX ? '<div class="lv" id="lv"><b>Poziom 1</b><i><u></u></i></div>' : '') +
-          '<button class="ai-item gold" id="vipBonus" type="button">✦ Bonus VIP +250</button>' +
-          '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo do 1000</button>' +
-          '<a class="ai-item" id="adminLink" href="admin.html" hidden>⚙ Panel administratora</a>' +
-          sound +
-          '<button class="ai-item danger" id="logout" type="button">↪ Wyloguj</button>' +
-        '</div>' +
-      '</div>' +
-    '</div>' +
+body.ai-collapsed .ai-side .lb,body.ai-collapsed .ai-side .ai-promo,body.ai-collapsed .ai-side-foot{display:none}
+body.ai-collapsed .ai-cap span{display:none}
+body.ai-collapsed .ai-cap{margin:10px 6px 4px}
+body.ai-collapsed .ai-seg{grid-template-columns:1fr}
+body.ai-collapsed .ai-li{justify-content:center;padding:0}
+body.ai-collapsed .ai-li:hover{transform:none}
+body.ai-collapsed .ai-badge{position:absolute;top:6px;right:8px;min-width:16px;padding:0 4px;font-size:10px;line-height:16px}
 
-    '<aside class="ai-side" id="aiSide" aria-label="Nawigacja">' +
-      '<div class="ai-side-head"><a class="ai-brand" href="index.html"><img class="brand-logo" src="logo.png" alt="" width="36" height="36">astra<i>casino</i></a>' +
-        '<button class="ai-ico" id="aiClose" type="button" aria-label="Zamknij menu"><span style="font-size:20px;color:#b1bad3">✕</span></button></div>' +
-      '<div class="ai-seg">' +
-        '<a class="' + on('index').trim() + '" href="index.html" title="Kasyno">' + ic('chip') + '<span class="lb">Kasyno</span></a>' +
-        '<a class="' + on('duel').trim() + '" href="duel.html" title="Bitwy" data-act="tab:play">' + ic('swords') + '<span class="lb">Bitwy</span></a>' +
-      '</div>' +
-      '<nav class="ai-list" aria-label="Sekcje">' + list + '</nav>' +
-      '<div class="ai-spacer"></div>' +
-      '<div class="ai-claim" id="aiClaim"><b>✦ Bonus VIP</b><span id="aiClaimTxt">Dzienny bonus +250 PLN czeka na odbiór.</span><button class="ai-claimbtn" id="vipClaim" type="button">Odbierz +250 PLN</button></div>' +
-      '<div class="ai-promo"><b>✦ VIP na zawsze</b><span>20 PLN jednorazowo · codzienny bonus +250 PLN i wyróżnienie na koncie.</span><small>Płatność wkrótce</small></div>' +
-      '<div class="ai-side-foot">Wirtualne PLN bez wartości pieniężnej. Brak wpłat i wypłat.</div>' +
-    '</aside>' +
-    '<div class="ai-scrim" id="aiScrim"></div>' +
+/* ---------- desktop ---------- */
+@media(min-width:1000px){
+  body.ai-nav{padding-left:var(--ai-w);transition:padding-left .2s ease}
+  .ai-brand{margin-left:2px}
+}
 
-    '<nav class="ai-bottom" aria-label="Szybka nawigacja">' +
-      '<button type="button" id="aiMenuBtn">' + ic('menu') + '<span>Menu</span></button>' +
-      '<a class="' + on('index').trim() + '" href="index.html">' + ic('grid') + '<span>Gry</span></a>' +
-      '<a class="' + on('duel').trim() + '" href="duel.html" data-act="tab:play">' + ic('swords') + '<span>Bitwy</span></a>' +
-      (IDX ? '<a href="#rankings">' + ic('trophy') + '<span>Rankingi</span></a>'
-           : '<a href="duel.html" data-act="tab:rank">' + ic('trophy') + '<span>Rankingi</span></a>') +
-    '</nav>';
+/* ---------- telefon / tablet: szuflada + dolny pasek ---------- */
+@media(max-width:999px){
+  body.ai-nav{--ai-lift:0px;padding-bottom:calc(74px + var(--ai-lift) + env(safe-area-inset-bottom,0px))}
+  body.ai-nav.ai-reserve{--ai-lift:54px}
+  .ai-side{top:0;z-index:90;width:min(300px,86vw);padding-top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-104%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s;box-shadow:12px 0 40px #000a}
+  body.ai-open .ai-side{transform:none;visibility:visible;transition:transform .25s ease,visibility 0s}
+  .ai-side-head{display:flex;align-items:center;justify-content:space-between;padding:0 4px 10px}
+  .ai-side-head .ai-brand{font-size:21px}
+  .ai-scrim{display:block;position:fixed;inset:0;z-index:89;background:#000b;opacity:0;pointer-events:none;transition:opacity .2s}
+  body.ai-open .ai-scrim{opacity:1;pointer-events:auto}
+  /* na telefonie szuflada zawsze pełna, bez trybu „zwiniętego” */
+  body.ai-collapsed .ai-side .lb,body.ai-collapsed .ai-side .ai-promo,body.ai-collapsed .ai-side-foot{display:revert}
+  body.ai-collapsed .ai-side .ai-cap span{display:revert}
+  body.ai-collapsed .ai-side .ai-seg{grid-template-columns:1fr 1fr}
+  body.ai-collapsed .ai-side .ai-li{justify-content:flex-start;padding:0 12px}
+  body.ai-collapsed .ai-side .ai-badge{position:static;min-width:20px;padding:0 6px;font-size:11px;line-height:20px}
+  body.is-vip.ai-collapsed .ai-side .ai-promo{display:none}
+  .ai-burger{display:none}
+  .ai-bottom{position:fixed;left:0;right:0;bottom:var(--ai-lift);z-index:40;display:grid;grid-template-columns:repeat(4,1fr);height:calc(62px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);background:#1a2c38;box-shadow:0 -2px 10px #0007;font-family:Figtree,system-ui,sans-serif}
+  .ai-bottom a,.ai-bottom button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0;border:0;background:transparent;color:#8fa3b5;font:700 11px Figtree,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+  .ai-bottom svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .ai-bottom .on{color:#fff}
+  .ai-bottom .on svg{color:#00e701;filter:drop-shadow(0 0 7px #00e70199)}
+  .ai-bottom .on:after{content:"";position:absolute;top:0;width:34px;height:3px;border-radius:0 0 3px 3px;background:#00e701}
+  /* miejsce na plakietkę „Powered by Netlify”, żeby nie zasłaniała menu */
+  body.ai-reserve .ai-bottom{height:62px;padding-bottom:0}
+  body.ai-reserve .ai-bottom:before{content:"ASTRA CASINO · wirtualne PLN";position:absolute;left:0;right:0;top:100%;height:calc(var(--ai-lift) + env(safe-area-inset-bottom,0px));display:flex;align-items:flex-start;padding:10px 14px 0;background:#13232e;border-top:1px solid #ffffff0d;color:#557086;font:700 10px Figtree,system-ui,sans-serif;letter-spacing:.04em}
+  /* komunikaty nad dolnym paskiem */
+  body.ai-nav #toast{bottom:calc(84px + var(--ai-lift) + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:560px){
+  .ai-top{gap:8px}
+  .ai-brand{font-size:19px}
+  .ai-bal{padding:0 10px 0 6px;gap:6px;font-size:13px}
+  .ai-bal small{display:none}
+  .ai-coin{width:22px;height:22px;font-size:10px}
+  .ai-menu{position:fixed;right:10px;left:10px;width:auto;top:calc(var(--ai-h,60px) + env(safe-area-inset-top,0px) + 6px)}
+}
+@media(max-width:380px){.ai-brand{font-size:17px}.ai-bal{padding:0 8px 0 5px}}
 
-  body.insertAdjacentHTML('afterbegin', html);
+/* index: przed zalogowaniem pokaż tylko ekran logowania */
+body.ai-page-index:not(.authenticated) .ai-top,
+body.ai-page-index:not(.authenticated) .ai-side,
+body.ai-page-index:not(.authenticated) .ai-bottom,
+body.ai-page-index:not(.authenticated) .ai-scrim{display:none!important}
+body.ai-page-index:not(.authenticated){padding-left:0!important}
 
-  var $ = function (id) { return document.getElementById(id); };
-  var burger = $('aiBurger'), side = $('aiSide');
-  var mq = window.matchMedia('(min-width:1000px)');
+/* bitwy: wylogowanie jest teraz w menu profilu, zaproszenia nad paskiem */
+body.page-duel #app>.bar,body.page-duel #app>nav.tabs{display:none!important}
+body.page-duel #invBanner{z-index:45;top:calc(var(--ai-h,60px) + env(safe-area-inset-top,0px) + 10px)}
 
-  if (ls('astra_side') === '1') body.classList.add('ai-collapsed');
+@media(prefers-reduced-motion:reduce){.ai-side,.ai-scrim,body.ai-nav{transition:none!important}.ai-menu{animation:none}}
 
-  function setOpen(v) {
-    body.classList.toggle('ai-open', v);
-    burger.setAttribute('aria-expanded', String(v));
-  }
-  burger.onclick = function () {
-    if (mq.matches) {
-      var c = body.classList.toggle('ai-collapsed');
-      ls('astra_side', c ? '1' : '0');
-      burger.setAttribute('aria-expanded', String(!c));
-    } else setOpen(!body.classList.contains('ai-open'));
-  };
-  burger.setAttribute('aria-expanded', String(!body.classList.contains('ai-collapsed')));
-  $('aiMenuBtn').onclick = function () { setOpen(true); };
-  $('aiClose').onclick = function () { setOpen(false); };
-  $('aiScrim').onclick = function () { setOpen(false); };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
-  var onMq = function () { setOpen(false); };
-  if (mq.addEventListener) mq.addEventListener('change', onMq); else if (mq.addListener) mq.addListener(onMq);
+/* logo strony (neonowe „A”) */
+.brand-logo{display:inline-block;width:34px;height:34px;object-fit:contain;flex:none;margin-right:6px;filter:drop-shadow(0 0 8px #00ff4455);vertical-align:middle}
+.ai-brand .brand-logo{width:36px;height:36px;margin-right:4px}
+.ax-brand,.auth-brand{display:flex;align-items:center;gap:8px}
+.ax-brand .brand-logo,.auth-brand .brand-logo{width:40px;height:40px;margin-right:0}
+@media(max-width:380px){.ai-brand .brand-logo{width:30px;height:30px}}
 
-  // ----- akcje pozycji menu (kategorie gier / zakładki Bitew) -----
-  function markCat(a) {
-    var all = side.querySelectorAll('[data-act^="cat:"]');
-    for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i] === a);
-  }
-  function stash(k, v) { try { sessionStorage.setItem(k, v); } catch (_) {} }
-  function act(e) {
-    var a = e.target.closest('[data-act]');
-    if (!a) return;
-    var p = a.getAttribute('data-act').split(':'), kind = p[0], val = p.slice(1).join(':');
-    if (kind === 'cat') {
-      if (IDX) {
-        e.preventDefault();
-        pickCat(val);
-        markCat(a);
-      } else stash('astra_cat', val);               // przejdź do gier i otwórz kategorię
-    } else if (kind === 'goto') {
-      if (IDX) {
-        e.preventDefault();
-        var t = document.getElementById(val);
-        if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else stash('astra_scroll', val);
-    } else if (kind === 'tab') {
-      var handled = false;
-      if (!IDX && typeof window.AstraGo === 'function' && document.getElementById('tb')) {
-        e.preventDefault();
-        window.AstraGo(val);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        handled = true;
-      }
-      // Inna strona (np. kasyno) albo Bitwy jeszcze się ładują: zapamiętaj zakładkę i otwórz ją po wejściu.
-      if (!handled) stash('astra_goto', val);
-    }
-  }
-  function pickCat(val) {
-    var btn = document.querySelector('.flt [data-c="' + val + '"]');
-    if (btn) btn.click();
-    var h = document.querySelector('main h2');
-    if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-  // Wejście na stronę główną z Bitew: otwórz wybraną kategorię / przewiń do rankingu.
-  if (IDX) {
-    var applyHandoff = function () {
-      var c = null, g = null;
-      try { c = sessionStorage.getItem('astra_cat'); g = sessionStorage.getItem('astra_scroll'); sessionStorage.removeItem('astra_cat'); sessionStorage.removeItem('astra_scroll'); } catch (_) {}
-      if (c !== null) { pickCat(c); var m = side.querySelector('[data-act="cat:' + c + '"]'); if (m) markCat(m); }
-      else if (g) { var t = document.getElementById(g); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-    };
-    var mo = new MutationObserver(function () {
-      if (body.classList.contains('authenticated')) { mo.disconnect(); setTimeout(applyHandoff, 80); }
-    });
-    mo.observe(body, { attributes: true, attributeFilter: ['class'] });
-    if (body.classList.contains('authenticated')) { mo.disconnect(); setTimeout(applyHandoff, 80); }
-  }
-  side.addEventListener('click', function (e) { act(e); if (e.target.closest('a')) setOpen(false); });
-  document.querySelector('.ai-bottom').addEventListener('click', act);
+/* ---------- bonus VIP: przycisk przy saldzie, karta w menu, pozycja w profilu ---------- */
+.ai-mid{align-items:center;gap:8px}
+.ai-vtop{display:none;align-items:center;gap:6px;height:40px;padding:0 13px 0 10px;border:1px solid #d6a743;border-radius:8px;background:linear-gradient(120deg,#4a3410,#241a09);color:#ffd77d;font:900 13px Figtree,system-ui,sans-serif;cursor:pointer;white-space:nowrap;animation:aiGlow 2.2s ease-in-out infinite;transition:filter .15s,transform .15s}
+.ai-vtop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ai-vtop:hover{filter:brightness(1.18);transform:translateY(-1px)}
+.ai-vtop:disabled{opacity:.6;cursor:wait;animation:none}
+body.is-vip .ai-vtop{display:inline-flex}
+body.is-vip.vip-claimed .ai-vtop{display:none}
+@keyframes aiGlow{0%,100%{box-shadow:0 0 0 0 #ffc85500}50%{box-shadow:0 0 16px 1px #ffc8554d}}
 
-  // ----- wspólne akcje portfela: bonus VIP i reset salda (identyczne na obu stronach) -----
-  var who = '', vipOn = false, busy = false;
-  function say(m, bad) { try { if (typeof toast === 'function') toast(m, bad); } catch (_) {} }
-  function why(e) { try { if (typeof errMsg === 'function') return errMsg(e); } catch (_) {} return (e && e.message) || 'Błąd'; }
-  function today() { return new Date().toISOString().slice(0, 10); }               // doba liczona w UTC, jak w bazie
-  function lsClaim(v) { var k = 'astra_vip_' + (who || 'x'); if (v === undefined) return ls(k) === today(); ls(k, today()); return true; }
-  function nextTxt() {
-    var d = new Date(); d.setUTCHours(24, 0, 0, 0);
-    var hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
-    return 'Odebrano. Kolejny bonus od ' + hh + ':' + mm + '.';
-  }
-  function setClaimed(v) {
-    body.classList.toggle('vip-claimed', !!v);
-    var b1 = $('vipClaim'), b2 = $('vipBonus'), t = $('aiClaimTxt');
-    b1.disabled = !!v; b2.disabled = !!v;
-    b1.textContent = v ? '✓ Odebrano dzisiaj' : 'Odbierz +250 PLN';
-    b2.textContent = v ? '✓ Bonus VIP odebrany' : '✦ Bonus VIP +250';
-    t.textContent = v ? nextTxt() : 'Dzienny bonus +250 PLN czeka na odbiór.';
-  }
-  async function checkStatus() {
-    if (typeof sb === 'undefined' || !sb) return;
-    try {                                   // funkcja z migracji 013; gdy jej nie ma, używamy zapisu lokalnego
-      var r = await sb.rpc('casino_vip_bonus_status');
-      if (r && !r.error && typeof r.data === 'boolean') { setClaimed(!r.data); return; }
-    } catch (_) {}
-    setClaimed(lsClaim());
-  }
-  function pushBalance(n) {
-    if (!isFinite(n)) return;
-    $('bal').textContent = Math.round(n).toLocaleString('pl-PL');
-    try { window.dispatchEvent(new CustomEvent('astra:balance', { detail: n })); } catch (_) {}
-  }
-  async function claim() {
-    if (busy || typeof sb === 'undefined' || !sb) return;
-    busy = true; $('vipClaim').disabled = true; $('vipBonus').disabled = true; $('vipTop').disabled = true;
-    try {
-      var r = await sb.rpc('casino_vip_daily_bonus');
-      if (r.error) throw r.error;
-      lsClaim(true); setClaimed(true); pushBalance(Number(r.data));
-      say('Odebrano dzienny bonus VIP +250 PLN!');
-    } catch (e) {
-      if (/vip_bonus_claimed/.test((e && e.message) || '')) { lsClaim(true); setClaimed(true); }
-      else { setClaimed(body.classList.contains('vip-claimed')); }
-      say(why(e), 1);
-    } finally { busy = false; $('vipTop').disabled = false; }
-  }
-  async function resetBal() {
-    if (busy || typeof sb === 'undefined' || !sb) return;
-    if (!confirm('Ustawić Twoje saldo na dokładnie 1000 PLN?')) return;
-    busy = true; $('resetBalance').disabled = true;
-    try {
-      var r = await sb.rpc('casino_reset_balance');
-      if (r.error) throw r.error;
-      pushBalance(Number(r.data)); say('Saldo zostało ustawione na 1000 PLN.');
-    } catch (e) { say('Nie udało się zresetować salda: ' + why(e), 1); }
-    finally { busy = false; $('resetBalance').disabled = false; }
-  }
-  $('vipClaim').onclick = claim; $('vipBonus').onclick = claim; $('vipTop').onclick = claim; $('resetBalance').onclick = resetBal;
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && vipOn) checkStatus(); });
+.ai-claim{display:none;position:relative;overflow:hidden;gap:6px;padding:15px 15px 14px;border-radius:14px;background:radial-gradient(130% 130% at 100% 0,#8a6218 0,transparent 62%),linear-gradient(150deg,#3b2a0c,#1b1408);border:1px solid #d6a74399;box-shadow:0 8px 24px #0006}
+.ai-claim:after{content:"✦";position:absolute;right:10px;top:-2px;font-size:54px;color:#ffc85522;pointer-events:none}
+.ai-claim b{font-size:15px;color:#ffe3a1}
+.ai-claim span{font-size:12px;line-height:1.45;color:#e9d3a0;font-weight:600}
+.ai-claimbtn{margin-top:6px;height:42px;border:0;border-radius:10px;background:linear-gradient(180deg,#ffe08a,#d6a743);color:#2b1c00;font:900 14px Figtree,system-ui,sans-serif;cursor:pointer;transition:filter .15s,transform .15s}
+.ai-claimbtn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+.ai-claimbtn:disabled{background:#2f4553;color:#9fb2c2;cursor:default}
+body.is-vip .ai-claim{display:grid}
+body.ai-collapsed .ai-side .ai-claim{display:none}
+@media(max-width:999px){body.ai-collapsed.is-vip .ai-side .ai-claim{display:grid}}
 
-  // Menu profilu: na stronie gier obsługuje je skrypt strony, na Bitwach robimy to tutaj.
-  if (!IDX) {
-    var tg = $('settingsToggle'), mn = $('settingsMenu');
-    var close = function () { mn.hidden = true; tg.setAttribute('aria-expanded', 'false'); };
-    tg.onclick = function () { var open = mn.hidden; mn.hidden = !open; tg.setAttribute('aria-expanded', String(open)); };
-    document.addEventListener('click', function (e) { if (!e.target.closest('.settings-wrap')) close(); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
-    mn.addEventListener('click', function (e) {
-      var el = e.target.closest('a,button');
-      if (el && el.id !== 'soundToggle') close();
-    });
-    $('logout').onclick = function () { try { if (typeof sb !== 'undefined' && sb) sb.auth.signOut(); } catch (_) {} };
-  }
+#vipBonus{display:none}
+body.is-vip #vipBonus{display:flex}
+#vipBonus:disabled,#resetBalance:disabled{opacity:.55;cursor:default}
 
-  // Wywoływane przez duel.js (profil, aktywna zakładka, odznaka znajomych).
-  window.AstraNav = {
-    update: function (o) {
-      if (!o) return;
-      if (o.avatar != null) $('playerAvatar').innerHTML = o.avatar;
-      if (o.name != null) { $('playerName').textContent = o.name; $('menuName').textContent = o.name; who = o.name; }
-      if (o.role != null) { $('playerRole').textContent = o.role; $('menuRole').textContent = o.role; }
-      if (o.vip !== undefined) {
-        var nv = !!o.vip;
-        $('vipBadge').hidden = !nv;
-        body.classList.toggle('is-vip', nv);
-        if (nv && !vipOn) { vipOn = true; checkStatus(); }
-        if (!nv) { vipOn = false; body.classList.remove('vip-claimed'); }
-      }
-      if (o.admin !== undefined) $('adminLink').hidden = !o.admin;
-      if (o.balance != null) $('bal').textContent = Math.round(Number(o.balance) || 0).toLocaleString('pl-PL');
-    },
-    tab: function (t) {
-      var all = side.querySelectorAll('[data-tab]');
-      for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i].getAttribute('data-tab') === t);
-    },
-    badge: function (t, n) {
-      var el = side.querySelector('[data-tab="' + t + '"] .ai-badge');
-      if (!el) return;
-      el.hidden = !n; el.textContent = n > 99 ? '99+' : String(n || '');
-    }
-  };
-})();
+@media(max-width:560px){
+  .ai-mid{gap:6px}
+  .ai-vtop{height:40px;padding:0 9px 0 8px;font-size:12px;gap:4px}
+  .ai-vtop svg{width:16px;height:16px}
+}
+@media(max-width:380px){.ai-vtop span{display:none}.ai-vtop{padding:0 9px}}
+@media(prefers-reduced-motion:reduce){.ai-vtop{animation:none}}
+@media(max-width:560px){body.is-vip:not(.vip-claimed) .ai-top>.ai-brand{font-size:0}body.is-vip:not(.vip-claimed) .ai-top>.ai-brand i{display:none}}
+
+/* naprawa: karta VIP była ściskana w menu (flex) */
+.ai-side>*{flex-shrink:0}
+.ai-side>.ai-spacer{flex:1 0 12px}
+.ai-claim,.ai-promo{flex:none;min-height:max-content}
+.ai-claim b,.ai-claim span,.ai-claimbtn{position:relative;z-index:1}
+
+/* zabezpieczenie: zdjęcie awatara poza ramką .av nigdy nie rozciąga się na cały ekran */
+.av-img{width:20px;height:20px;border-radius:7px;object-fit:cover;vertical-align:middle;display:inline-block}
+.av .av-img{width:100%;height:100%;border-radius:inherit;display:block}
