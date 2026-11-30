@@ -319,6 +319,7 @@ async function showGame(id) {
   let g;
   try { g = await rpc('game_view', { p_game: id }); failCnt = 0; }
   catch (x) {
+    if (leaving) return; // FIX: w trakcie wychodzenia ignorujemy błędy z odpytywania
     if (seq !== showSeq || curGame !== id) return;
     const msg = (x && x.message) || '';
     // Chwilowy błąd sieci nie może wyrzucać z pokoju — próbujemy ponownie przy następnym odpytaniu.
@@ -328,6 +329,7 @@ async function showGame(id) {
     if (was) { lastG = null; await loadProf(); }
     return go('play');
   }
+  if (leaving) return;
   if (seq !== showSeq || curGame !== id) return;
   await loadAv(g.players.map(p => p.username));
   if (seq !== showSeq || curGame !== id) return; // odrzuć spóźnioną, nieaktualną odpowiedź
@@ -344,6 +346,7 @@ async function showGame(id) {
       if (!ok || curGame !== id) return;
     }
     leaving = true;
+    stop(); // FIX: odcina odpytywanie i realtime, zanim serwer uzna nas za spoza pokoju
     try { await rpc('leave_room', { p_game: id }); } catch (x) { toast(errMsg(x), 1); }
     try { await loadProf(); } catch (_) {}
     leaving = false;
@@ -378,7 +381,7 @@ async function showGame(id) {
   const games = +g.games || 1, rounds = +g.rounds || 0, sw = S.series || {};
   const seriesTxt = (games > 1 ? ' · seria best of ' + games + (g.status == 'active' || g.status == 'finished' ? ' (gra ' + Math.min(g.game_no || 1, games) + '/' + games + ': ' + g.players.map(p => esc(p.username) + ' ' + (sw[p.id] || 0)).join(' – ') + ')' : '') : '') + (rounds ? ' · rundy: ' + rounds : '');
   let h = '<div class="card center"><div class="mut">' + title + ' · pula ' + g.pot + ' PLN* · ' + n + '/' + g.max + ' graczy' + seriesTxt + '</div><div class="code">' + esc(g.code) + '</div>' +
-    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '" style="margin-top:6px">✖ Wyrzuć</button>' : '') + '<div class="dice">' + sub(p) + '</div></div>').join('') + '</div>';
+    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b><div class="dice">' + sub(p) + '</div>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<div style="display:block;position:static;clear:both;margin-top:8px"><button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '">✖ Wyrzuć</button></div>' : '') + '</div>').join('') + '</div>';
   if (g.status == 'waiting') {
     h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
       (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button>';
@@ -533,8 +536,9 @@ async function loadAdm(names) {
     catch (x) { if (/function|does not exist|not found/i.test((x && x.message) || '')) admOff = true; return; }
   }
 }
-const admTag = n => ADM.has(n) ? '<span class="adm-tag">ADMIN</span> ' : '';
-(() => { const s = document.createElement('style'); s.textContent = '.adm-tag{display:inline-block;padding:1px 6px;margin-right:4px;border-radius:5px;background:linear-gradient(120deg,#ffe6a1,#c58a27);color:#241600;font-size:9px;font-weight:900;letter-spacing:.08em;vertical-align:middle;box-shadow:0 0 10px #ffc85744}'; document.head.appendChild(s); })();
+// FIX: krótki, niełamiący się znacznik ADM (bez doklejonej spacji i cienia, które rozpychały okno)
+const admTag = n => ADM.has(n) ? '<span class="adm-tag">ADM</span>' : '';
+(() => { const s = document.createElement('style'); s.textContent = '.adm-tag{display:inline-block;flex:none;padding:0 5px;margin-right:4px;border-radius:4px;background:#c58a27;color:#241600;font-size:9px;line-height:14px;font-weight:900;white-space:nowrap;vertical-align:middle}'; document.head.appendChild(s); })();
 const AVU = {};
 function avH(o) {
   const u = o && AVU[o.username || o.name];
