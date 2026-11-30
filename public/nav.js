@@ -46,29 +46,26 @@
       '<span class="lb">' + label + '</span>' + (badge ? '<span class="ai-badge" hidden></span>' : '') + '</a>';
   }
 
-  var list;
-  if (IDX) {
-    list =
-      '<p class="ai-cap"><span>Gry</span></p>' +
-      li('grid', 'Wszystkie gry', '#', 'data-act="cat:"', false, true) +
-      li('cards', 'Stoły', '#', 'data-act="cat:0"') +
-      li('slot', 'Automaty i loteria', '#', 'data-act="cat:1"') +
-      li('bolt', 'Szybkie gry', '#', 'data-act="cat:2"') +
-      li('gift', 'Za darmo', '#', 'data-act="cat:3"') +
-      li('star', 'Ulubione', '#', 'data-act="cat:fav"') +
-      '<p class="ai-cap"><span>Konto</span></p>' +
-      li('trophy', 'Rankingi', '#rankings', '');
-  } else {
-    list =
-      '<p class="ai-cap"><span>Bitwy</span></p>' +
-      li('swords', 'Bitwy z graczami', 'duel.html', 'data-act="tab:play" data-tab="play"', false, true) +
-      li('users', 'Znajomi', 'duel.html', 'data-act="tab:friends" data-tab="friends"', true) +
-      '<p class="ai-cap"><span>Konto</span></p>' +
-      li('clock', 'Historia', 'duel.html', 'data-act="tab:hist" data-tab="hist"') +
-      li('trophy', 'Rankingi', 'duel.html', 'data-act="tab:rank" data-tab="rank"') +
-      li('user', 'Profil', 'duel.html', 'data-act="tab:prof" data-tab="prof"') +
-      li('help', 'Pomoc', 'duel.html', 'data-act="tab:rep" data-tab="rep"');
-  }
+  // ----- JEDNO menu dla Kasyna i Bitew (identyczne na każdej stronie) -----
+  // cat:*  -> kategoria gier (strona główna)   tab:* -> zakładka Bitew   goto:* -> przewinięcie na stronie głównej
+  var G = IDX ? '#' : 'index.html';
+  var list =
+    '<p class="ai-cap"><span>Gry</span></p>' +
+    li('grid', 'Wszystkie gry', G, 'data-act="cat:"', false, IDX) +
+    li('cards', 'Stoły', G, 'data-act="cat:0"') +
+    li('slot', 'Automaty i loteria', G, 'data-act="cat:1"') +
+    li('bolt', 'Szybkie gry', G, 'data-act="cat:2"') +
+    li('gift', 'Za darmo', G, 'data-act="cat:3"') +
+    li('star', 'Ulubione', G, 'data-act="cat:fav"') +
+    '<p class="ai-cap"><span>Bitwy</span></p>' +
+    li('swords', 'Bitwy z graczami', 'duel.html', 'data-act="tab:play" data-tab="play"', false, !IDX) +
+    li('users', 'Znajomi', 'duel.html', 'data-act="tab:friends" data-tab="friends"', true) +
+    '<p class="ai-cap"><span>Konto</span></p>' +
+    li('trophy', 'Ranking gier', G, 'data-act="goto:rankings"') +
+    li('trophy', 'Ranking bitew', 'duel.html', 'data-act="tab:rank" data-tab="rank"') +
+    li('clock', 'Historia', 'duel.html', 'data-act="tab:hist" data-tab="hist"') +
+    li('user', 'Profil', 'duel.html', 'data-act="tab:prof" data-tab="prof"') +
+    li('help', 'Pomoc', 'duel.html', 'data-act="tab:rep" data-tab="rep"');
 
   var sound = IDX
     ? '<button class="ai-item" id="snd" type="button">♫ Dźwięki: wył.</button>'
@@ -78,7 +75,8 @@
     '<div class="ai-top" role="banner">' +
       '<button class="ai-ico ai-burger" id="aiBurger" type="button" aria-label="Zwiń / rozwiń menu" aria-controls="aiSide" aria-expanded="false"><span></span><span></span><span></span></button>' +
       '<a class="ai-brand" href="index.html" aria-label="ASTRA CASINO"><img class="brand-logo" src="logo.png" alt="" width="36" height="36">astra<i>casino</i></a>' +
-      '<div class="ai-mid"><div class="ai-bal" title="Twoje saldo"><span class="ai-coin">zł</span><span id="bal">0</span><small>PLN</small></div></div>' +
+      '<div class="ai-mid"><div class="ai-bal" title="Twoje saldo"><span class="ai-coin">zł</span><span id="bal">0</span><small>PLN</small></div>' +
+      '<button class="ai-vtop" id="vipTop" type="button" title="Odbierz dzienny bonus VIP" aria-label="Odbierz dzienny bonus VIP +250 PLN"><svg viewBox="0 0 24 24" aria-hidden="true">' + P.gift + '</svg><span>+250</span></button></div>' +
       '<div class="settings-wrap ai-profile" id="settingsWrap">' +
         '<button class="ai-me" id="settingsToggle" type="button" aria-label="Profil i ustawienia" aria-expanded="false" aria-controls="settingsMenu">' +
           '<span class="ai-av" id="playerAvatar">🦊</span><span class="ai-caret" aria-hidden="true"></span></button>' +
@@ -87,8 +85,8 @@
             '<span class="ai-vip" id="vipBadge" hidden>✦ VIP</span>' +
             '<span id="menuName" hidden></span><span id="menuRole" hidden></span></div>' +
           (IDX ? '<div class="lv" id="lv"><b>Poziom 1</b><i><u></u></i></div>' : '') +
-          (IDX ? '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo</button>' : '') +
-          (IDX ? '<button class="ai-item gold" id="vipBonus" type="button" hidden>✦ Bonus VIP +250</button>' : '') +
+          '<button class="ai-item gold" id="vipBonus" type="button">✦ Bonus VIP +250</button>' +
+          '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo do 1000</button>' +
           '<a class="ai-item" id="adminLink" href="admin.html" hidden>⚙ Panel administratora</a>' +
           sound +
           '<button class="ai-item danger" id="logout" type="button">↪ Wyloguj</button>' +
@@ -105,6 +103,7 @@
       '</div>' +
       '<nav class="ai-list" aria-label="Sekcje">' + list + '</nav>' +
       '<div class="ai-spacer"></div>' +
+      '<div class="ai-claim" id="aiClaim"><b>✦ Bonus VIP</b><span id="aiClaimTxt">Dzienny bonus +250 PLN czeka na odbiór.</span><button class="ai-claimbtn" id="vipClaim" type="button">Odbierz +250 PLN</button></div>' +
       '<div class="ai-promo"><b>✦ VIP na zawsze</b><span>20 PLN jednorazowo · codzienny bonus +250 PLN i wyróżnienie na koncie.</span><small>Płatność wkrótce</small></div>' +
       '<div class="ai-side-foot">Wirtualne PLN bez wartości pieniężnej. Brak wpłat i wypłat.</div>' +
     '</aside>' +
@@ -150,17 +149,23 @@
     var all = side.querySelectorAll('[data-act^="cat:"]');
     for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i] === a);
   }
+  function stash(k, v) { try { sessionStorage.setItem(k, v); } catch (_) {} }
   function act(e) {
     var a = e.target.closest('[data-act]');
     if (!a) return;
     var p = a.getAttribute('data-act').split(':'), kind = p[0], val = p.slice(1).join(':');
     if (kind === 'cat') {
-      e.preventDefault();
-      var btn = document.querySelector('.flt [data-c="' + val + '"]');
-      if (btn) btn.click();
-      var h = document.querySelector('main h2');
-      if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      markCat(a);
+      if (IDX) {
+        e.preventDefault();
+        pickCat(val);
+        markCat(a);
+      } else stash('astra_cat', val);               // przejdź do gier i otwórz kategorię
+    } else if (kind === 'goto') {
+      if (IDX) {
+        e.preventDefault();
+        var t = document.getElementById(val);
+        if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else stash('astra_scroll', val);
     } else if (kind === 'tab') {
       var handled = false;
       if (!IDX && typeof window.AstraGo === 'function' && document.getElementById('tb')) {
@@ -170,11 +175,91 @@
         handled = true;
       }
       // Inna strona (np. kasyno) albo Bitwy jeszcze się ładują: zapamiętaj zakładkę i otwórz ją po wejściu.
-      if (!handled) { try { sessionStorage.setItem('astra_goto', val); } catch (_) {} }
+      if (!handled) stash('astra_goto', val);
     }
+  }
+  function pickCat(val) {
+    var btn = document.querySelector('.flt [data-c="' + val + '"]');
+    if (btn) btn.click();
+    var h = document.querySelector('main h2');
+    if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  // Wejście na stronę główną z Bitew: otwórz wybraną kategorię / przewiń do rankingu.
+  if (IDX) {
+    var applyHandoff = function () {
+      var c = null, g = null;
+      try { c = sessionStorage.getItem('astra_cat'); g = sessionStorage.getItem('astra_scroll'); sessionStorage.removeItem('astra_cat'); sessionStorage.removeItem('astra_scroll'); } catch (_) {}
+      if (c !== null) { pickCat(c); var m = side.querySelector('[data-act="cat:' + c + '"]'); if (m) markCat(m); }
+      else if (g) { var t = document.getElementById(g); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    };
+    var mo = new MutationObserver(function () {
+      if (body.classList.contains('authenticated')) { mo.disconnect(); setTimeout(applyHandoff, 80); }
+    });
+    mo.observe(body, { attributes: true, attributeFilter: ['class'] });
+    if (body.classList.contains('authenticated')) { mo.disconnect(); setTimeout(applyHandoff, 80); }
   }
   side.addEventListener('click', function (e) { act(e); if (e.target.closest('a')) setOpen(false); });
   document.querySelector('.ai-bottom').addEventListener('click', act);
+
+  // ----- wspólne akcje portfela: bonus VIP i reset salda (identyczne na obu stronach) -----
+  var who = '', vipOn = false, busy = false;
+  function say(m, bad) { try { if (typeof toast === 'function') toast(m, bad); } catch (_) {} }
+  function why(e) { try { if (typeof errMsg === 'function') return errMsg(e); } catch (_) {} return (e && e.message) || 'Błąd'; }
+  function today() { return new Date().toISOString().slice(0, 10); }               // doba liczona w UTC, jak w bazie
+  function lsClaim(v) { var k = 'astra_vip_' + (who || 'x'); if (v === undefined) return ls(k) === today(); ls(k, today()); return true; }
+  function nextTxt() {
+    var d = new Date(); d.setUTCHours(24, 0, 0, 0);
+    var hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
+    return 'Odebrano. Kolejny bonus od ' + hh + ':' + mm + '.';
+  }
+  function setClaimed(v) {
+    body.classList.toggle('vip-claimed', !!v);
+    var b1 = $('vipClaim'), b2 = $('vipBonus'), t = $('aiClaimTxt');
+    b1.disabled = !!v; b2.disabled = !!v;
+    b1.textContent = v ? '✓ Odebrano dzisiaj' : 'Odbierz +250 PLN';
+    b2.textContent = v ? '✓ Bonus VIP odebrany' : '✦ Bonus VIP +250';
+    t.textContent = v ? nextTxt() : 'Dzienny bonus +250 PLN czeka na odbiór.';
+  }
+  async function checkStatus() {
+    if (typeof sb === 'undefined' || !sb) return;
+    try {                                   // funkcja z migracji 013; gdy jej nie ma, używamy zapisu lokalnego
+      var r = await sb.rpc('casino_vip_bonus_status');
+      if (r && !r.error && typeof r.data === 'boolean') { setClaimed(!r.data); return; }
+    } catch (_) {}
+    setClaimed(lsClaim());
+  }
+  function pushBalance(n) {
+    if (!isFinite(n)) return;
+    $('bal').textContent = Math.round(n).toLocaleString('pl-PL');
+    try { window.dispatchEvent(new CustomEvent('astra:balance', { detail: n })); } catch (_) {}
+  }
+  async function claim() {
+    if (busy || typeof sb === 'undefined' || !sb) return;
+    busy = true; $('vipClaim').disabled = true; $('vipBonus').disabled = true; $('vipTop').disabled = true;
+    try {
+      var r = await sb.rpc('casino_vip_daily_bonus');
+      if (r.error) throw r.error;
+      lsClaim(true); setClaimed(true); pushBalance(Number(r.data));
+      say('Odebrano dzienny bonus VIP +250 PLN!');
+    } catch (e) {
+      if (/vip_bonus_claimed/.test((e && e.message) || '')) { lsClaim(true); setClaimed(true); }
+      else { setClaimed(body.classList.contains('vip-claimed')); }
+      say(why(e), 1);
+    } finally { busy = false; $('vipTop').disabled = false; }
+  }
+  async function resetBal() {
+    if (busy || typeof sb === 'undefined' || !sb) return;
+    if (!confirm('Ustawić Twoje saldo na dokładnie 1000 PLN?')) return;
+    busy = true; $('resetBalance').disabled = true;
+    try {
+      var r = await sb.rpc('casino_reset_balance');
+      if (r.error) throw r.error;
+      pushBalance(Number(r.data)); say('Saldo zostało ustawione na 1000 PLN.');
+    } catch (e) { say('Nie udało się zresetować salda: ' + why(e), 1); }
+    finally { busy = false; $('resetBalance').disabled = false; }
+  }
+  $('vipClaim').onclick = claim; $('vipBonus').onclick = claim; $('vipTop').onclick = claim; $('resetBalance').onclick = resetBal;
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && vipOn) checkStatus(); });
 
   // Menu profilu: na stronie gier obsługuje je skrypt strony, na Bitwach robimy to tutaj.
   if (!IDX) {
@@ -195,11 +280,16 @@
     update: function (o) {
       if (!o) return;
       if (o.avatar != null) $('playerAvatar').innerHTML = o.avatar;
-      if (o.name != null) { $('playerName').textContent = o.name; $('menuName').textContent = o.name; }
+      if (o.name != null) { $('playerName').textContent = o.name; $('menuName').textContent = o.name; who = o.name; }
       if (o.role != null) { $('playerRole').textContent = o.role; $('menuRole').textContent = o.role; }
-      $('vipBadge').hidden = !o.vip;
-      $('adminLink').hidden = !o.admin;
-      body.classList.toggle('is-vip', !!o.vip);
+      if (o.vip !== undefined) {
+        var nv = !!o.vip;
+        $('vipBadge').hidden = !nv;
+        body.classList.toggle('is-vip', nv);
+        if (nv && !vipOn) { vipOn = true; checkStatus(); }
+        if (!nv) { vipOn = false; body.classList.remove('vip-claimed'); }
+      }
+      if (o.admin !== undefined) $('adminLink').hidden = !o.admin;
       if (o.balance != null) $('bal').textContent = Math.round(Number(o.balance) || 0).toLocaleString('pl-PL');
     },
     tab: function (t) {
