@@ -129,7 +129,7 @@ async function playView() {
     '<p class="mode-count">Wszystkie gry: ' + (window.Arena ? Arena.GAMES.length : 0) + ' (przewiń w dół)</p><div class="mode-grid">' + modeCards() + '</div>' +
     '<div class="lobby-grid"><div class="card create-card"><span class="eyebrow">NOWA ROZGRYWKA</span><h3>Stwórz bitwę</h3><p class="mut">Wybierz stawkę i sposób wyboru trybu, a potem wyślij kod pokoju znajomemu.</p><label class="chk"><input type="checkbox" id="pb"> Pokój publiczny (widoczny na liście dla wszystkich)</label><label>Maks. liczba graczy<select id="mp"><option value="2">2 graczy</option><option value="3">3 graczy</option><option value="4">4 graczy</option></select></label><label>Wybór trybu gry<select id="mt"><option value="vote">Głosowanie: obaj musicie zgodzić się na tryb</option><option value="draft">Draft: na zmianę usuwacie tryby, ostatni zostaje</option></select></label><label>Liczba gier w serii<select id="ng"><option value="1">1 gra</option><option value="3">Best of 3 (do 2 wygranych)</option><option value="5">Best of 5 (do 3 wygranych)</option><option value="7">Best of 7 (do 4 wygranych)</option></select></label><label>Stawka w PLN* (jednorazowo, pula dla zwycięzcy serii)<input id="st" type="number" min="0" max="100000" value="50"></label><div class="stake-presets"><button type="button" data-stake="0">0</button><button type="button" data-stake="25">25</button><button type="button" data-stake="50">50</button><button type="button" data-stake="100">100</button><button type="button" data-stake="250">250</button></div><button class="btn" id="cg">＋ Utwórz pokój</button></div>' +
     '<div class="card join-card"><span class="eyebrow">MASZ KOD ZAPROSZENIA?</span><h3>Dołącz do bitwy</h3><p class="mut">Wpisz kod otrzymany od drugiego gracza.</p><label>Kod pokoju<input id="jc" maxlength="5" autocapitalize="characters" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.18em;font-weight:900;font-size:20px"></label><button class="btn ghost" id="jg">Dołącz do pokoju →</button></div></div>' +
-    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + admTag(r.host) + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '">Dołącz →</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
+    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '">Dołącz →</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
     '<div class="card open-card"><div class="section-head"><div><span class="eyebrow">TWOJE ROZGRYWKI</span><h3>Aktywne bitwy</h3></div><span class="live-count">' + (open ? open.length : 0) + ' aktywne</span></div>' + (open && open.length ? open.map(g => '<div class="row lobby-row"><span><b>🎲 ' + esc(g.room_code) + '</b><small>' + g.stake + ' PLN* · ' + (g.status == 'waiting' ? 'oczekuje na gracza' : 'bitwa w toku') + '</small></span><button class="btn sm" data-g="' + g.id + '">Otwórz →</button></div>').join('') : '<p class="mut empty-state">Nie masz aktywnych bitew. Stwórz pokój i zaproś znajomego!</p>') + '</div>';
   v.querySelectorAll('[data-mode]').forEach(card => {
     const run = () => {
@@ -313,6 +313,30 @@ function confirmModal(title, text, yes, no) {
   });
 }
 
+async function leaveRoom(id) {
+  if (leaving || !id) return;
+  const g = lastG, playing = !!(g && g.status == 'active' && g.state && g.state.phase == 'play');
+  if (playing) {
+    const ok = await confirmModal('Poddać mecz?', 'Czy na pewno chcesz poddać mecz? Opuszczasz trwającą grę, a Twoja stawka przepada.', 'Tak, poddaję', 'Wróć do meczu');
+    if (!ok || curGame !== id) return;
+  }
+  leaving = true; toast('Wychodzę z pokoju…');
+  let err = null;
+  try { stop(); } catch (_) {}
+  try { await Promise.race([rpc('leave_room', { p_game: id }), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000))]); } catch (x) { err = x; }
+  try { await loadProf(); } catch (_) {}
+  leaving = false;
+  if (err && !/forbidden|not_found|no_game|not found/i.test((err && err.message) || '')) { toast(errMsg(err), 1); return openGame(id); }
+  try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {}
+  go('play');
+}
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest && e.target.closest('[data-leave]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  leaveRoom(curGame);
+}, true);
+
 async function showGame(id) {
   if (curGame !== id) return;
   const seq = ++showSeq;
@@ -339,30 +363,12 @@ async function showGame(id) {
   const meP = g.players.find(p => p.id == mine) || {}, alive = g.players.filter(p => !p.left), n = alive.length;
   const playing = g.status == 'active' && S.phase == 'play', arenaId = ARENA_OF[g.type];
   const tok = id + ':' + (g.game_no || 1) + ':' + g.type; // każda gra w serii = osobna arena
-  const leave = async () => {
-    if (leaving) return;
-    if (playing) {
-      const ok = await confirmModal('Poddać mecz?', 'Czy na pewno chcesz poddać mecz? Opuszczasz trwającą grę, a Twoja stawka przepada.', 'Tak, poddaję', 'Wróć do meczu');
-      if (!ok || curGame !== id) return;
-    }
-    leaving = true;
-    let err = null;
-    try { stop(); } catch (_) {} // odcina odpytywanie i realtime, zanim serwer uzna nas za spoza pokoju
-    try { await rpc('leave_room', { p_game: id }); } catch (x) { err = x; }
-    try { await loadProf(); } catch (_) {}
-    leaving = false;
-    // Serwer odmówił wyjścia z innego powodu niż "już cię tu nie ma" -> wracamy do pokoju i pokazujemy błąd.
-    if (err && !/forbidden|not_found|no_game|not found/i.test((err && err.message) || '')) { toast(errMsg(err), 1); return openGame(id); }
-    try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {}
-    go('play');
-  };
   // Gry zręcznościowe: plansza gry nie może być przerysowywana przy każdej aktualizacji pokoju.
   if (playing && arenaId && !rolled[mine] && !meP.left) {
     if (arenaFor !== tok) {
       if (arenaFor && window.Arena) { try { Arena.close(); } catch (_) {} }
       arenaFor = tok; gk = ''; live = {};
-      v.innerHTML = '<div class="card center"><div class="mut">' + MODES[g.type][0] + ' ' + MODES[g.type][1] + ' · pula ' + g.pot + ' PLN* · wszyscy grają jednocześnie</div><div id="pvpLive" class="chips" style="justify-content:center"></div><button class="btn ghost sm" id="lv">Opuść grę</button></div><div id="pvpArena"></div>';
-      $('#lv').onclick = leave;
+      v.innerHTML = '<div class="card center"><div class="mut">' + MODES[g.type][0] + ' ' + MODES[g.type][1] + ' · pula ' + g.pot + ' PLN* · wszyscy grają jednocześnie</div><div id="pvpLive" class="chips" style="justify-content:center"></div><button class="btn ghost sm" id="lv" data-leave>Opuść grę</button></div><div id="pvpArena"></div>';
       if (window.Arena) { try { Arena.open($('#pvpArena'), arenaId, pvpCtx(id, tok)); } catch (e) { toast('Nie udało się uruchomić gry. Odśwież stronę.', 1); } }
     }
     liveStrip(g); return;
@@ -388,7 +394,7 @@ async function showGame(id) {
     '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b><div class="dice">' + sub(p) + '</div>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<div style="display:block;position:static;clear:both;margin-top:8px"><button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '">✖ Wyrzuć</button></div>' : '') + '</div>').join('') + '</div>';
   if (g.status == 'waiting') {
     h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
-      (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button>';
+      (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv" data-leave>Opuść pokój (zwrot stawki)</button>';
   } else if (selecting) {
     const pool = poolFor(n), rem = S.method == 'draft' ? (S.remaining || pool) : pool, myTurn = S.turn == mine;
     h += S.method == 'draft' ? '<p>' + (myTurn ? '<b>Twoja kolej: usuń jeden tryb.</b>' : 'Teraz usuwa: <b>' + nm(S.turn) + '</b>.') + ' Zostanie ostatni.</p>' : '<p>Wskaż tryb. Gra ruszy, gdy <b>wszyscy</b> wybiorą ten sam. Wybory widzicie na żywo, swój możesz zmienić.</p>';
@@ -396,7 +402,7 @@ async function showGame(id) {
       const out = !rem.includes(m), voters = g.players.filter(p => S.picks && S.picks[p.id] == m).map(p => '<span class="av xs">' + avH(p) + '</span>').join(''), picked = S.method != 'draft' && S.picks && S.picks[mine] == m;
       const dis = S.method == 'draft' ? (out || !myTurn) : false;
       return '<button type="button" class="btn ' + (picked ? '' : 'ghost') + '" data-sel="' + m + '"' + (dis ? ' disabled' : '') + (out ? ' style="opacity:.4;text-decoration:line-through"' : '') + '>' + MODES[m][0] + ' ' + MODES[m][1] + (voters ? ' ' + voters : '') + (out && S.bans && S.bans[m] ? ' (✕ ' + nm(S.bans[m]) + ')' : '') + '</button>';
-    }).join(' ') + '</div><p><button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button> ' + (g.idle ? '<button class="btn" id="kk">⏱ Anuluj nieaktywny pokój</button>' : '') + '</p>';
+    }).join(' ') + '</div><p><button class="btn ghost" id="lv" data-leave>Opuść pokój (zwrot stawki)</button> ' + (g.idle ? '<button class="btn" id="kk">⏱ Anuluj nieaktywny pokój</button>' : '') + '</p>';
   } else if (g.status == 'active') {
     if (S.last_game && games > 1) h += '<p class="mut">Poprzednia gra wygrał: ' + ((S.last_game.winners || []).map(nm).join(', ') || '—') + '.</p>';
     if (S.last_tie) h += '<p class="mut">Remis (' + S.last_tie.sum + '): rzucacie jeszcze raz.</p>';
@@ -407,7 +413,7 @@ async function showGame(id) {
     } else if (g.type == 'dice_duel' || g.type == 'cards_duel') {
       h += rolled[mine] ? '<p>Czekam na pozostałych graczy…</p>' : '<button class="btn" id="rl">' + (g.type == 'cards_duel' ? '🔢 Dobierz kartę' : '🎲 Rzuć kośćmi') + '</button> ';
     } else h += '<p>✅ Twój wynik został zapisany. Czekam na pozostałych graczy…</p>';
-    h += '<button class="btn ghost" id="lv">Opuść grę</button>' + (g.idle ? ' <button class="btn" id="kk">⏱ Wyrzuć nieaktywnych</button>' : '');
+    h += '<button class="btn ghost" id="lv" data-leave>Opuść grę</button>' + (g.idle ? ' <button class="btn" id="kk">⏱ Wyrzuć nieaktywnych</button>' : '');
   }
   if (g.status == 'finished') {
     const win = g.players.filter(p => p.result == 'win'), iWon = meP.result == 'win', gain = win.length ? Math.floor(g.pot / win.length) - g.stake : 0;
@@ -418,7 +424,6 @@ async function showGame(id) {
   if (g.status == 'waiting') inviteBox(g, v);
   const act = (fn, a) => async () => { try { await rpc(fn, a); } catch (x) { toast(errMsg(x), 1); } await loadProf(); gk = ''; showGame(id); };
   if ($('#st')) $('#st').onclick = act('start_room', { p_game: id });
-  if ($('#lv')) $('#lv').onclick = leave;
   v.querySelectorAll('[data-kick]').forEach(b => b.onclick = async () => {
     if (!confirm('Wyrzucić gracza ' + b.dataset.name + '? Jego stawka wróci na saldo, a on nie wróci do tego pokoju.')) return;
     await act('kick_player', { p_game: id, p_user: b.dataset.kick })();
