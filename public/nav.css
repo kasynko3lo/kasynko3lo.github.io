@@ -203,3 +203,44 @@ body.is-vip #vipBonus{display:flex}
 /* zabezpieczenie: zdjęcie awatara poza ramką .av nigdy nie rozciąga się na cały ekran */
 .av-img{width:20px;height:20px;border-radius:7px;object-fit:cover;vertical-align:middle;display:inline-block}
 .av .av-img{width:100%;height:100%;border-radius:inherit;display:block}
+
+/* ---------- NOWY WYGLĄD PASKA GÓRNEGO ---------- */
+.ai-top{
+  background:linear-gradient(180deg,#14212bf2,#0e1a22f2);
+  -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);
+  box-shadow:0 8px 28px #0007;
+  border-bottom:1px solid #ffffff10;
+}
+.ai-top:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg,transparent,#00e70188 30%,#d9b45a99 70%,transparent);pointer-events:none}
+.ai-brand{gap:9px;font-size:21px;font-style:normal;font-weight:800;letter-spacing:-.01em}
+.ai-brand span{display:inline-flex;align-items:baseline;gap:5px}
+.ai-brand i{margin-left:0;font-style:normal;background:linear-gradient(90deg,#00e701,#8dffb4);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ai-logo{width:36px;height:36px;object-fit:contain;flex:none;filter:drop-shadow(0 0 8px #00e70066)}
+.ai-ico{width:42px;height:42px;border-radius:12px;background:#ffffff08;border:1px solid #ffffff10}
+.ai-ico:hover{background:#ffffff12}
+
+/* saldo: złota pigułka */
+.ai-bal{height:42px;padding:0 16px 0 7px;gap:10px;border-radius:999px;
+  background:linear-gradient(180deg,#0d1a14,#08120d);border:1px solid #d9b45a88;
+  box-shadow:inset 0 1px 0 #ffffff12,0 0 0 3px #d9b45a12,0 6px 18px #0006;font-size:16px;letter-spacing:.01em}
+.ai-bal #bal{color:#f6dc8f;text-shadow:0 0 14px #d9b45a55}
+.ai-bal small{color:#d9b45a;opacity:.85}
+.ai-coin{width:28px;height:28px;font-size:9px;letter-spacing:.02em;color:#2a1d00;
+  background:radial-gradient(circle at 30% 25%,#ffe9a6,#d9b45a 60%,#a8832c);box-shadow:0 0 12px #d9b45a66}
+
+/* profil: awatar z zieloną obwódką */
+.ai-me{height:44px;padding:0 12px 0 4px;background:#0c1720;border-color:#ffffff1c}
+.ai-av{width:34px;height:34px;box-shadow:0 0 0 2px #00e701,0 0 14px #00e70055;background:#142633}
+.ai-me:hover,.ai-me[aria-expanded=true]{border-color:#00e701}
+.ai-menu{border-radius:16px;background:#101d27;border-color:#ffffff1c;box-shadow:0 22px 60px #000c}
+
+@media(max-width:560px){
+  .ai-brand{font-size:18px;gap:7px}
+  .ai-logo{width:32px;height:32px}
+  .ai-bal{height:40px;padding:0 12px 0 6px;font-size:14px}
+  .ai-coin{width:26px;height:26px}
+  .ai-me{height:42px;padding:0 9px 0 3px}
+  .ai-av{width:32px;height:32px}
+}
+@media(max-width:420px){.ai-brand span{display:none}}
