@@ -109,7 +109,15 @@
       '</div>' +
       '<nav class="ai-list" aria-label="Sekcje">' + list + '</nav>' +
       '<div class="ai-spacer"></div>' +
-      '<div class="ai-promo"><b>✦ VIP na zawsze</b><span>20 PLN jednorazowo · codzienny bonus +250 PLN i wyróżnienie na koncie.</span><small>Płatność wkrótce</small></div>' +
+      // karta VIP: widoczna tylko dla kont bez VIP-a (body.is-vip ją chowa)
+      '<div class="ai-promo"><b>✦ VIP na zawsze</b><span class="ai-price">20 PLN jednorazowo</span>' +
+        '<ul class="ai-perks">' +
+          '<li>+250 PLN do odebrania codziennie</li>' +
+          '<li>Własny avatar: zdjęcie lub GIF</li>' +
+          '<li>Odznaka ✦ VIP przy nicku</li>' +
+        '</ul><small>Płatność wkrótce</small></div>' +
+      // przycisk odbioru bonusu: widoczny tylko dla kont z VIP-em (CSS: body:not(.is-vip))
+      '<button class="ai-claim" id="vipClaim" type="button"><b>✦ Odbierz bonus VIP</b><span>+250 PLN raz dziennie</span></button>' +
       '<div class="ai-side-foot">Wirtualne PLN bez wartości pieniężnej. Brak wpłat i wypłat.</div>' +
     '</aside>' +
     '<div class="ai-scrim" id="aiScrim"></div>' +
@@ -257,6 +265,7 @@
     };
     wallet($('resetBalance'), 'casino_reset_balance', 'Ustawić Twoje saldo na dokładnie 1000 PLN?', 'Saldo ustawione na 1000 PLN.');
     wallet($('vipBonus'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
+    wallet($('vipClaim'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
   }
 
 
