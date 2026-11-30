@@ -45,7 +45,10 @@ if(soundButton){
 const FACE = '⚀⚁⚂⚃⚄⚅', AV = ['🦊','🐯','🦁','🐼','🐲','🦄','🤖','👾'];
 const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', rejected: 'ODRZUCONE' };
 const app = $('#app');
-const stop = () => { arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) Arena.close(); if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
+// FIX: curGame = id aktualnie otwartego pokoju, showSeq = licznik odpowiedzi (odrzucamy spóźnione).
+let gk = '', lastG = null, live = {}, arenaFor = null, curGame = null, showSeq = 0, failCnt = 0;
+const submitted = new Set();
+const stop = () => { curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
 
 function authView(mode = 'login') {
   stop(); friendsStop(); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show(mode);
@@ -104,12 +107,14 @@ window.AstraGo = go; // udostępnia przełączanie zakładek menu z nav.js
 function modeCards() {
   return (window.Arena ? Arena.GAMES : []).map((g, i) => '<article class="mode-card' + (g.pvp ? ' featured' : '') + '" data-mode="' + g.id + '" tabindex="0" role="button" style="--i:' + i + '" aria-label="' + esc(g.name) + '"><span class="mode-icon">' + g.icon + '</span><span class="mode-status ' + (g.pvp ? 'live' : 'bot') + '">' + (g.pvp ? 'ONLINE 1v1' : 'VS BOT') + '</span><h3>' + esc(g.name) + '</h3><p>' + esc(g.desc) + '</p><b>' + (g.pvp ? 'Utwórz pokój' : 'Graj teraz') + ' <span>→</span></b></article>').join('');
 }
+// FIX: zmiany portfela idą w kolejce (nie nakładają się), a błąd zapisu rundy nie blokuje gry z botem.
+let walletQ = Promise.resolve();
 function arenaCtx() {
   return {
     user: { name: prof ? prof.username : 'Ty', avatar: prof ? prof.avatar : '🦊', html: prof ? avH(prof) : '🦊' },
     getBalance: () => prof ? prof.balance : 0,
-    wallet: async d => { await rpc('casino_wallet_change', { p_delta: d }); await loadProf(); },
-    record: (id, won, profit) => rpc('casino_record_round', { p_game_type: 'duel_' + id, p_won: won, p_profit: profit }),
+    wallet: d => (walletQ = walletQ.catch(() => {}).then(async () => { await rpc('casino_wallet_change', { p_delta: d }); await loadProf(); })),
+    record: (id, won, profit) => Promise.resolve(rpc('casino_record_round', { p_game_type: 'duel_' + id, p_won: won, p_profit: profit })).catch(x => toast(errMsg(x), 1)),
     toast, sfx,
     exit: () => go('play')
   };
@@ -154,7 +159,7 @@ async function playView() {
 const OPEN_KEY = 'astra_open_game';
 const navShow = on => { const t = $('#tb'); if (t) t.style.display = on ? '' : 'none'; };
 function openGame(id) {
-  stop(); navShow(false); gk = ''; try { sessionStorage.setItem(OPEN_KEY, id); } catch (_) {} showGame(id);
+  stop(); curGame = id; failCnt = 0; submitted.clear(); navShow(false); gk = ''; try { sessionStorage.setItem(OPEN_KEY, id); } catch (_) {} showGame(id);
   live = {}; ensureChat(); ch = sb.channel('g' + id).on('postgres_changes', { event: '*', schema: 'public', table: 'games', filter: 'id=eq.' + id }, () => showGame(id)).on('broadcast', { event: 'chat' }, m => chatIn(m.payload)).on('broadcast', { event: 'prog' }, m => { live[m.payload.u] = m.payload.s; if (lastG) liveStrip(lastG); }).subscribe();
   setPresence(); pt = setInterval(() => showGame(id), 2500); // zapasowe odpytywanie, gdy Realtime jest niedostępny
 }
@@ -164,7 +169,6 @@ const PVP = MODES, ARENA_OF = { aim_duel: 'aim', archery_duel: 'archery', bowlin
 const poolFor = n => Object.keys(MODES).filter(m => n == 2 || (m != 'rps_duel' && m != 'coin_duel'));
 const RPS = { r: '✊ Kamień', p: '✋ Papier', s: '✌️ Nożyce' }, COIN = { h: '🦅 Orzeł', t: '🪙 Reszka' };
 const CARD_RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
-let gk = '', lastG = null, live = {}, arenaFor = null;
 
 /* ───── Czat pokoju: tylko na żywo (broadcast), bez zapisu w bazie ───── */
 const CHAT_CD = 2500, REACT_CD = 1200, CHAT_MAX = 140, REACTS = ['👍', '🔥', '😂', '😮', '😡', 'GG'];
@@ -266,25 +270,47 @@ const liveStrip = g => {
   const R = (g.state && g.state.rolled) || {};
   el.innerHTML = g.players.map(p => '<span class="chip"><span class="av xs">' + avH(p) + '</span> ' + esc(p.username) + ': <b>' + (p.left ? 'wyszedł' : R[p.id] ? '✅ gotowe' : (live[p.id] || 0)) + '</b></span>').join('');
 };
-const pvpCtx = id => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
-  progress: s => { live[me.id] = s; if (ch) { try { ch.send({ type: 'broadcast', event: 'prog', payload: { u: me.id, s } }); } catch (_) {} } if (lastG) liveStrip(lastG); },
-  submit: async s => { try { await rpc('game_submit', { p_game: id, p_score: Math.max(0, Math.round(s)) }); } catch (x) { toast(errMsg(x), 1); } await loadProf(); showGame(id); }
+// FIX: tok = unikalny token areny (pokój + numer gry + tryb). Stare areny nie zapisują postępu ani wyniku do nowej gry.
+const pvpCtx = (id, tok) => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
+  progress: s => {
+    if (curGame !== id || arenaFor !== tok) return;
+    live[me.id] = s;
+    if (ch) { try { ch.send({ type: 'broadcast', event: 'prog', payload: { u: me.id, s } }); } catch (_) {} }
+    if (lastG) liveStrip(lastG);
+  },
+  submit: async s => {
+    if (submitted.has(tok)) return; submitted.add(tok); // blokada podwójnego wysłania
+    try { await rpc('game_submit', { p_game: id, p_score: Math.max(0, Math.round(s)) }); }
+    catch (x) { submitted.delete(tok); toast(errMsg(x), 1); }
+    await loadProf();
+    if (curGame === id) { gk = ''; showGame(id); }
+  }
 } });
 
 async function showGame(id) {
+  if (curGame !== id) return;
+  const seq = ++showSeq;
   let g;
-  try { g = await rpc('game_view', { p_game: id }); } catch (x) {
-    const was = lastG && lastG.id == id && lastG.players.some(p => p.id == lastG.me) && /forbidden/.test((x && x.message) || '');
+  try { g = await rpc('game_view', { p_game: id }); failCnt = 0; }
+  catch (x) {
+    if (seq !== showSeq || curGame !== id) return;
+    const msg = (x && x.message) || '';
+    // Chwilowy błąd sieci nie może wyrzucać z pokoju — próbujemy ponownie przy następnym odpytaniu.
+    if (!/forbidden|not_found|no_game|not found/i.test(msg)) { if (++failCnt === 4) toast('Problem z połączeniem. Próbuję ponownie…', 1); return; }
+    const was = lastG && lastG.id == id && lastG.players.some(p => p.id == lastG.me) && /forbidden/.test(msg);
     toast(was ? 'Dowódca wyrzucił Cię z pokoju. Stawka wróciła na saldo.' : errMsg(x), 1);
     if (was) { lastG = null; await loadProf(); }
-    return playView();
+    return go('play');
   }
+  if (seq !== showSeq || curGame !== id) return;
   await loadAv(g.players.map(p => p.username));
+  if (seq !== showSeq || curGame !== id) return; // odrzuć spóźnioną, nieaktualną odpowiedź
   const v = $('#view'); if (!v) return;
   lastG = g;
   const mine = g.me, S = g.state || {}, rolled = S.rolled || {}, final = S.final || {}, score = S.score || {};
   const meP = g.players.find(p => p.id == mine) || {}, alive = g.players.filter(p => !p.left), n = alive.length;
   const playing = g.status == 'active' && S.phase == 'play', arenaId = ARENA_OF[g.type];
+  const tok = id + ':' + (g.game_no || 1) + ':' + g.type; // każda gra w serii = osobna arena
   const leave = async () => {
     if (playing && !confirm('Opuszczasz trwającą grę: Twoja stawka przepada. Kontynuować?')) return;
     try { await rpc('leave_room', { p_game: id }); } catch (x) { toast(errMsg(x), 1); }
@@ -292,15 +318,16 @@ async function showGame(id) {
   };
   // Gry zręcznościowe: plansza gry nie może być przerysowywana przy każdej aktualizacji pokoju.
   if (playing && arenaId && !rolled[mine] && !meP.left) {
-    if (arenaFor !== id) {
-      arenaFor = id; gk = '';
+    if (arenaFor !== tok) {
+      if (arenaFor && window.Arena) { try { Arena.close(); } catch (_) {} }
+      arenaFor = tok; gk = ''; live = {};
       v.innerHTML = '<div class="card center"><div class="mut">' + MODES[g.type][0] + ' ' + MODES[g.type][1] + ' · pula ' + g.pot + ' PLN* · wszyscy grają jednocześnie</div><div id="pvpLive" class="chips" style="justify-content:center"></div><button class="btn ghost sm" id="lv">Opuść grę</button></div><div id="pvpArena"></div>';
       $('#lv').onclick = leave;
-      if (window.Arena) Arena.open($('#pvpArena'), arenaId, pvpCtx(id));
+      if (window.Arena) { try { Arena.open($('#pvpArena'), arenaId, pvpCtx(id, tok)); } catch (e) { toast('Nie udało się uruchomić gry. Odśwież stronę.', 1); } }
     }
     liveStrip(g); return;
   }
-  if (arenaFor) { if (window.Arena) Arena.close(); arenaFor = null; }
+  if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
   const key = JSON.stringify(g); if (key === gk) return; gk = key;
 
   const nm = u => esc((g.players.find(p => p.id == u) || {}).username || '?');
