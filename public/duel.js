@@ -346,10 +346,14 @@ async function showGame(id) {
       if (!ok || curGame !== id) return;
     }
     leaving = true;
-    stop(); // FIX: odcina odpytywanie i realtime, zanim serwer uzna nas za spoza pokoju
-    try { await rpc('leave_room', { p_game: id }); } catch (x) { toast(errMsg(x), 1); }
+    let err = null;
+    try { stop(); } catch (_) {} // odcina odpytywanie i realtime, zanim serwer uzna nas za spoza pokoju
+    try { await rpc('leave_room', { p_game: id }); } catch (x) { err = x; }
     try { await loadProf(); } catch (_) {}
     leaving = false;
+    // Serwer odmówił wyjścia z innego powodu niż "już cię tu nie ma" -> wracamy do pokoju i pokazujemy błąd.
+    if (err && !/forbidden|not_found|no_game|not found/i.test((err && err.message) || '')) { toast(errMsg(err), 1); return openGame(id); }
+    try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {}
     go('play');
   };
   // Gry zręcznościowe: plansza gry nie może być przerysowywana przy każdej aktualizacji pokoju.
@@ -538,7 +542,9 @@ async function loadAdm(names) {
 }
 // FIX: krótki, niełamiący się znacznik ADM (bez doklejonej spacji i cienia, które rozpychały okno)
 const admTag = n => ADM.has(n) ? '<span class="adm-tag">ADM</span>' : '';
-(() => { const s = document.createElement('style'); s.textContent = '.adm-tag{display:inline-block;flex:none;padding:0 5px;margin-right:4px;border-radius:4px;background:#c58a27;color:#241600;font-size:9px;line-height:14px;font-weight:900;white-space:nowrap;vertical-align:middle}'; document.head.appendChild(s); })();
+(() => { const s = document.createElement('style'); s.textContent = '.adm-tag{display:inline-block;flex:none;padding:0 5px;margin-right:4px;border-radius:4px;background:#c58a27;color:#241600;font-size:9px;line-height:14px;font-weight:900;white-space:nowrap;vertical-align:middle;align-self:center;width:auto;margin-right:0}' +
+  '.lobby-row b{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;flex-wrap:wrap}.lobby-row b .av{flex:none}'+
+  '.vs .pl{display:flex!important;flex-direction:column;align-items:center;gap:8px}.vs .pl>b{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}.vs .pl [data-kick]{position:static!important;transform:none!important;float:none!important;margin:10px 0 0!important}'; document.head.appendChild(s); })();
 const AVU = {};
 function avH(o) {
   const u = o && AVU[o.username || o.name];
