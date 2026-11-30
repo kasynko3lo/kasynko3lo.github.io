@@ -615,6 +615,7 @@ let fc='';const sq=document.createElement('input');sq.className='srch';sq.placeh
 const apply=()=>{const q=sq.value.trim().toLowerCase();document.querySelectorAll('#cat .tile').forEach(t=>{t.hidden=!((fc===''||(fc=='fav'?ST.fav.includes(t.dataset.g):t.dataset.c==fc))&&(!q||t.textContent.toLowerCase().includes(q)))});document.querySelectorAll('#cat .chd').forEach(h=>h.hidden=![...document.querySelectorAll('#cat .tile[data-c="'+h.dataset.c+'"]')].some(t=>!t.hidden))};
 sq.oninput=apply;fl.onclick=e=>{const b=e.target.closest('button');if(!b)return;fc=b.dataset.c;fl.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));apply()};
 $('#cat').before(sq,fl);
+try{const sc=sessionStorage.getItem('astra_cat');sessionStorage.removeItem('astra_cat');if(sc&&/^(all|fav|\d+)$/.test(sc)&&window.AstraNav)AstraNav.cat(sc==='all'?'':sc)}catch(e){}
 document.querySelectorAll('.tile').forEach(t=>{const f=document.createElement('i');f.className='fv';f.textContent=ST.fav.includes(t.dataset.g)?'★':'☆';f.onclick=e=>{e.stopPropagation();const id=t.dataset.g,k=ST.fav.indexOf(id);k<0?ST.fav.push(id):ST.fav.splice(k,1);f.textContent=k<0?'★':'☆';sv();apply()};t.append(f)});
 $('#cat').addEventListener('pointermove',e=>{const t=e.target.closest('.tile');if(!t)return;const r=t.getBoundingClientRect();t.style.setProperty('--mx',e.clientX-r.left+'px');t.style.setProperty('--my',e.clientY-r.top+'px')});
 document.querySelectorAll('.tile').forEach((t,i)=>t.style.animationDelay=i*45+'ms');
