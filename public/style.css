@@ -585,3 +585,202 @@ header.top a.brand,.ai-brand,.ax-brand,.auth-brand{align-items:center}
 .ax-brand .brand-logo,.auth-brand .brand-logo{width:40px;height:40px;margin-right:0}
 .ai-brand .brand-logo{width:36px;height:36px;margin-right:4px}
 @media(max-width:380px){.ai-brand .brand-logo{width:30px;height:30px}}
+
+
+/* ASTRA ANALYTICS — ruch strony */
+.visit-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.visit-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.visit-top h2 {
+  margin: 5px 0;
+  font-size: 26px;
+}
+.visit-top p { margin: 0; }
+.visit-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.visit-filters button {
+  background: #151d19;
+  color: #aab5ad;
+  border: 1px solid #294331;
+  border-radius: 10px;
+  padding: 10px 17px;
+  cursor: pointer;
+  font: 700 13px inherit;
+  font-family: inherit;
+  transition: .2s;
+}
+.visit-filters button.active {
+  color: #071109;
+  background: #00e701;
+  border-color: #00e701;
+  box-shadow: 0 0 18px #00e70130;
+}
+.visit-filters button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+.visit-metrics {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 12px;
+}
+.visit-metric {
+  padding: 18px;
+  min-width: 0;
+  background: linear-gradient(145deg,#17251b,#101812);
+  border: 1px solid #294331;
+  border-radius: 14px;
+}
+.visit-metric span,
+.visit-metric small {
+  display: block;
+  color: var(--mu);
+  font-size: 12px;
+}
+.visit-metric strong {
+  display: block;
+  font-size: clamp(22px,3vw,30px);
+  margin: 12px 0 6px;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.visit-chart-card,
+.visit-details {
+  padding: 20px;
+  background: linear-gradient(145deg,#142018,#0e1511);
+  border: 1px solid #294331;
+  border-radius: 15px;
+}
+.visit-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.visit-chart-head h3 { margin: 6px 0; }
+.visit-chart-icon {
+  font-size: 32px;
+  color: #00e701;
+}
+.visit-legend {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  margin: 20px 0 10px;
+  font-size: 12px;
+  color: #aab5ad;
+}
+.visit-legend span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.visit-legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  display: inline-block;
+}
+.visit-legend .legend-unique { background: #00e701; }
+.visit-legend .legend-visits { background: #8c75ff; }
+.visit-bars {
+  height: 245px;
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  padding: 12px 2px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.visit-bar-column {
+  flex: 1;
+  min-width: 25px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.visit-bar-values {
+  height: 25px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.visit-bar-values b {
+  font-size: 10px;
+  color: #c5ffca;
+}
+.visit-bar-values small {
+  font-size: 9px;
+  color: #b9aaff;
+}
+.visit-bar-track {
+  height: 175px;
+  width: min(100%,34px);
+  background: #202b23;
+  border-radius: 7px 7px 3px 3px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+}
+.visit-bar-track i {
+  width: 45%;
+  min-height: 0;
+  border-radius: 5px 5px 1px 1px;
+  transition: height .4s ease;
+}
+.visit-bar-unique {
+  background: linear-gradient(0deg,#009b27,#00e701);
+  box-shadow: 0 0 12px #00e70130;
+}
+.visit-bar-visits {
+  background: linear-gradient(0deg,#5941c8,#a18aff);
+}
+.visit-bar-label {
+  color: #929d94;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.visit-details table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.visit-details td,
+.visit-details th {
+  padding: 11px 9px;
+  text-align: left;
+  border-bottom: 1px solid #ffffff12;
+}
+.visit-note {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+}
+.visit-details .panel-heading { margin-bottom: 12px; }
+
+@media(max-width:760px) {
+  .visit-metrics {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .visit-metric { padding: 14px; }
+  .visit-chart-card,
+  .visit-details { padding: 14px; }
+  .visit-bars { gap: 3px; }
+  .visit-bar-column { min-width: 28px; }
+  .visit-bar-track { height: 150px; }
+}
