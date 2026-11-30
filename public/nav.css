@@ -199,3 +199,14 @@ body.ai-page-index .hero .btn.ghost:active{transform:scale(.97)}
 /* płynne przewijanie do rankingów (nie chowa się pod paskiem) */
 html{scroll-behavior:smooth}
 #rankings{scroll-margin-top:calc(var(--ai-h,60px) + 12px + env(safe-area-inset-top,0px))}
+
+/* dół panelu: odbiór nagrody VIP (dla kont bez VIP-a widać kartę „VIP za 20 PLN” powyżej) */
+.ai-claim{position:relative;overflow:hidden;display:grid;gap:3px;width:100%;margin-top:4px;padding:14px 15px;border:1px solid #d6a743;border-radius:14px;background:radial-gradient(120% 140% at 100% 0,#5a4513 0,transparent 62%),linear-gradient(150deg,#3a2c0c,#1f180a);text-align:left;cursor:pointer;font-family:Figtree,system-ui,sans-serif;box-shadow:0 8px 24px #0006,0 0 18px #d6a74326;transition:transform .15s,filter .15s}
+.ai-claim[hidden]{display:none}
+.ai-claim:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.ai-claim:active{transform:scale(.98)}
+.ai-claim:disabled{opacity:.6;cursor:default}
+.ai-claim b{font-size:15px;color:#ffd77d}
+.ai-claim span{font-size:12px;font-weight:700;color:#e6c77a}
+body.ai-collapsed .ai-claim{display:none}
+@media(max-width:999px){body.ai-collapsed .ai-side .ai-claim:not([hidden]){display:grid}}
