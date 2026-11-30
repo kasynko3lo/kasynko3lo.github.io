@@ -312,7 +312,7 @@ async function showGame(id) {
     const pool = poolFor(n), rem = S.method == 'draft' ? (S.remaining || pool) : pool, myTurn = S.turn == mine;
     h += S.method == 'draft' ? '<p>' + (myTurn ? '<b>Twoja kolej: usuń jeden tryb.</b>' : 'Teraz usuwa: <b>' + nm(S.turn) + '</b>.') + ' Zostanie ostatni.</p>' : '<p>Wskaż tryb. Gra ruszy, gdy <b>wszyscy</b> wybiorą ten sam. Wybory widzicie na żywo, swój możesz zmienić.</p>';
     h += '<div class="stake-presets">' + pool.map(m => {
-      const out = !rem.includes(m), voters = g.players.filter(p => S.picks && S.picks[p.id] == m).map(p => avH(p)).join(''), picked = S.method != 'draft' && S.picks && S.picks[mine] == m;
+      const out = !rem.includes(m), voters = g.players.filter(p => S.picks && S.picks[p.id] == m).map(p => '<span class="av xs">' + avH(p) + '</span>').join(''), picked = S.method != 'draft' && S.picks && S.picks[mine] == m;
       const dis = S.method == 'draft' ? (out || !myTurn) : false;
       return '<button type="button" class="btn ' + (picked ? '' : 'ghost') + '" data-sel="' + m + '"' + (dis ? ' disabled' : '') + (out ? ' style="opacity:.4;text-decoration:line-through"' : '') + '>' + MODES[m][0] + ' ' + MODES[m][1] + (voters ? ' ' + voters : '') + (out && S.bans && S.bans[m] ? ' (✕ ' + nm(S.bans[m]) + ')' : '') + '</button>';
     }).join(' ') + '</div><p><button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button> ' + (g.idle ? '<button class="btn" id="kk">⏱ Anuluj nieaktywny pokój</button>' : '') + '</p>';
@@ -599,7 +599,7 @@ function renderFriends() {
     '<label class="chk"><input type="checkbox" id="finv"' + (invisible() ? ' checked' : '') + '> Tryb niewidoczny (znajomi nie zobaczą, że jesteś online)</label></div></div>' +
     '<div class="card"><div class="section-head"><div><span class="eyebrow">TWOI ZNAJOMI</span><h3>Lista znajomych</h3><small class="mut" id="fcount"></small></div><div class="tabs mini"><button data-fm="list" class="' + (frMode == 'list' ? 'on' : '') + '">Lista</button><button data-fm="rank" class="' + (frMode == 'rank' ? 'on' : '') + '">Ranking</button></div></div>' +
     '<label class="fq">Stawka szybkiego zaproszenia (PLN*)<input id="fq" type="number" min="0" max="100000" value="0"></label><div id="flist"></div></div>' +
-    (fr.blocked.length ? '<details class="card"><summary>Zablokowani (' + fr.blocked.length + ')</summary>' + fr.blocked.map(b => '<div class="row"><span>' + avH(b) + ' ' + esc(b.username) + '</span><button class="btn ghost sm" data-unbl="' + b.id + '">Odblokuj</button></div>').join('') + '</details>' : '') + '</div>';
+    (fr.blocked.length ? '<details class="card"><summary>Zablokowani (' + fr.blocked.length + ')</summary>' + fr.blocked.map(b => '<div class="row"><span><span class="av xs">' + avH(b) + '</span> ' + esc(b.username) + '</span><button class="btn ghost sm" data-unbl="' + b.id + '">Odblokuj</button></div>').join('') + '</details>' : '') + '</div>';
   if (fqOld !== null) $('#fq').value = fqOld;
   renderFriendList();
   const root = $('#frRoot');
