@@ -134,4 +134,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 window.addEventListener('focus', check);
 
 window.AstraAuth = { show, verify, recovery, hide, ban, watch, unwatch, check, BAN_MSG };
-})(); to ci moze pomoze
+})();
