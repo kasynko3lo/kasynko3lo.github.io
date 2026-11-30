@@ -57,7 +57,7 @@
       li('gift', 'Za darmo', '#', 'data-act="cat:3"') +
       li('star', 'Ulubione', '#', 'data-act="cat:fav"') +
       '<p class="ai-cap"><span>Konto</span></p>' +
-      li('trophy', 'Rankingi', '#rankings', '');
+      li('trophy', 'Rankingi', '#rankings', 'data-sec="rank"');
   } else {
     list =
       '<p class="ai-cap"><span>Bitwy</span></p>' +
@@ -112,10 +112,10 @@
 
     '<nav class="ai-bottom" aria-label="Szybka nawigacja">' +
       '<button type="button" id="aiMenuBtn">' + ic('menu') + '<span>Menu</span></button>' +
-      '<a class="' + on('index').trim() + '" href="index.html">' + ic('grid') + '<span>Gry</span></a>' +
-      '<a class="' + on('duel').trim() + '" href="duel.html" data-act="tab:play">' + ic('swords') + '<span>Bitwy</span></a>' +
-      (IDX ? '<a href="#rankings">' + ic('trophy') + '<span>Rankingi</span></a>'
-           : '<a href="duel.html" data-act="tab:rank">' + ic('trophy') + '<span>Rankingi</span></a>') +
+      '<a data-bn="games" class="' + (IDX ? 'on' : '') + '" href="index.html">' + ic('grid') + '<span>Gry</span></a>' +
+      '<a data-bn="battles" class="' + (IDX ? '' : 'on') + '" href="duel.html" data-act="tab:play">' + ic('swords') + '<span>Bitwy</span></a>' +
+      (IDX ? '<a data-bn="rank" href="#rankings">' + ic('trophy') + '<span>Rankingi</span></a>'
+           : '<a data-bn="rank" href="duel.html" data-act="tab:rank">' + ic('trophy') + '<span>Rankingi</span></a>') +
     '</nav>';
 
   body.insertAdjacentHTML('afterbegin', html);
@@ -190,6 +190,34 @@
     $('logout').onclick = function () { try { if (typeof sb !== 'undefined' && sb) sb.auth.signOut(); } catch (_) {} };
   }
 
+  // ----- podświetlenie dolnego paska: dokładnie jedna pozycja naraz -----
+  function setBottom(key) {
+    var all = document.querySelectorAll('.ai-bottom [data-bn]');
+    for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i].getAttribute('data-bn') === key);
+    var sr = side.querySelector('[data-sec="rank"]');
+    if (sr) sr.classList.toggle('on', key === 'rank');
+  }
+  document.querySelector('.ai-bottom').addEventListener('click', function (e) {
+    var a = e.target.closest('[data-bn]');
+    if (a) setBottom(a.getAttribute('data-bn'));
+  });
+  if (IDX) {
+    // Kasyno: „Rankingi” świeci, gdy sekcja rankingów jest na ekranie, w przeciwnym razie „Gry”.
+    var rk = null, tick = false;
+    var sync = function () {
+      tick = false;
+      rk = rk || document.getElementById('rankings');
+      if (!rk) return;
+      var r = rk.getBoundingClientRect();
+      setBottom(r.top < window.innerHeight * 0.55 && r.bottom > 80 ? 'rank' : 'games');
+    };
+    var req = function () { if (!tick) { tick = true; requestAnimationFrame(sync); } };
+    window.addEventListener('scroll', req, { passive: true });
+    window.addEventListener('resize', req);
+    window.addEventListener('load', sync);
+    document.addEventListener('DOMContentLoaded', sync);
+  }
+
   // Wywoływane przez duel.js (profil, aktywna zakładka, odznaka znajomych).
   window.AstraNav = {
     update: function (o) {
@@ -205,6 +233,7 @@
     tab: function (t) {
       var all = side.querySelectorAll('[data-tab]');
       for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i].getAttribute('data-tab') === t);
+      setBottom(t === 'rank' ? 'rank' : 'battles');
     },
     badge: function (t, n) {
       var el = side.querySelector('[data-tab="' + t + '"] .ai-badge');
