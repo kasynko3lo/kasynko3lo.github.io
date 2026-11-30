@@ -287,6 +287,30 @@ const pvpCtx = (id, tok) => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
   }
 } });
 
+let leaving = false;
+function confirmModal(title, text, yes, no) {
+  return new Promise(res => {
+    const o = document.createElement('div');
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    o.style.cssText = 'position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.65);backdrop-filter:blur(6px)';
+    o.innerHTML = '<div style="width:min(380px,100%);background:linear-gradient(#1c3140,#15252f);border:1px solid rgba(255,255,255,.14);border-radius:18px;box-shadow:0 30px 80px #000c;padding:24px;text-align:center;color:#fff">' +
+      '<div style="font-size:42px">🏳️</div>' +
+      '<h3 style="margin:8px 0 6px">' + esc(title) + '</h3>' +
+      '<p style="margin:0 0 18px;color:#b1bad3;font-size:14px;line-height:1.5">' + esc(text) + '</p>' +
+      '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
+      '<button type="button" class="btn danger" data-y>' + esc(yes) + '</button>' +
+      '<button type="button" class="btn ghost" data-n>' + esc(no) + '</button></div></div>';
+    const kd = e => { if (e.key === 'Escape') done(false); };
+    const done = v => { document.removeEventListener('keydown', kd); o.remove(); res(v); };
+    o.onclick = e => { if (e.target === o) done(false); };
+    o.querySelector('[data-y]').onclick = () => done(true);
+    o.querySelector('[data-n]').onclick = () => done(false);
+    document.addEventListener('keydown', kd);
+    document.body.appendChild(o);
+    o.querySelector('[data-n]').focus();
+  });
+}
+  
 async function showGame(id) {
   if (curGame !== id) return;
   const seq = ++showSeq;
@@ -312,9 +336,16 @@ async function showGame(id) {
   const playing = g.status == 'active' && S.phase == 'play', arenaId = ARENA_OF[g.type];
   const tok = id + ':' + (g.game_no || 1) + ':' + g.type; // każda gra w serii = osobna arena
   const leave = async () => {
-    if (playing && !confirm('Opuszczasz trwającą grę: Twoja stawka przepada. Kontynuować?')) return;
+    if (leaving) return;
+    if (playing) {
+      const ok = await confirmModal('Poddać mecz?', 'Czy na pewno chcesz poddać mecz? Opuszczasz trwającą grę, a Twoja stawka przepada.', 'Tak, poddaję', 'Wróć do meczu');
+      if (!ok || curGame !== id) return;
+    }
+    leaving = true;
     try { await rpc('leave_room', { p_game: id }); } catch (x) { toast(errMsg(x), 1); }
-    await loadProf(); go('play');
+    try { await loadProf(); } catch (_) {}
+    leaving = false;
+    go('play');
   };
   // Gry zręcznościowe: plansza gry nie może być przerysowywana przy każdej aktualizacji pokoju.
   if (playing && arenaId && !rolled[mine] && !meP.left) {
