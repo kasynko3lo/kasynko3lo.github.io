@@ -121,6 +121,17 @@ function arenaCtx() {
   };
 }
 
+// Sprawdza saldo przed wejściem do bitwy (odświeża profil, żeby nie opierać się na starych danych).
+async function hasFunds(stake) {
+  const st = Math.max(0, Math.floor(+stake || 0));
+  try { await loadProf(); } catch (_) {}
+  if (prof && st > (prof.balance || 0)) {
+    toast('Za mało salda: stawka to ' + st + ' PLN, a masz ' + (prof.balance || 0) + ' PLN.', 1);
+    return false;
+  }
+  return true;
+}
+
 async function playView() {
   const v = $('#view');
   let pub = []; try { pub = (await rpc('open_rooms')) || []; await loadAv(pub.map(r => r.host)); } catch (_) {}
@@ -129,7 +140,7 @@ async function playView() {
     '<p class="mode-count">Wszystkie gry: ' + (window.Arena ? Arena.GAMES.length : 0) + ' (przewiń w dół)</p><div class="mode-grid">' + modeCards() + '</div>' +
     '<div class="lobby-grid"><div class="card create-card"><span class="eyebrow">NOWA ROZGRYWKA</span><h3>Stwórz bitwę</h3><p class="mut">Wybierz stawkę i sposób wyboru trybu, a potem wyślij kod pokoju znajomemu.</p><label class="chk"><input type="checkbox" id="pb"> Pokój publiczny (widoczny na liście dla wszystkich)</label><label>Maks. liczba graczy<select id="mp"><option value="2">2 graczy</option><option value="3">3 graczy</option><option value="4">4 graczy</option></select></label><label>Wybór trybu gry<select id="mt"><option value="vote">Głosowanie: obaj musicie zgodzić się na tryb</option><option value="draft">Draft: na zmianę usuwacie tryby, ostatni zostaje</option></select></label><label>Liczba gier w serii<select id="ng"><option value="1">1 gra</option><option value="3">Best of 3 (do 2 wygranych)</option><option value="5">Best of 5 (do 3 wygranych)</option><option value="7">Best of 7 (do 4 wygranych)</option></select></label><label>Stawka w PLN* (jednorazowo, pula dla zwycięzcy serii)<input id="st" type="number" min="0" max="100000" value="50"></label><div class="stake-presets"><button type="button" data-stake="0">0</button><button type="button" data-stake="25">25</button><button type="button" data-stake="50">50</button><button type="button" data-stake="100">100</button><button type="button" data-stake="250">250</button></div><button class="btn" id="cg">＋ Utwórz pokój</button></div>' +
     '<div class="card join-card"><span class="eyebrow">MASZ KOD ZAPROSZENIA?</span><h3>Dołącz do bitwy</h3><p class="mut">Wpisz kod otrzymany od drugiego gracza.</p><label>Kod pokoju<input id="jc" maxlength="5" autocapitalize="characters" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.18em;font-weight:900;font-size:20px"></label><button class="btn ghost" id="jg">Dołącz do pokoju →</button></div></div>' +
-    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '">Dołącz →</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
+    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '" data-ps="' + (+r.stake || 0) + '"' + (prof && r.stake > prof.balance ? ' disabled title="Za mało salda">Brak środków' : '>Dołącz →') + '</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
     '<div class="card open-card"><div class="section-head"><div><span class="eyebrow">TWOJE ROZGRYWKI</span><h3>Aktywne bitwy</h3></div><span class="live-count">' + (open ? open.length : 0) + ' aktywne</span></div>' + (open && open.length ? open.map(g => '<div class="row lobby-row"><span><b>🎲 ' + esc(g.room_code) + '</b><small>' + g.stake + ' PLN* · ' + (g.status == 'waiting' ? 'oczekuje na gracza' : 'bitwa w toku') + '</small></span><button class="btn sm" data-g="' + g.id + '">Otwórz →</button></div>').join('') : '<p class="mut empty-state">Nie masz aktywnych bitew. Stwórz pokój i zaproś znajomego!</p>') + '</div>';
   v.querySelectorAll('[data-mode]').forEach(card => {
     const run = () => {
@@ -145,7 +156,8 @@ async function playView() {
   codeInput.addEventListener('input', () => { codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
   $('#cg').onclick = async () => {
     try {
-      const args = { p_method: $('#mt').value, p_max: +$('#mp').value, p_public: $('#pb').checked, p_stake: Math.floor(+$('#st').value) };
+      const args = { p_method: $('#mt').value, p_max: +$('#mp').value, p_public: $('#pb').checked, p_stake: Math.max(0, Math.floor(+$('#st').value) || 0) };
+      if (!(await hasFunds(args.p_stake))) return;
       const ng = +$('#ng').value;
       if (ng > 1) args.p_games = ng; // wymaga migracji SQL (seria gier)
       const r = await rpc('create_game', args); await loadProf(); openGame(r.game_id);
@@ -153,7 +165,7 @@ async function playView() {
   };
   $('#jg').onclick = async () => { try { const r = await rpc('join_game', { p_code: $('#jc').value }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
   v.querySelectorAll('[data-g]').forEach(b => b.onclick = () => openGame(b.dataset.g));
-  v.querySelectorAll('[data-pj]').forEach(b => b.onclick = async () => { try { const r = await rpc('join_game', { p_code: b.dataset.pj }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); playView(); } });
+  v.querySelectorAll('[data-pj]').forEach(b => b.onclick = async () => { if (!(await hasFunds(b.dataset.ps))) return playView(); try { const r = await rpc('join_game', { p_code: b.dataset.pj }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); playView(); } });
   if ($('#pr')) $('#pr').onclick = () => playView();
 }
 
@@ -429,7 +441,7 @@ async function showGame(id) {
     await act('kick_player', { p_game: id, p_user: b.dataset.kick })();
   });
   if ($('#kk')) $('#kk').onclick = act('kick_idle', { p_game: id });
-  if ($('#rm')) $('#rm').onclick = async () => { try { const r = await rpc('rematch', { p_game: id }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
+  if ($('#rm')) $('#rm').onclick = async () => { if (!(await hasFunds(g.stake))) return; try { const r = await rpc('rematch', { p_game: id }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
   if ($('#cp')) $('#cp').onclick = async () => {
     const url = location.origin + '/duel.html?room=' + g.code;
     try { if (navigator.share) { await navigator.share({ title: 'ASTRA Bitwy', text: 'Dołącz do mojej bitwy! Kod: ' + g.code, url }); return; } } catch (_) { return; }
@@ -748,6 +760,7 @@ async function friendsView() {
 }
 // Szybkie zaproszenie: tworzy prywatny pokój 1v1 (głosowanie nad trybem), wysyła zaproszenie i otwiera pokój.
 async function battleWith(f) {
+  if (!(await hasFunds(+($('#fq') && $('#fq').value) || 0))) return;
   let r;
   try { r = await rpc('create_game', { p_method: 'vote', p_max: 2, p_public: false, p_stake: Math.max(0, Math.floor(+($('#fq') && $('#fq').value) || 0)) }); }
   catch (x) { return toast(errMsg(x), 1); }
