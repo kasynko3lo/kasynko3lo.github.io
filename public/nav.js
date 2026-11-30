@@ -106,7 +106,6 @@
       '<nav class="ai-list" aria-label="Sekcje">' + list + '</nav>' +
       '<div class="ai-spacer"></div>' +
       '<div class="ai-promo"><b>✦ VIP na zawsze</b><span>20 PLN jednorazowo · codzienny bonus +250 PLN i wyróżnienie na koncie.</span><small>Płatność wkrótce</small></div>' +
-      '<button class="ai-claim" id="vipClaim" type="button" hidden><b>✦ Odbierz bonus VIP</b><span>Codzienna nagroda +250 PLN</span></button>' +
       '<div class="ai-side-foot">Wirtualne PLN bez wartości pieniężnej. Brak wpłat i wypłat.</div>' +
     '</aside>' +
     '<div class="ai-scrim" id="aiScrim"></div>' +
@@ -219,8 +218,8 @@
     document.addEventListener('DOMContentLoaded', sync);
   }
 
-  // „Resetuj saldo” (kasyno) i „Bonus VIP” (menu + dół panelu bocznego) obsługujemy tutaj.
-  {
+  // Kasyno: „Resetuj saldo” i „Bonus VIP” obsługujemy tutaj (strona gier ich nie podpina).
+  if (IDX) {
     var busy = false;
     var say = function (t) {
       var el = document.getElementById('toast');
@@ -229,7 +228,6 @@
       clearTimeout(say.t); say.t = setTimeout(function () { el.classList.remove('on'); }, 2400);
     };
     var wallet = function (btn, rpc, ask, okMsg) {
-      if (!btn) return;
       btn.onclick = function () {
         if (busy) return;
         if (ask && !confirm(ask)) return;
@@ -247,9 +245,8 @@
         });
       };
     };
-    if (IDX) wallet($('resetBalance'), 'casino_reset_balance', 'Ustawić Twoje saldo na dokładnie 1000 PLN?', 'Saldo ustawione na 1000 PLN.');
+    wallet($('resetBalance'), 'casino_reset_balance', 'Ustawić Twoje saldo na dokładnie 1000 PLN?', 'Saldo ustawione na 1000 PLN.');
     wallet($('vipBonus'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
-    wallet($('vipClaim'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
   }
 
   // Wywoływane przez duel.js (profil, aktywna zakładka, odznaka znajomych).
@@ -262,7 +259,6 @@
       $('vipBadge').hidden = !o.vip;
       $('adminLink').hidden = !o.admin;
       if ($('vipBonus')) $('vipBonus').hidden = !o.vip;
-      $('vipClaim').hidden = !o.vip;
       body.classList.toggle('is-vip', !!o.vip);
       if (o.balance != null) $('bal').textContent = Math.round(Number(o.balance) || 0).toLocaleString('pl-PL');
     },
