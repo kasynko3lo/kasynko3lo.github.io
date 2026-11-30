@@ -266,7 +266,12 @@ const pvpCtx = id => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
 
 async function showGame(id) {
   let g;
-  try { g = await rpc('game_view', { p_game: id }); } catch (x) { toast(errMsg(x), 1); return playView(); }
+  try { g = await rpc('game_view', { p_game: id }); } catch (x) {
+    const was = lastG && lastG.id == id && lastG.players.some(p => p.id == lastG.me) && /forbidden/.test((x && x.message) || '');
+    toast(was ? 'Dowódca wyrzucił Cię z pokoju. Stawka wróciła na saldo.' : errMsg(x), 1);
+    if (was) { lastG = null; await loadProf(); }
+    return playView();
+  }
   await loadAv(g.players.map(p => p.username));
   const v = $('#view'); if (!v) return;
   lastG = g;
@@ -304,7 +309,7 @@ async function showGame(id) {
   };
   const title = g.status == 'waiting' ? 'Poczekalnia' : selecting ? 'Wybór trybu · ' + (S.method == 'draft' ? 'draft' : 'głosowanie') : (mode ? mode[0] + ' ' + mode[1] : 'Pokój');
   let h = '<div class="card center"><div class="mut">' + title + ' · pula ' + g.pot + ' PLN* · ' + n + '/' + g.max + ' graczy</div><div class="code">' + esc(g.code) + '</div>' +
-    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑' : '') + (p.left ? ' · wyszedł' : '') + '</b><div class="dice">' + sub(p) + '</div></div>').join('') + '</div>';
+    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '" style="margin-top:6px">✖ Wyrzuć</button>' : '') + '<div class="dice">' + sub(p) + '</div></div>').join('') + '</div>';
   if (g.status == 'waiting') {
     h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
       (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv">Opuść pokój (zwrot stawki)</button>';
@@ -337,6 +342,10 @@ async function showGame(id) {
   const act = (fn, a) => async () => { try { await rpc(fn, a); } catch (x) { toast(errMsg(x), 1); } await loadProf(); gk = ''; showGame(id); };
   if ($('#st')) $('#st').onclick = act('start_room', { p_game: id });
   if ($('#lv')) $('#lv').onclick = leave;
+  v.querySelectorAll('[data-kick]').forEach(b => b.onclick = async () => {
+    if (!confirm('Wyrzucić gracza ' + b.dataset.name + '? Jego stawka wróci na saldo, a on nie wróci do tego pokoju.')) return;
+    await act('kick_player', { p_game: id, p_user: b.dataset.kick })();
+  });
   if ($('#kk')) $('#kk').onclick = act('kick_idle', { p_game: id });
   if ($('#rm')) $('#rm').onclick = async () => { try { const r = await rpc('rematch', { p_game: id }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
   if ($('#cp')) $('#cp').onclick = async () => {
