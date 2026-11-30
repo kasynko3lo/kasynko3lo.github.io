@@ -15,7 +15,7 @@ async function boot() {
   AstraAuth.watch(me.id);
   if (!p || p.role !== 'admin' || p.banned) { app.innerHTML = '<div class="card narrow center"><h2>Brak dostępu</h2><p class="mut">To konto nie ma uprawnień administratora.</p></div>'; return; }
   app.innerHTML = '<section class="admin-hero"><div class="admin-hero-copy"><span class="admin-kicker">ASTRA CONTROL CENTER</span><h1>Panel administratora</h1><p>Centrum zarządzania społecznością, grami i bezpieczeństwem.</p></div><div class="admin-hero-actions"><span class="admin-live"><i></i> SYSTEM ONLINE</span><button class="btn ghost sm" id="adminRefresh">↻ Odśwież widok</button></div></section><nav class="tabs admin-tabs" id="tb" aria-label="Nawigacja administratora"></nav><div id="view" class="admin-view"></div>';
-  const T = [['stats', '◈', 'Przegląd'], ['users', '♙', 'Użytkownicy'], ['games', '⚔', 'Gry'], ['reports', '✉', 'Zgłoszenia'], ['logs', '⌁', 'Dziennik']];
+  const T = [['stats', '◈', 'Przegląd'], ['visits', '⌁', 'Ruch strony'], ['users', '♙', 'Użytkownicy'], ['games', '⚔', 'Gry'], ['reports', '✉', 'Zgłoszenia'], ['logs', '⌁', 'Dziennik']];
   $('#tb').innerHTML = T.map(t => '<button data-t="' + t[0] + '"><span class="admin-tab-icon">' + t[1] + '</span><span>' + t[2] + '</span></button>').join('');
   $('#tb').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
   $('#adminRefresh').onclick = () => go(tab);
@@ -30,7 +30,7 @@ function go(t) {
   view.classList.add('admin-view-enter');
   const refresh = $('#adminRefresh');
   if (refresh) { refresh.disabled = true; refresh.textContent = '↻ Odświeżanie…'; }
-  Promise.resolve(({ stats, users, games, reports, logs })[t]())
+  Promise.resolve(({ stats, visits, users, games, reports, logs })[t]())
     .catch(x => toast(errMsg(x), 1))
     .finally(() => { if (refresh) { refresh.disabled = false; refresh.textContent = '↻ Odśwież widok'; } });
 }
@@ -73,6 +73,79 @@ function closeModal() {
   document.body.classList.remove('adm-modal-open');
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+
+
+// ---------- ANALITYKA RUCHU STRONY ----------
+async function visits() {
+  const view = $('#view');
+  view.innerHTML = `
+    <div class="visit-dashboard">
+      <div class="visit-top">
+        <div><span class="admin-kicker">ASTRA ANALYTICS</span><h2>Ruch strony</h2><p class="mut">Odwiedziny i aktywność na stronie ASTRA.</p></div>
+        <span class="admin-live"><i></i> DANE Z BAZY</span>
+      </div>
+      <div class="visit-filters">
+        <button data-period="1">24 godz.</button><button data-period="7" class="active">7 dni</button><button data-period="30">30 dni</button><button data-period="90">90 dni</button>
+      </div>
+      <div class="visit-metrics">
+        <div class="card visit-metric"><span>Wizyty / sesje</span><strong id="visitTotal">—</strong><small>W wybranym okresie</small></div>
+        <div class="card visit-metric"><span>Unikalni odwiedzający</span><strong id="visitorTotal">—</strong><small>Rozpoznane przeglądarki</small></div>
+        <div class="card visit-metric"><span>Najaktywniejszy okres</span><strong id="visitPeak">—</strong><small>Najwięcej odwiedzających</small></div>
+        <div class="card visit-metric"><span>Średnio na okres</span><strong id="visitAverage">—</strong><small>Unikalni odwiedzający</small></div>
+      </div>
+      <section class="card visit-chart-card">
+        <div class="visit-chart-head"><div><span class="admin-kicker">STATYSTYKI</span><h3>Ruch w czasie</h3><p class="mut" id="visitSubtitle">Ostatnie 7 dni</p></div><span class="visit-chart-icon">⌁</span></div>
+        <div class="visit-legend"><span><i class="legend-unique"></i> Odwiedzający</span><span><i class="legend-visits"></i> Wizyty / sesje</span></div>
+        <div class="visit-chart" id="visitChart"><p class="mut">Ładowanie danych...</p></div>
+      </section>
+      <section class="card visit-details"><div class="panel-heading"><div><span class="admin-kicker">SZCZEGÓŁY</span><h3>Aktywność w poszczególnych okresach</h3></div></div><div id="visitTable" class="tw"><p class="mut">Ładowanie...</p></div></section>
+      <p class="mut visit-note">Wizyta jest liczona maksymalnie raz na 30 minut na tej samej przeglądarce. Unikalny odwiedzający jest rozpoznawany za pomocą losowego identyfikatora zapisanego lokalnie w przeglądarce.</p>
+    </div>`;
+
+  let period = 7;
+  const buttons = view.querySelectorAll('[data-period]');
+  buttons.forEach(b => b.onclick = () => {
+    if (b.disabled || period === Number(b.dataset.period)) return;
+    period = Number(b.dataset.period);
+    loadVisits();
+  });
+
+  async function loadVisits() {
+    buttons.forEach(b => { b.disabled = true; b.classList.toggle('active', Number(b.dataset.period) === period); });
+    $('#visitChart').innerHTML = '<p class="mut">Pobieranie statystyk...</p>';
+    try {
+      const [seriesRes, summaryRes] = await Promise.all([
+        sb.rpc('admin_visit_stats', { p_days: period }),
+        sb.rpc('admin_visit_summary', { p_days: period })
+      ]);
+      if (seriesRes.error) throw seriesRes.error;
+      if (summaryRes.error) throw summaryRes.error;
+      const rows = seriesRes.data || [];
+      const summary = (summaryRes.data || [])[0] || { total_visits: 0, unique_visitors: 0 };
+      const total = Number(summary.total_visits || 0);
+      const unique = Number(summary.unique_visitors || 0);
+      const peak = rows.reduce((a, b) => Number(b.visitors) > Number(a.visitors) ? b : a, { visitors: 0, bucket: null });
+      $('#visitTotal').textContent = fmtN(total);
+      $('#visitorTotal').textContent = fmtN(unique);
+      $('#visitAverage').textContent = rows.length ? (unique / rows.length).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : '0';
+      $('#visitPeak').textContent = peak.bucket ? new Date(peak.bucket).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', ...(period === 1 ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit' }) }) : '—';
+      $('#visitSubtitle').textContent = period === 1 ? 'Ostatnie 24 godziny' : 'Ostatnie ' + period + ' dni';
+      const max = Math.max(1, ...rows.map(r => Math.max(Number(r.visits), Number(r.visitors))));
+      $('#visitChart').innerHTML = rows.length ? '<div class="visit-bars">' + rows.map(r => {
+        const v = Number(r.visitors), n = Number(r.visits);
+        const label = new Date(r.bucket).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', ...(period === 1 ? { hour: '2-digit' } : { day: '2-digit', month: '2-digit' }) });
+        return `<div class="visit-bar-column" title="${label}: ${v} odwiedzających, ${n} wizyt"><div class="visit-bar-values"><b>${v}</b><small>${n}</small></div><div class="visit-bar-track"><i class="visit-bar-unique" style="height:${Math.max(v ? 2 : 0, v / max * 100)}%"></i><i class="visit-bar-visits" style="height:${Math.max(n ? 2 : 0, n / max * 100)}%"></i></div><small class="visit-bar-label">${label}</small></div>`;
+      }).join('') + '</div>' : '<p class="mut">Brak danych w tym okresie.</p>';
+      $('#visitTable').innerHTML = '<table><tr><th>Okres</th><th>Odwiedzający</th><th>Wizyty / sesje</th></tr>' + [...rows].reverse().map(r => `<tr><td>${new Date(r.bucket).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', ...(period === 1 ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: 'long' }) })}</td><td><b>${fmtN(r.visitors)}</b></td><td>${fmtN(r.visits)}</td></tr>`).join('') + '</table>';
+    } catch (e) {
+      $('#visitChart').innerHTML = '<p class="lose">Nie udało się pobrać statystyk: ' + esc(errMsg(e)) + '</p>';
+      $('#visitTable').innerHTML = '';
+      toast(errMsg(e), 1);
+    } finally { buttons.forEach(b => b.disabled = false); }
+  }
+  await loadVisits();
+}
 
 async function users() {
   $('#view').innerHTML =
