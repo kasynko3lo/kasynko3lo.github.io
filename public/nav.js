@@ -148,7 +148,8 @@
     '.ai-promo .ai-perks{list-style:none;margin:2px 0 4px;padding:0;display:grid;gap:6px;position:relative;z-index:1}' +
     '.ai-promo .ai-perks li{position:relative;padding-left:22px;font-size:12px;line-height:1.35;font-weight:700;color:#d4f3dd}' +
     '.ai-promo .ai-perks li:before{content:"\\2713";position:absolute;left:0;top:0;width:15px;height:15px;border-radius:50%;background:#00e70026;color:#00e701;font-size:10px;line-height:15px;text-align:center;font-weight:900}' +
-    '.ai-claim{margin-top:8px}' +
+    '.ai-claim{margin-top:8px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:12px 15px;min-height:58px}' +
+    '.ai-claim b,.ai-claim span{display:block;margin:0;line-height:1.25;text-align:center}' +
     '.ai-claim[hidden]{display:none!important}';
   document.head.appendChild(vs);
 
