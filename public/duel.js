@@ -492,10 +492,27 @@ function profView() {
     '<div class="card"><h3>Zmiana hasła</h3><label>Nowe hasło<input id="np" type="password" autocomplete="new-password"></label><button class="btn" id="pc">Zmień hasło</button></div>' + avatarCard(p) + '</div>';
   avatarHandlers();
   let av = p.avatar;
-  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; v.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('on', x == b)); });
-  $('#ps').onclick = async () => {
+  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; v.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('on', x == 
+    $('#ps').onclick = async () => {
     const u = $('#pn').value.trim();
-    if (!/^[A-Za-z0-9_]{3,16}$/.test(u)) return toast('Nick: 3–16 znaków (litery, cyfry, _).', 1);
+
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(u))
+      return toast('Nick: 3–16 znaków (litery, cyfry, _).', 1);
+
+    // Filtr niedozwolonych nicków
+    if (typeof isBadNick === 'function' && isBadNick(u))
+      return toast('Ten nick jest niedozwolony. Wybierz inną nazwę.', 1);
+
+    const { error } = await sb.from('profiles')
+      .update({ username: u, avatar: av })
+      .eq('id', me.id);
+
+    if (error) return toast(errMsg(error), 1);
+
+    toast('Zapisano.');
+    await loadProf();
+    main();
+};
     const { error } = await sb.from('profiles').update({ username: u, avatar: av }).eq('id', me.id);
     if (error) return toast(errMsg(error), 1);
     toast('Zapisano.'); await loadProf(); main();
