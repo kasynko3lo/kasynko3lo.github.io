@@ -36,6 +36,7 @@
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.2l3.2 2"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.4a2.7 2.7 0 1 1 3.7 2.5c-.7.3-1.1.9-1.1 1.7M12 17.2h.01"/>',
+    medal: '<circle cx="12" cy="14.5" r="5.5"/><path d="M8.6 10L6 3h4.2l1.8 4.2M15.4 10L18 3h-4.2L12 7.2"/><path d="M12 12l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2L8.8 14.3 11 14z"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>'; }
@@ -46,29 +47,31 @@
       '<span class="lb">' + label + '</span>' + (badge ? '<span class="ai-badge" hidden></span>' : '') + '</a>';
   }
 
-  var list;
-  if (IDX) {
-    list =
-      '<p class="ai-cap"><span>Gry</span></p>' +
-      li('grid', 'Wszystkie gry', '#', 'data-act="cat:"', false, true) +
-      li('cards', 'Stoły', '#', 'data-act="cat:0"') +
-      li('slot', 'Automaty i loteria', '#', 'data-act="cat:1"') +
-      li('bolt', 'Szybkie gry', '#', 'data-act="cat:2"') +
-      li('gift', 'Za darmo', '#', 'data-act="cat:3"') +
-      li('star', 'Ulubione', '#', 'data-act="cat:fav"') +
-      '<p class="ai-cap"><span>Konto</span></p>' +
-      li('trophy', 'Rankingi', '#rankings', 'data-sec="rank"');
-  } else {
-    list =
-      '<p class="ai-cap"><span>Bitwy</span></p>' +
-      li('swords', 'Bitwy z graczami', 'duel.html', 'data-act="tab:play" data-tab="play"', false, true) +
-      li('users', 'Znajomi', 'duel.html', 'data-act="tab:friends" data-tab="friends"', true) +
-      '<p class="ai-cap"><span>Konto</span></p>' +
-      li('clock', 'Historia', 'duel.html', 'data-act="tab:hist" data-tab="hist"') +
-      li('trophy', 'Rankingi', 'duel.html', 'data-act="tab:rank" data-tab="rank"') +
-      li('user', 'Profil', 'duel.html', 'data-act="tab:prof" data-tab="prof"') +
-      li('help', 'Pomoc', 'duel.html', 'data-act="tab:rep" data-tab="rep"');
+  // Jedno menu dla Kasyna i Bitew: te same pozycje na obu stronach.
+  // Na „obcej” stronie pozycja przenosi do właściwej (kategoria gier -> index.html, zakładka Bitew -> duel.html).
+  function cat(icon, label, val, active) {
+    return li(icon, label, IDX ? '#' : 'index.html', 'data-act="cat:' + val + '"', false, IDX && active);
   }
+  function tab(icon, label, t, badge, active) {
+    return li(icon, label, 'duel.html', 'data-act="tab:' + t + '" data-tab="' + t + '"', badge, !IDX && active);
+  }
+  var list =
+    '<p class="ai-cap"><span>Gry</span></p>' +
+    cat('grid', 'Wszystkie gry', '', true) +
+    cat('cards', 'Stoły', '0') +
+    cat('slot', 'Automaty i loteria', '1') +
+    cat('bolt', 'Szybkie gry', '2') +
+    cat('gift', 'Za darmo', '3') +
+    cat('star', 'Ulubione', 'fav') +
+    '<p class="ai-cap"><span>Bitwy</span></p>' +
+    tab('swords', 'Bitwy z graczami', 'play', false, true) +
+    tab('users', 'Znajomi', 'friends', true) +
+    '<p class="ai-cap"><span>Konto</span></p>' +
+    li('medal', 'Osiągnięcia', '#', 'data-ach="1"') +
+    (IDX ? li('trophy', 'Rankingi', '#rankings', 'data-sec="rank"') : tab('trophy', 'Rankingi', 'rank')) +
+    tab('clock', 'Historia bitew', 'hist') +
+    tab('user', 'Profil', 'prof') +
+    tab('help', 'Pomoc', 'rep');
 
   var sound = IDX
     ? '<button class="ai-item" id="snd" type="button">♫ Dźwięki: wył.</button>'
@@ -86,9 +89,10 @@
           '<div class="ai-mhead"><b id="playerName">Ładowanie profilu…</b><small id="playerRole">online</small>' +
             '<span class="ai-vip" id="vipBadge" hidden>✦ VIP</span>' +
             '<span id="menuName" hidden></span><span id="menuRole" hidden></span></div>' +
-          (IDX ? '<div class="lv" id="lv"><b>Poziom 1</b><i><u></u></i></div>' : '') +
-          (IDX ? '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo</button>' : '') +
-          (IDX ? '<button class="ai-item gold" id="vipBonus" type="button" hidden>✦ Bonus VIP +250</button>' : '') +
+          '<div class="lv" id="lv"><b>Poziom 1</b><i><u></u></i></div>' +
+          '<button class="ai-item" id="achBtn" type="button">🏆 Osiągnięcia</button>' +
+          '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo</button>' +
+          '<button class="ai-item gold" id="vipBonus" type="button" hidden>✦ Bonus VIP +250</button>' +
           '<a class="ai-item" id="adminLink" href="admin.html" hidden>⚙ Panel administratora</a>' +
           sound +
           '<button class="ai-item danger" id="logout" type="button">↪ Wyloguj</button>' +
@@ -114,6 +118,7 @@
       '<button type="button" id="aiMenuBtn">' + ic('menu') + '<span>Menu</span></button>' +
       '<a data-bn="games" class="' + (IDX ? 'on' : '') + '" href="index.html">' + ic('grid') + '<span>Gry</span></a>' +
       '<a data-bn="battles" class="' + (IDX ? '' : 'on') + '" href="duel.html" data-act="tab:play">' + ic('swords') + '<span>Bitwy</span></a>' +
+      '<button type="button" id="aiAchBtn">' + ic('medal') + '<span>Osiągnięcia</span></button>' +
       (IDX ? '<a data-bn="rank" href="#rankings">' + ic('trophy') + '<span>Rankingi</span></a>'
            : '<a data-bn="rank" href="duel.html" data-act="tab:rank">' + ic('trophy') + '<span>Rankingi</span></a>') +
     '</nav>';
@@ -147,20 +152,25 @@
 
   // ----- akcje pozycji menu (kategorie gier / zakładki Bitew) -----
   function markCat(a) {
+    if (!a) return;
     var all = side.querySelectorAll('[data-act^="cat:"]');
     for (var i = 0; i < all.length; i++) all[i].classList.toggle('on', all[i] === a);
+  }
+  // Przełącza kategorię gier (na Kasynie od razu, z Bitew — po przejściu na index.html).
+  function goCat(val) {
+    var btn = document.querySelector('.flt [data-c="' + val + '"]');
+    if (btn) btn.click();
+    var h = document.querySelector('main h2');
+    if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    markCat(side.querySelector('[data-act="cat:' + val + '"]'));
   }
   function act(e) {
     var a = e.target.closest('[data-act]');
     if (!a) return;
     var p = a.getAttribute('data-act').split(':'), kind = p[0], val = p.slice(1).join(':');
     if (kind === 'cat') {
-      e.preventDefault();
-      var btn = document.querySelector('.flt [data-c="' + val + '"]');
-      if (btn) btn.click();
-      var h = document.querySelector('main h2');
-      if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      markCat(a);
+      if (IDX) { e.preventDefault(); goCat(val); }
+      else { try { sessionStorage.setItem('astra_cat', val || 'all'); } catch (_) {} } // link prowadzi do index.html
     } else if (kind === 'tab') {
       var handled = false;
       if (!IDX && typeof window.AstraGo === 'function' && document.getElementById('tb')) {
@@ -218,8 +228,8 @@
     document.addEventListener('DOMContentLoaded', sync);
   }
 
-  // Kasyno: „Resetuj saldo” i „Bonus VIP” obsługujemy tutaj (strona gier ich nie podpina).
-  if (IDX) {
+  // „Resetuj saldo” i „Bonus VIP” — to samo menu na Kasynie i w Bitwach, obsługa tutaj.
+  {
     var busy = false;
     var say = function (t) {
       var el = document.getElementById('toast');
@@ -249,8 +259,108 @@
     wallet($('vipBonus'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
   }
 
+
+  // ----- Osiągnięcia (dane z localStorage 'astra_st', zapisywane przez Kasyno przy każdej rundzie) -----
+  var ACH = [
+    ['first', '🎯', 'Pierwsza runda', 'Zagraj 1 rundę', function (s) { return [s.rounds, 1]; }],
+    ['w10', '🔥', 'Dobra passa', 'Wygraj 10 rund', function (s) { return [s.wins, 10]; }],
+    ['x10', '💥', 'Mocny strzał', 'Wygraj mnożnik ×10', null],
+    ['r100', '🎖️', 'Weteran', 'Zagraj 100 rund', function (s) { return [s.rounds, 100]; }],
+    ['all', '🧭', 'Odkrywca', 'Zagraj w 10 różnych gier', function (s) { return [s.games, 10]; }],
+    ['hr', '💎', 'High roller', 'Postaw 1 000 PLN naraz', null],
+    ['rich', '💰', 'Magnat', 'Zgromadź 10 000 PLN', null],
+    ['lv5', '🧗', 'Wspinaczka', 'Dojdź do poziomu 5', function (s) { return [s.level, 5]; }]
+  ];
+  var DAILY = [
+    ['Zagraj 10 rund', function (d) { return d.r; }, 10],
+    ['Wygraj 5 rund', function (d) { return d.w; }, 5],
+    ['Zagraj w 3 różne gry', function (d) { return d.g.length; }, 3]
+  ];
+  function num(v) { v = Number(v); return isFinite(v) && v > 0 ? v : 0; }
+  function level() {
+    var xp = num(ls('astra_xp')), l = Math.floor(Math.sqrt(xp / 4)) + 1, a = (l - 1) * (l - 1) * 4, b = l * l * 4;
+    return { l: l, earned: Math.max(0, xp - a), need: b - a };
+  }
+  function readSt() {
+    var s = {};
+    try { s = JSON.parse(ls('astra_st') || '{}') || {}; } catch (_) { s = {}; }
+    var d = s.d && typeof s.d === 'object' ? s.d : {};
+    var today = new Date().toISOString().slice(0, 10);
+    var fresh = d.day === today;
+    return {
+      ach: s.ach && typeof s.ach === 'object' ? s.ach : {},
+      rounds: num(s.rounds), wins: num(s.wins),
+      games: s.pg && typeof s.pg === 'object' ? Object.keys(s.pg).length : 0,
+      level: level().l,
+      d: { r: fresh ? num(d.r) : 0, w: fresh ? num(d.w) : 0, g: fresh && Array.isArray(d.g) ? d.g : [] }
+    };
+  }
+  function bar(v, max) { return '<div class="pr"><i style="width:' + Math.max(0, Math.min(100, v / max * 100)) + '%"></i></div>'; }
+
+  body.insertAdjacentHTML('beforeend',
+    '<div class="ai-modal-bg" id="aiAchBg" hidden>' +
+      '<div class="ai-modal" role="dialog" aria-modal="true" aria-labelledby="aiAchT">' +
+        '<div class="ai-mh"><h3 id="aiAchT">Osiągnięcia <small id="aiAchCnt"></small></h3>' +
+          '<button class="ai-x" id="aiAchX" type="button" aria-label="Zamknij">✕</button></div>' +
+        '<div id="aiAchBody"></div>' +
+      '</div>' +
+    '</div>');
+
+  function renderAch() {
+    var s = readSt(), done = 0, h = '';
+    ACH.forEach(function (a) {
+      var ok = !!s.ach[a[0]], pr = a[4] ? a[4](s) : null;
+      if (ok) done++;
+      var cur = pr ? Math.min(pr[0], pr[1]) : 0;
+      h += '<div class="ai-ach' + (ok ? ' done' : '') + '"><span class="e">' + a[1] + '</span><div class="tx"><b>' + a[2] + '</b><small>' + a[3] + '</small>' +
+        (pr && !ok ? bar(cur, pr[1]) + '<em>' + cur.toLocaleString('pl-PL') + ' / ' + pr[1].toLocaleString('pl-PL') + '</em>' : '') +
+        '</div><span class="st">' + (ok ? '✓' : '🔒') + '</span></div>';
+    });
+    var dh = '';
+    DAILY.forEach(function (c) {
+      var v = Math.min(c[1](s.d), c[2]);
+      dh += '<div class="ai-ach' + (v >= c[2] ? ' done' : '') + '"><span class="e">📅</span><div class="tx"><b>' + c[0] + '</b>' +
+        bar(v, c[2]) + '<em>' + v + ' / ' + c[2] + '</em></div><span class="st">' + (v >= c[2] ? '✓' : '') + '</span></div>';
+    });
+    $('aiAchCnt').textContent = done + ' / ' + ACH.length;
+    $('aiAchBody').innerHTML =
+      '<div class="ai-ach-total">' + bar(done, ACH.length) + '</div>' +
+      '<div class="ai-ach-list">' + h + '</div>' +
+      '<p class="ai-ach-cap">Wyzwania dnia</p><div class="ai-ach-list">' + dh + '</div>';
+  }
+  var achBg = $('aiAchBg');
+  function openAch() {
+    setOpen(false);
+    var m = $('settingsMenu'), tg = $('settingsToggle');
+    if (m) { m.hidden = true; if (tg) tg.setAttribute('aria-expanded', 'false'); }
+    renderAch();
+    achBg.hidden = false;
+    body.classList.add('ai-modal-open');
+    $('aiAchX').focus();
+  }
+  function closeAch() { achBg.hidden = true; body.classList.remove('ai-modal-open'); }
+  $('aiAchX').onclick = closeAch;
+  achBg.addEventListener('click', function (e) { if (e.target === achBg) closeAch(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !achBg.hidden) closeAch(); });
+  $('achBtn').onclick = openAch;
+  $('aiAchBtn').onclick = openAch;
+  side.addEventListener('click', function (e) {
+    if (e.target.closest('[data-ach]')) { e.preventDefault(); openAch(); }
+  });
+
+  // pasek poziomu w menu profilu (na Kasynie dodatkowo odświeża go skrypt gry)
+  function paintLevel() {
+    var v = level(), box = $('lv');
+    box.querySelector('b').textContent = 'Poziom ' + v.l;
+    box.querySelector('u').style.width = Math.max(0, Math.min(100, v.earned / v.need * 100)) + '%';
+  }
+  paintLevel();
+  $('settingsToggle').addEventListener('click', paintLevel);
+
   // Wywoływane przez duel.js (profil, aktywna zakładka, odznaka znajomych).
   window.AstraNav = {
+    cat: goCat,
+    achievements: openAch,
     update: function (o) {
       if (!o) return;
       if (o.avatar != null) $('playerAvatar').innerHTML = o.avatar;
