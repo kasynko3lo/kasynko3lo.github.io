@@ -257,7 +257,7 @@ function chatIn(m) {
 const liveStrip = g => {
   const el = $('#pvpLive'); if (!el) return;
   const R = (g.state && g.state.rolled) || {};
-  el.innerHTML = g.players.map(p => '<span class="chip">' + avH(p) + ' ' + esc(p.username) + ': <b>' + (p.left ? 'wyszedł' : R[p.id] ? '✅ gotowe' : (live[p.id] || 0)) + '</b></span>').join('');
+  el.innerHTML = g.players.map(p => '<span class="chip"><span class="av xs">' + avH(p) + '</span> ' + esc(p.username) + ': <b>' + (p.left ? 'wyszedł' : R[p.id] ? '✅ gotowe' : (live[p.id] || 0)) + '</b></span>').join('');
 };
 const pvpCtx = id => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
   progress: s => { live[me.id] = s; if (ch) { try { ch.send({ type: 'broadcast', event: 'prog', payload: { u: me.id, s } }); } catch (_) {} } if (lastG) liveStrip(lastG); },
