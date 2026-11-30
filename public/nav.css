@@ -159,3 +159,43 @@ body.page-duel #invBanner{z-index:45;top:calc(var(--ai-h,60px) + env(safe-area-i
 .ax-brand,.auth-brand{display:flex;align-items:center;gap:8px}
 .ax-brand .brand-logo,.auth-brand .brand-logo{width:40px;height:40px;margin-right:0}
 @media(max-width:380px){.ai-brand .brand-logo{width:30px;height:30px}}
+
+/* =====================================================================
+   POPRAWKI WYGLĄDU (styl Stake) — dolny pasek, nagłówek, przyciski hero
+   ===================================================================== */
+
+/* dolny pasek: szkło + wyraźny aktywny element (świeci tylko jedna pozycja) */
+@media(max-width:999px){
+  .ai-bottom{background-color:rgba(22,40,53,.94);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);border-top:1px solid #ffffff14;box-shadow:0 -6px 24px #0008}
+  .ai-bottom a,.ai-bottom button{gap:3px;font-size:10.5px;letter-spacing:.02em;-webkit-tap-highlight-color:transparent;transition:color .15s}
+  .ai-bottom a:active,.ai-bottom button:active{transform:scale(.94)}
+  .ai-bottom svg{transition:transform .18s ease,color .15s}
+  .ai-bottom .on{color:#fff}
+  .ai-bottom .on svg{transform:translateY(-1px) scale(1.08)}
+  .ai-bottom .on:before{content:"";position:absolute;top:7px;width:52px;height:30px;border-radius:15px;background:#00e70120}
+  .ai-bottom svg,.ai-bottom span{position:relative}
+  .ai-bottom a:not(.on) svg,.ai-bottom button svg{color:#7f95a8}
+  .ai-bottom .on:after{width:28px;height:3px;box-shadow:0 0 12px #00e701}
+}
+
+/* górny pasek: czystszy, z delikatną linią i cieniem */
+.ai-top{background:linear-gradient(180deg,#1d3240,#182b37);border-bottom:1px solid #ffffff0f;box-shadow:0 4px 18px #0007}
+.ai-bal{background:#0b1a24;border-color:#2a4252;box-shadow:inset 0 1px 0 #ffffff08}
+.ai-coin{box-shadow:0 0 12px #00e70155}
+.ai-me{background:#0b1a24;border-color:#2a4252}
+@media(max-width:560px){
+  .ai-top{padding-left:12px;padding-right:12px}
+  .ai-mid{justify-content:flex-end}
+  .ai-brand .brand-logo{width:32px;height:32px}
+}
+
+/* kasyno (telefon): przyciski w sekcji hero zgodne ze stylem strony */
+body.ai-page-index .hero .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+body.ai-page-index .hero .ib{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;background:#00e70112;border:1px solid #00e70166;color:#00e701;font:800 14px Figtree,system-ui,sans-serif}
+body.ai-page-index .hero .btn.ghost{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;background:#00e701;border:1px solid #00e701;color:#04210a;font:900 14px Figtree,system-ui,sans-serif;box-shadow:0 6px 20px #00e70133;transition:transform .15s,filter .15s}
+body.ai-page-index .hero .btn.ghost:hover{filter:brightness(1.08);transform:translateY(-1px)}
+body.ai-page-index .hero .btn.ghost:active{transform:scale(.97)}
+
+/* płynne przewijanie do rankingów (nie chowa się pod paskiem) */
+html{scroll-behavior:smooth}
+#rankings{scroll-margin-top:calc(var(--ai-h,60px) + 12px + env(safe-area-inset-top,0px))}
