@@ -117,7 +117,7 @@
           '<li>Odznaka ✦ VIP przy nicku</li>' +
         '</ul><small>Płatność wkrótce</small></div>' +
       // przycisk odbioru bonusu: widoczny tylko dla kont z VIP-em (CSS: body:not(.is-vip))
-      '<button class="ai-claim" id="vipClaim" type="button" hidden><b>✦ Odbierz bonus VIP</b><span>+250 PLN raz dziennie</span></button>' +
+      '<button class="ai-claim" id="vipClaim" type="button" hidden><b>✦ Odbierz bonus VIP</b><span>+250 PLN raz dziennie</span><i class="ai-cbar"><u></u></i></button>' +
       '<div class="ai-side-foot">Wirtualne PLN bez wartości pieniężnej. Brak wpłat i wypłat.</div>' +
     '</aside>' +
     '<div class="ai-scrim" id="aiScrim"></div>' +
@@ -150,7 +150,14 @@
     '.ai-promo .ai-perks li:before{content:"\\2713";position:absolute;left:0;top:0;width:15px;height:15px;border-radius:50%;background:#00e70026;color:#00e701;font-size:10px;line-height:15px;text-align:center;font-weight:900}' +
     '.ai-claim{margin-top:8px;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:12px 15px;min-height:58px}' +
     '.ai-claim b,.ai-claim span{display:block;margin:0;line-height:1.25;text-align:center}' +
-    '.ai-claim[hidden]{display:none!important}';
+    '.ai-claim[hidden]{display:none!important}' +
+    '.ai-claim.cool{cursor:default;filter:saturate(.55) brightness(.9);border-color:#6b5a2a}' +
+    '.ai-claim.busy{opacity:.75;cursor:progress}' +
+    '.ai-claim.cool span{font-variant-numeric:tabular-nums}' +
+    '.ai-cbar{display:none;width:100%;height:4px;margin-top:7px;border-radius:3px;background:#00000066;overflow:hidden}' +
+    '.ai-claim.cool .ai-cbar{display:block}' +
+    '.ai-cbar u{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#d6a743,#ffd77d);transition:width 1s linear}' +
+    '.ai-item.gold.cool{color:#9a8a5a;font-variant-numeric:tabular-nums}';
   document.head.appendChild(vs);
 
   if (ls('astra_side') === '1') body.classList.add('ai-collapsed');
@@ -286,9 +293,66 @@
       };
     };
     wallet($('resetBalance'), 'casino_reset_balance', 'Ustawić Twoje saldo na dokładnie 1000 PLN?', 'Saldo ustawione na 1000 PLN.');
-    wallet($('vipBonus'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
-    wallet($('vipClaim'), 'casino_vip_daily_bonus', null, 'Odebrano dzienny bonus VIP +250 PLN!');
   }
+
+  // ----- Dzienny bonus VIP: stany (gotowy / odbieranie / odliczanie), przyjazne komunikaty -----
+  // Zasada resetu: 'utc-midnight' = nowy bonus od północy UTC (01:00/02:00 w Polsce),
+  // albo 'hours:24' = 24 h od odbioru. Ustaw tak, jak liczy to funkcja casino_vip_daily_bonus w bazie.
+  var VIP_RESET = 'utc-midnight';
+  var vipUser = '', vipBusyFlag = false, vipTimer = null;
+  function vipNextReset() {
+    var d = new Date();
+    if (VIP_RESET.indexOf('hours:') === 0) return d.getTime() + Number(VIP_RESET.slice(6)) * 3600000;
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  }
+  function vipKey() { return 'astra_vip_next' + (vipUser ? ':' + vipUser : ''); }
+  function vipLeft() { var t = Number(ls(vipKey())); return t > Date.now() ? t - Date.now() : 0; }
+  function vipFmt(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000)), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s % 3600 / 60)) + ':' + p(s % 60);
+  }
+  function vipPaint() {
+    var cb = $('vipClaim'), mb = $('vipBonus'), left = vipLeft(), cool = left > 0;
+    if (!cb || !mb) return;
+    cb.classList.toggle('cool', cool); cb.classList.toggle('busy', vipBusyFlag); mb.classList.toggle('cool', cool);
+    cb.querySelector('b').textContent = vipBusyFlag ? '✦ Odbieram…' : cool ? '✓ Bonus odebrany' : '✦ Odbierz bonus VIP';
+    cb.querySelector('span').textContent = vipBusyFlag ? 'Chwileczkę…' : cool ? 'Następny za ' + vipFmt(left) : '+250 PLN raz dziennie';
+    cb.querySelector('.ai-cbar u').style.width = cool ? Math.max(0, Math.min(100, (1 - left / 86400000) * 100)) + '%' : '0%';
+    mb.textContent = cool ? '✓ Następny bonus za ' + vipFmt(left) : '✦ Bonus VIP +250';
+    cb.setAttribute('aria-disabled', String(cool || vipBusyFlag));
+    if (cool && !vipTimer) vipTimer = setInterval(vipPaint, 1000);
+    if (!cool && vipTimer) { clearInterval(vipTimer); vipTimer = null; }
+  }
+  function vipClaimNow() {
+    if (vipBusyFlag) return;
+    var left = vipLeft();
+    if (left > 0) { say('Bonus już odebrany. Następny za ' + vipFmt(left) + '.'); return; }
+    if (typeof sb === 'undefined' || !sb) { say('Brak połączenia z serwerem.'); return; }
+    vipBusyFlag = true; vipPaint();
+    sb.rpc('casino_vip_daily_bonus').then(function (r) {
+      if (r.error) throw r.error;
+      var bal = Number(r.data);
+      if (isFinite(bal)) $('bal').textContent = Math.round(bal).toLocaleString('pl-PL');
+      ls(vipKey(), String(vipNextReset()));
+      say('🎁 Odebrano dzienny bonus VIP +250 PLN!');
+      try { window.dispatchEvent(new Event('astra:balance')); } catch (_) {}
+      if (IDX) setTimeout(function () { location.reload(); }, 1400); // Kasyno: odśwież saldo w grach
+    }).catch(function (e) {
+      var m = String((e && (e.message || e.code)) || '');
+      if (/already|claimed|cooldown|too.?soon|wait|today|once|daily|odebran|limit/i.test(m)) {
+        ls(vipKey(), String(vipNextReset()));
+        say('Bonus na dziś już odebrany. Następny za ' + vipFmt(vipLeft()) + '.');
+      } else if (/vip/i.test(m) && /(requir|only|not|brak|must)/i.test(m)) {
+        say('Bonus dziennego odbioru jest tylko dla kont VIP.');
+      } else {
+        try { console.warn('vip bonus:', e); } catch (_) {}
+        say('Nie udało się odebrać bonusu. Spróbuj za chwilę.');
+      }
+    }).then(function () { vipBusyFlag = false; vipPaint(); });
+  }
+  $('vipBonus').onclick = vipClaimNow;
+  $('vipClaim').onclick = vipClaimNow;
+  vipPaint();
 
 
   // ----- Osiągnięcia (dane z localStorage 'astra_st', zapisywane przez Kasyno przy każdej rundzie) -----
@@ -395,7 +459,7 @@
     update: function (o) {
       if (!o) return;
       if (o.avatar != null) $('playerAvatar').innerHTML = o.avatar;
-      if (o.name != null) { $('playerName').textContent = o.name; $('menuName').textContent = o.name; }
+      if (o.name != null) { if (vipUser !== o.name) { vipUser = o.name; vipPaint(); } $('playerName').textContent = o.name; $('menuName').textContent = o.name; }
       if (o.role != null) { $('playerRole').textContent = o.role; $('menuRole').textContent = o.role; }
       $('vipBadge').hidden = !o.vip;
       $('adminLink').hidden = !o.admin;
