@@ -117,7 +117,7 @@
           '<li>Odznaka ✦ VIP przy nicku</li>' +
         '</ul><small>Płatność wkrótce</small></div>' +
       // przycisk odbioru bonusu: widoczny tylko dla kont z VIP-em (CSS: body:not(.is-vip))
-      '<button class="ai-claim" id="vipClaim" type="button"><b>✦ Odbierz bonus VIP</b><span>+250 PLN raz dziennie</span></button>' +
+      '<button class="ai-claim" id="vipClaim" type="button" hidden><b>✦ Odbierz bonus VIP</b><span>+250 PLN raz dziennie</span></button>' +
       '<div class="ai-side-foot">Wirtualne PLN bez wartości pieniężnej. Brak wpłat i wypłat.</div>' +
     '</aside>' +
     '<div class="ai-scrim" id="aiScrim"></div>' +
@@ -137,7 +137,28 @@
   var burger = $('aiBurger'), side = $('aiSide');
   var mq = window.matchMedia('(min-width:1000px)');
 
+  // Style karty VIP wstrzyknięte tutaj, żeby nie zależały od pliku CSS.
+  // flex-shrink:0 -> karty w sidebarze nie są już ściskane (wcześniej napisy były ucięte).
+  var vs = document.createElement('style');
+  vs.textContent =
+    '.ai-side>*{flex-shrink:0}' +
+    '.ai-promo,.ai-claim{flex:none;min-height:min-content}' +
+    '.ai-promo b,.ai-claim b{line-height:1.3}' +
+    '.ai-promo .ai-price{display:block;margin:1px 0 4px;font:900 20px/1.2 Figtree,system-ui,sans-serif;color:#00e701;letter-spacing:.01em}' +
+    '.ai-promo .ai-perks{list-style:none;margin:2px 0 4px;padding:0;display:grid;gap:6px;position:relative;z-index:1}' +
+    '.ai-promo .ai-perks li{position:relative;padding-left:22px;font-size:12px;line-height:1.35;font-weight:700;color:#d4f3dd}' +
+    '.ai-promo .ai-perks li:before{content:"\\2713";position:absolute;left:0;top:0;width:15px;height:15px;border-radius:50%;background:#00e70026;color:#00e701;font-size:10px;line-height:15px;text-align:center;font-weight:900}' +
+    '.ai-claim{margin-top:8px}' +
+    '.ai-claim[hidden]{display:none!important}';
+  document.head.appendChild(vs);
+
   if (ls('astra_side') === '1') body.classList.add('ai-collapsed');
+
+  // Przycisk odbioru bonusu widoczny tylko dla VIP-ów (klasa is-vip na <body> ustawiana przez strony).
+  var claimBtn = $('vipClaim');
+  var syncVip = function () { claimBtn.hidden = !body.classList.contains('is-vip'); };
+  syncVip();
+  new MutationObserver(syncVip).observe(body, { attributes: true, attributeFilter: ['class'] });
 
   function setOpen(v) {
     body.classList.toggle('ai-open', v);
