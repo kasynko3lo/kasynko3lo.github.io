@@ -159,3 +159,37 @@ body.page-duel #invBanner{z-index:45;top:calc(var(--ai-h,60px) + env(safe-area-i
 .ax-brand,.auth-brand{display:flex;align-items:center;gap:8px}
 .ax-brand .brand-logo,.auth-brand .brand-logo{width:40px;height:40px;margin-right:0}
 @media(max-width:380px){.ai-brand .brand-logo{width:30px;height:30px}}
+
+/* ---------- bonus VIP: przycisk przy saldzie, karta w menu, pozycja w profilu ---------- */
+.ai-mid{align-items:center;gap:8px}
+.ai-vtop{display:none;align-items:center;gap:6px;height:40px;padding:0 13px 0 10px;border:1px solid #d6a743;border-radius:8px;background:linear-gradient(120deg,#4a3410,#241a09);color:#ffd77d;font:900 13px Figtree,system-ui,sans-serif;cursor:pointer;white-space:nowrap;animation:aiGlow 2.2s ease-in-out infinite;transition:filter .15s,transform .15s}
+.ai-vtop svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ai-vtop:hover{filter:brightness(1.18);transform:translateY(-1px)}
+.ai-vtop:disabled{opacity:.6;cursor:wait;animation:none}
+body.is-vip .ai-vtop{display:inline-flex}
+body.is-vip.vip-claimed .ai-vtop{display:none}
+@keyframes aiGlow{0%,100%{box-shadow:0 0 0 0 #ffc85500}50%{box-shadow:0 0 16px 1px #ffc8554d}}
+
+.ai-claim{display:none;position:relative;overflow:hidden;gap:6px;padding:15px 15px 14px;border-radius:14px;background:radial-gradient(130% 130% at 100% 0,#8a6218 0,transparent 62%),linear-gradient(150deg,#3b2a0c,#1b1408);border:1px solid #d6a74399;box-shadow:0 8px 24px #0006}
+.ai-claim:after{content:"✦";position:absolute;right:10px;top:-2px;font-size:54px;color:#ffc85522;pointer-events:none}
+.ai-claim b{font-size:15px;color:#ffe3a1}
+.ai-claim span{font-size:12px;line-height:1.45;color:#e9d3a0;font-weight:600}
+.ai-claimbtn{margin-top:6px;height:42px;border:0;border-radius:10px;background:linear-gradient(180deg,#ffe08a,#d6a743);color:#2b1c00;font:900 14px Figtree,system-ui,sans-serif;cursor:pointer;transition:filter .15s,transform .15s}
+.ai-claimbtn:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+.ai-claimbtn:disabled{background:#2f4553;color:#9fb2c2;cursor:default}
+body.is-vip .ai-claim{display:grid}
+body.ai-collapsed .ai-side .ai-claim{display:none}
+@media(max-width:999px){body.ai-collapsed.is-vip .ai-side .ai-claim{display:grid}}
+
+#vipBonus{display:none}
+body.is-vip #vipBonus{display:flex}
+#vipBonus:disabled,#resetBalance:disabled{opacity:.55;cursor:default}
+
+@media(max-width:560px){
+  .ai-mid{gap:6px}
+  .ai-vtop{height:40px;padding:0 9px 0 8px;font-size:12px;gap:4px}
+  .ai-vtop svg{width:16px;height:16px}
+}
+@media(max-width:380px){.ai-vtop span{display:none}.ai-vtop{padding:0 9px}}
+@media(prefers-reduced-motion:reduce){.ai-vtop{animation:none}}
+@media(max-width:560px){body.is-vip:not(.vip-claimed) .ai-top>.ai-brand{font-size:0}body.is-vip:not(.vip-claimed) .ai-top>.ai-brand i{display:none}}
