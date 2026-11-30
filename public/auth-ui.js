@@ -6,57 +6,70 @@ const REDIRECT = location.origin + ({ index: '/', duel: '/duel.html', admin: '/a
 const NOTICE_KEY = 'astra_notice';
 const BAN_MSG = 'Twoje konto zostało zablokowane. Skontaktuj się z administracją.';
 // FILTR NIEDOZWOLONYCH NICKÓW
+
+// ASTRA — ROZSZERZONA BLACKLISTA NICKÓW
 const BAD_NICKS = [
-  'sperma',
-  'sperm',
-  'kurwa',
-  'kurew',
-  'chuj',
-  'huj',
-  'pizda',
-  'pizd',
-  'jebac',
-  'jebany',
-  'jebana',
-  'jebie',
-  'jebi',
-  'pierdol',
-  'pierdoli',
-  'pierdolen',
-  'spierdal',
-  'wypierdal',
-  'dupek',
-  'cipa',
-  'penis',
-  'penisa',
-  'huj',
-  'fuck',
-  'fucker',
-  'shit',
-  'bitch',
-  'dick',
-  'nigger',
-  'nigga'
+  // Polski
+  'kurwa', 'kurew', 'kurwiszon', 'kurwisko',
+  'chuj', 'huj', 'chujek', 'chujnia',
+  'pizda', 'pizdo', 'pizdu', 'pizdowaty',
+  'jebac', 'jebany', 'jebana', 'jebie', 'jebali',
+  'jebnij', 'jebniety', 'jebnieta',
+  'pierdol', 'pierdoli', 'pierdolen',
+  'spierdal', 'wypierdal',
+  'sperma', 'sperm', 'spermiarz',
+  'cipa', 'fiut', 'kutas', 'kutasa',
+  'dupek', 'skurwysyn', 'sukinsyn',
+  'dziwka', 'szmata', 'rucha', 'ruchac',
+  'ruchanie', 'pedal', 'pedaly',
+  'zjeb', 'zjebany', 'gowno',
+  'obsrany', 'suka', 'sukinsyn',
+  'debil', 'idiota', 'kretyn',
+
+  // Angielski
+  'fuck', 'fucker', 'fucking', 'motherfucker',
+  'shit', 'bullshit', 'bitch', 'bitches',
+  'dick', 'dickhead', 'asshole',
+  'pussy', 'whore', 'slut',
+  'cock', 'cocksucker', 'bastard',
+  'nigger', 'nigga', 'retard',
+
+  // Seksualne
+  'penis', 'vagina', 'blowjob',
+  'cumshot', 'cum', 'porn',
+  'hentai', 'anal', 'orgasm',
+  'sexslave', 'sexmaniac'
 ];
 
+// Normalizacja znaków
 function normalizeNick(nick) {
-  return nick
+  return String(nick)
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[0@]/g, 'o')
-    .replace(/[1!|]/g, 'i')
-    .replace(/[3]/g, 'e')
-    .replace(/[4@]/g, 'a')
-    .replace(/[5$]/g, 's')
-    .replace(/[7]/g, 't')
+    .replace(/0/g, 'o')
+    .replace(/1/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/7/g, 't')
+    .replace(/8/g, 'b')
+    .replace(/9/g, 'g')
+    .replace(/[@]/g, 'a')
+    .replace(/[$]/g, 's')
+    .replace(/[!|]/g, 'i')
     .replace(/[^a-z0-9]/g, '');
 }
 
+// Sprawdzanie nicku
 function isBadNick(nick) {
-  const normalized = normalizeNick(nick);
-  return BAD_NICKS.some(word => normalized.includes(word));
+  const clean = normalizeNick(nick);
+
+  return BAD_NICKS.some(word =>
+    clean.includes(normalizeNick(word))
+  );
 }
+
 const getNotice = () => { try { return sessionStorage.getItem(NOTICE_KEY) || ''; } catch (_) { return ''; } };
 const setNotice = m => { try { m ? sessionStorage.setItem(NOTICE_KEY, m) : sessionStorage.removeItem(NOTICE_KEY); } catch (_) {} };
 const h = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
