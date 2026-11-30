@@ -98,6 +98,7 @@ function go(t) {
   $('#tb').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == t));
   ({ play: playView, friends: friendsView, hist: histView, rank: rankView, prof: profView, rep: repView })[t]();
 }
+window.addEventListener('astra:balance', () => { if (me) loadProf(); }); // bonus VIP / reset salda z menu
 window.AstraGo = go; // udostępnia przełączanie zakładek menu z nav.js
 
 function modeCards() {
