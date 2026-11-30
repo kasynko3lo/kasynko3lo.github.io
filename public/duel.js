@@ -487,19 +487,26 @@ async function rankView() {
 
 function profView() {
   const v = $('#view'), p = prof, wr = p.games_played ? Math.round(p.wins / p.games_played * 100) : 0;
+
   v.innerHTML = '<div class="grid2"><div class="card"><h3>Profil</h3><div class="avs">' + AV.map(a => '<button data-a="' + a + '" class="' + (a == p.avatar ? 'on' : '') + '">' + a + '</button>').join('') + '</div><label>Nick<input id="pn" maxlength="16" value="' + esc(p.username) + '"></label><button class="btn" id="ps">Zapisz</button>' +
     '<p class="mut">Dołączono: ' + fdate(p.created_at) + '</p>' + (p.vip ? '<p style="color:#d6a743;font-weight:800">✦ Ranga VIP aktywna · dzienny bonus +250 PLN na stronie głównej</p>' : '<div class="vip-info"><b>✦ VIP na zawsze za 20 PLN</b> — dzienny bonus +250 PLN. Link do płatności (tipply) wkrótce.</div>') + '<div class="chips"><span class="chip">Gry: <b>' + p.games_played + '</b></span><span class="chip">Wygrane: <b>' + p.wins + '</b></span><span class="chip">Przegrane: <b>' + p.losses + '</b></span><span class="chip">Win rate: <b>' + wr + '%</b></span><span class="chip">Saldo: <b>' + p.balance + '</b> PLN*</span></div></div>' +
     '<div class="card"><h3>Zmiana hasła</h3><label>Nowe hasło<input id="np" type="password" autocomplete="new-password"></label><button class="btn" id="pc">Zmień hasło</button></div>' + avatarCard(p) + '</div>';
+
   avatarHandlers();
+
   let av = p.avatar;
-  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { av = b.dataset.a; v.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('on', x == 
-    $('#ps').onclick = async () => {
+
+  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
+    av = b.dataset.a;
+    v.querySelectorAll('[data-a]').forEach(x => x.classList.toggle('on', x == b));
+  });
+
+  $('#ps').onclick = async () => {
     const u = $('#pn').value.trim();
 
     if (!/^[A-Za-z0-9_]{3,16}$/.test(u))
       return toast('Nick: 3–16 znaków (litery, cyfry, _).', 1);
 
-    // Filtr niedozwolonych nicków
     if (typeof isBadNick === 'function' && isBadNick(u))
       return toast('Ten nick jest niedozwolony. Wybierz inną nazwę.', 1);
 
@@ -512,18 +519,18 @@ function profView() {
     toast('Zapisano.');
     await loadProf();
     main();
-};
-    const { error } = await sb.from('profiles').update({ username: u, avatar: av }).eq('id', me.id);
-    if (error) return toast(errMsg(error), 1);
-    toast('Zapisano.'); await loadProf(); main();
   };
+
   $('#pc').onclick = async () => {
     const pw = $('#np').value;
     if (pw.length < 8) return toast('Hasło musi mieć co najmniej 8 znaków.', 1);
+
     const { error } = await sb.auth.updateUser({ password: pw });
-    toast(error ? errMsg(error) : 'Hasło zmienione.', !!error); $('#np').value = '';
+    toast(error ? errMsg(error) : 'Hasło zmienione.', !!error);
+    $('#np').value = '';
   };
 }
+
 
 async function repView() {
   const v = $('#view');
