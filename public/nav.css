@@ -199,3 +199,7 @@ body.is-vip #vipBonus{display:flex}
 .ai-side>.ai-spacer{flex:1 0 12px}
 .ai-claim,.ai-promo{flex:none;min-height:max-content}
 .ai-claim b,.ai-claim span,.ai-claimbtn{position:relative;z-index:1}
+
+/* zabezpieczenie: zdjęcie awatara poza ramką .av nigdy nie rozciąga się na cały ekran */
+.av-img{width:20px;height:20px;border-radius:7px;object-fit:cover;vertical-align:middle;display:inline-block}
+.av .av-img{width:100%;height:100%;border-radius:inherit;display:block}
