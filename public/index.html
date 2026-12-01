@@ -624,7 +624,14 @@ G.plinko=()=>{const RS={n:[5.6,2.1,1.1,1,.5,1,1.1,2.1,5.6],s:[10,3,1.4,.7,.4,.7,
 const dr=()=>{B=RS[$('#rk').value];let h='<div class="board">';for(let r=0;r<8;r++)for(let j=0;j<=r;j++)h+=`<i style="left:${50+(2*j-r)*100/18}%;top:${r*10+12}%"></i>`;
 h+=B.map((m,k)=>`<div class="bk" id="b${k}" style="left:${(k+.5)*100/9}%">×${m}</div>`).join('')+'<div class="ball" id="ball" style="left:50%;top:2%"></div></div>';st().innerHTML=h};$('#rk').onchange=dr;dr();
 $('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);document.querySelectorAll('.bk').forEach(x=>x.classList.remove('hit'));const bl=$('#ball');bl.style.left='50%';bl.style.top='2%';let rt=0;await sleep(250);
-for(let r=1;r<=8;r++){rt+=R(2);bl.style.left=50+(2*rt-r)*100/18+'%';bl.style.top=(r<8?r*10+2:84)+'%';sfx('peg',r);await sleep(240)}
+// kulka leci łukiem od kołka do kołka, spłaszcza się przy uderzeniu, a na końcu podskakuje w koszyku
+bl.style.transition='none';const pegs=document.querySelectorAll('.board i');let x=50,y=2;
+const hop=(tx,ty,ms,h)=>new Promise(done=>{const x0=x,y0=y,t0=performance.now();x=tx;y=ty;const f=t=>{const k=Math.min(1,(t-t0)/ms),sq=h&&k<.2?(1-k/.2)*.3:0;
+bl.style.left=x0+(tx-x0)*k+'%';bl.style.top=y0+(ty-y0)*k*k-h*4*k*(1-k)+'%';bl.style.scale=(1+sq)+' '+(1-sq);if(k<1&&bl.isConnected)requestAnimationFrame(f);else done()};requestAnimationFrame(f)});
+const peg=(r,j)=>{const e=pegs[r*(r+1)/2+j];if(e&&e.animate)e.animate([{scale:2,background:'#ffd76a',boxShadow:'0 0 14px #ffd76a'},{scale:1}],350);sfx('peg',r+1)};
+await hop(50,8,300,0);peg(0,0);
+for(let r=1;r<=8;r++){rt+=R(2);await hop(50+(2*rt-r)*100/18+(r<8?Math.random()-.5:0),r<8?r*10+8:84,r<8?330:380,r<8?4:6);if(r<8)peg(r,rt);else sfx('stop')}
+await hop(x,84,260,4);await hop(x,84,170,1.5);bl.style.scale='1';
 $('#b'+rt).classList.add('hit');pay(b,B[rt]);busy=0;lock(false)}};
 
 G.hilo=()=>{let c,b,mult,live=0;const nm=r=>r<11?r:'JQKA'[r-11];ct().innerHTML=BET+'<button class="go lk" id="go">Start</button><div class="row"><button class="btn" id="hi" disabled>Wyżej</button><button class="btn ghost" id="lo" disabled>Niżej</button></div>'+MSG;bindBet();
