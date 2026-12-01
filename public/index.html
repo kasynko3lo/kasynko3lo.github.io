@@ -581,6 +581,11 @@ chips()};
    (od "G.blackjack=" do tuż przed "G.dice=") na ten kod.
    Style są doklejane z JS, więc CSS nie wymaga zmian.
    ============================================================ */
+/* ============================================================
+   NOWY BLACKJACK – podmień cały stary blok G.blackjack=()=>{...};
+   (od "G.blackjack=" do tuż przed "G.dice=") na ten kod.
+   Style są doklejane z JS, więc CSS nie wymaga zmian.
+   ============================================================ */
 G.blackjack=()=>{
 const DECKS=6,SU='♠♥♦♣';
 let shoe=[],cut=0,dealer=[],hands=[],ai=0,phase='idle',busy=0,dead=0,hole=true,ins=0,summary=null;
@@ -600,7 +605,6 @@ if(!document.getElementById('bjx')){const s=document.createElement('style');s.id
 .bj-acts button[data-a=stand]{background:linear-gradient(#ffe08a,#f0ad2e);box-shadow:0 4px 0 #96660f}
 .bj-acts button[data-a=double]{background:linear-gradient(#a8d8ff,#4aa3f0);box-shadow:0 4px 0 #1c5f99}
 .bj-acts button[data-a=split]{grid-column:span 3;background:linear-gradient(#d9c2ff,#8b5cf6);box-shadow:0 4px 0 #4c2a99;color:#1b0b3d}
-.bj-acts button[data-a=surr]{grid-column:span 3;background:linear-gradient(#ffb3bf,#e11d48);box-shadow:0 4px 0 #7f1230;color:#2b0610}
 .bj-acts button[data-a=noins]{background:linear-gradient(#cfd8d2,#8fa398);box-shadow:0 4px 0 #4f6055}
 .bj-acts button:active:not(:disabled){transform:translateY(3px);box-shadow:none}
 .bj-acts button:disabled{opacity:.4;cursor:default}
@@ -616,7 +620,7 @@ if(!document.getElementById('bjx')){const s=document.createElement('style');s.id
 `;document.head.append(s)}
 
 ct().innerHTML=BET+'<button class="go lk" id="go">Rozdaj</button><div class="bj-acts" id="bja"></div>'+MSG+
- '<label>Talia 6×52 kart, krupier staje na 17. Blackjack płaci 3:2, ubezpieczenie 2:1. Możesz podwajać, rozdzielać pary (do 4 rąk; po asach dobierasz po jednej karcie) i poddać się na starcie.</label>';
+ '<label>Talia 6×52 kart, krupier staje na 17. Blackjack płaci 3:2, ubezpieczenie 2:1. Możesz podwajać, rozdzielać pary (do 4 rąk; po asach dobierasz po jednej karcie).</label>';
 bindBet();
 
 const face=c=>{const cl='bj-card '+(c.s==1||c.s==2?'red ':'')+(c.n?'deal ':'')+(c.f?'flip':'');c.n=0;c.f=0;return `<span class="${cl}"><i>${nm(c.r)}</i><em>${SU[c.s]}\uFE0E</em></span>`};
@@ -627,8 +631,7 @@ const acts=()=>{const el=$('#bja');if(dead||!el)return;
  const h=hands[ai],on=phase=='play'&&!busy&&h&&!h.done,two=on&&h.c.length==2;
  const b=(a,t,ok)=>`<button data-a="${a}" ${ok?'':'disabled'}>${t}</button>`;
  el.innerHTML=b('hit','➕ Dobierz',on)+b('stand','✋ Pasuję',on)+b('double','✖2 Podwój',two&&bal>=h.bet)+
-  b('split','✂️ Rozdziel',two&&pv(h.c[0])==pv(h.c[1])&&hands.length<4&&bal>=h.bet)+
-  b('surr','🏳️ Poddaj się',two&&hands.length==1&&!h.split)};
+  b('split','✂️ Rozdziel',two&&pv(h.c[0])==pv(h.c[1])&&hands.length<4&&bal>=h.bet)};
 
 const paint=()=>{if(dead)return;
  const pot=hands.reduce((a,h)=>a+h.bet,0)+ins;
@@ -648,8 +651,7 @@ const give=async(arr,ms)=>{arr.push(draw());if(!dead){sfx('card');paint();await 
 const settle=async()=>{
  const ds=val(dealer).s,dbj=dealer.length==2&&ds==21;let out=0,tot=ins;
  for(const h of hands){tot+=h.bet;const s=val(h.c).s;let p=0,t,g;
-  if(h.sur){p=Math.floor(h.bet/2);t='Poddana';g='l'}
-  else if(h.bust){t='Przekroczono 21';g='l'}
+  if(h.bust){t='Przekroczono 21';g='l'}
   else if(isBJ(h)&&!dbj){p=Math.round(h.bet*2.5);t='Blackjack! 3:2';g='w'}
   else if(isBJ(h)&&dbj){p=h.bet;t='Remis';g='p'}
   else if(dbj){t='Blackjack krupiera';g='l'}
@@ -665,7 +667,7 @@ const settle=async()=>{
  busy=0;lock(false);paint()};
 
 const dealerPlay=async()=>{phase='dealer';busy=1;hole=false;if(dealer[1])dealer[1].f=1;paint();await wait(700);
- if(hands.some(h=>!h.bust&&!h.sur)){while(val(dealer).s<17)await give(dealer,650)}
+ if(hands.some(h=>!h.bust)){while(val(dealer).s<17)await give(dealer,650)}
  await wait(250);return settle()};
 
 // przechodzi do następnej ręki (dobiera drugą kartę po splicie, automatycznie kończy 21 / asy)
@@ -703,8 +705,6 @@ const act=async a=>{
   paint();if(!await add(-x)){busy=0;paint();return}
   const c2=h.c.pop(),ace=h.c[0].r==1;h.split=1;h.ace=ace;
   hands.splice(ai+1,0,{c:[c2],bet:x,split:1,ace});sfx('card');paint();await wait(350);return advance()}
- if(a=='surr'){if(!(hands.length==1&&h.c.length==2&&!h.split)){busy=0;return}
-  h.sur=1;h.done=1;ai++;return advance()}
  busy=0};
 
 $('#bja').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;act(b.dataset.a)};
@@ -725,7 +725,7 @@ $('#go').onclick=async()=>{
 paint()};
 
 /* ZMIANA w liście gier L – opis kafelka blackjacka (opcjonalnie):
-   ['blackjack','🃏','Blackjack','Split, double, poddanie',1,'Zbliż się do 21 i nie przekrocz. Rozdzielaj pary, podwajaj, ubezpieczaj się lub poddaj. Blackjack płaci 3:2.'] */
+   ['blackjack','🃏','Blackjack','Split, double, ubezpieczenie',1,'Zbliż się do 21 i nie przekrocz. Rozdzielaj pary, podwajaj lub ubezpieczaj się. Blackjack płaci 3:2.'] */
 
 G.dice=()=>{ct().innerHTML=BET+'<label>Wygrywasz, gdy wynik jest poniżej: <b id="tv">50</b><input id="tg" type="range" min="2" max="95" value="50"></label><div class="msg" id="ml"></div><button class="go lk" id="go">Rzuć</button>'+MSG;bindBet();
 const upd=()=>{$('#tv').textContent=$('#tg').value;$('#ml').textContent='×'+(97/$('#tg').value).toFixed(2)+' · wypłata '+fmt((+$('#bet').value||0)*97/$('#tg').value)+' PLN'};$('#tg').oninput=upd;$('#bet').oninput=upd;upd();
