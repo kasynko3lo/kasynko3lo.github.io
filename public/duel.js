@@ -450,7 +450,10 @@ async function showGame(id) {
     liveStrip(g); return;
   }
   if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
-  const key = JSON.stringify(g); if (key === gk) return; gk = key;
+  const key = JSON.stringify(g);
+  // FIX: jeśli stan pokoju się nie zmienił, ale box zaproszeń nie powstał (wolna sieć, przerwane ładowanie) — dorysuj go.
+  if (key === gk) { if (g.status == 'waiting' && !$('#invBox')) inviteBox(g, v); return; }
+  gk = key;
 
   const nm = u => esc((g.players.find(p => p.id == u) || {}).username || '?');
   const diceTxt = u => !final[u] ? '' : g.type == 'cards_duel' ? CARD_RANKS[final[u][0] - 2] + ' (' + final[u][0] + ')' : final[u].map(k => FACE[k - 1]).join(' ') + ' = ' + (final[u][0] + final[u][1]);
@@ -856,22 +859,31 @@ async function battleWith(f) {
   await loadProf(); openGame(r.game_id);
 }
 // Pole „Zaproś znajomych” w poczekalni pokoju.
+// FIX: porównujemy po id/statusie pokoju (lastG jest podmieniane co odpytanie), a flaga invBusy blokuje równoległe rysowanie.
+let invBusy = false;
 async function inviteBox(g, v) {
-  if (g.status !== 'waiting') return;
-  try { await friendsLoad(false); } catch (_) { return; }
-  if (lastG !== g || !fr || !$('#view')) return;
-  const inRoom = new Set(g.players.map(p => p.id)), list = fr.friends.filter(f => !inRoom.has(f.id)).sort(frSort).slice(0, 12);
-  if (!list.length) return;
-  await loadAv(list.map(f => f.username)); if (lastG !== g) return;
-  const old = $('#invBox'); if (old) old.remove();
-  const el = document.createElement('div'); el.id = 'invBox'; el.className = 'card';
-  el.innerHTML = '<h3>👥 Zaproś znajomych</h3>' + list.map(f => '<div class="row fr-row"><span class="fr-who"><span class="av xs">' + avH(f) + '</span>' + dotH(stOf(f.id)) + esc(f.username) + '</span><button class="btn sm" data-fi="' + f.id + '" type="button">Zaproś</button></div>').join('');
-  v.appendChild(el);
-  el.querySelectorAll('[data-fi]').forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    try { await rpc('friend_invite', { p_user: b.dataset.fi, p_code: g.code }); b.textContent = 'Wysłano ✓'; }
-    catch (x) { toast(errMsg(x), 1); b.disabled = false; }
-  });
+  if (g.status !== 'waiting' || invBusy) return;
+  invBusy = true;
+  try {
+    try { await friendsLoad(false); } catch (_) { return; }
+    const same = () => lastG && lastG.id === g.id && lastG.status === 'waiting' && curGame === g.id;
+    if (!same() || !fr || !$('#view')) return;
+    const cur = lastG, inRoom = new Set(cur.players.map(p => p.id));
+    const list = fr.friends.filter(f => !inRoom.has(f.id)).sort(frSort).slice(0, 12);
+    await loadAv(list.map(f => f.username));
+    if (!same()) return;
+    const old = $('#invBox'); if (old) old.remove();
+    const el = document.createElement('div'); el.id = 'invBox'; el.className = 'card';
+    el.innerHTML = '<h3>👥 Zaproś znajomych</h3>' + (list.length
+      ? list.map(f => '<div class="row fr-row"><span class="fr-who"><span class="av xs">' + avH(f) + '</span>' + dotH(stOf(f.id)) + esc(f.username) + '</span><button class="btn sm" data-fi="' + f.id + '" type="button">Zaproś</button></div>').join('')
+      : '<p class="mut">Brak znajomych do zaproszenia. Dodaj ich w zakładce „Znajomi”.</p>');
+    $('#view').appendChild(el);
+    el.querySelectorAll('[data-fi]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await rpc('friend_invite', { p_user: b.dataset.fi, p_code: cur.code }); b.textContent = 'Wysłano ✓'; }
+      catch (x) { toast(errMsg(x), 1); b.disabled = false; }
+    });
+  } finally { invBusy = false; }
 }
 
 window.addEventListener('beforeunload', e => { if (lastG && ch && lastG.status == 'active' && lastG.stake > 0) { e.preventDefault(); e.returnValue = ''; } });
