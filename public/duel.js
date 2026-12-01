@@ -112,7 +112,27 @@ const app = $('#app');
 // FIX: curGame = id aktualnie otwartego pokoju, showSeq = licznik odpowiedzi (odrzucamy spóźnione).
 let gk = '', lastG = null, live = {}, arenaFor = null, curGame = null, showSeq = 0, failCnt = 0;
 const submitted = new Set();
-const stop = () => { curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
+let seenNo = 0, pauseUntil = 0, roundIv = null;
+// Popup „Nowa runda” z odliczaniem (używany między grami w serii best of N).
+const hideRound = () => { clearInterval(roundIv); roundIv = null; const o = document.getElementById('roundPop'); if (o) o.remove(); };
+function roundPopup(title, sub, ms, done) {
+  hideRound();
+  let left = Math.ceil(ms / 1000);
+  const o = document.createElement('div'); o.id = 'roundPop';
+  o.setAttribute('role', 'dialog'); o.setAttribute('aria-live', 'assertive');
+  o.style.cssText = 'position:fixed;inset:0;z-index:100001;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.72);backdrop-filter:blur(6px)';
+  o.innerHTML = '<div style="width:min(360px,100%);background:linear-gradient(#1c3140,#15252f);border:1px solid rgba(255,255,255,.14);border-radius:18px;box-shadow:0 30px 80px #000c;padding:26px;text-align:center;color:#fff">' +
+    '<div style="font-size:44px">⚔️</div><h2 style="margin:8px 0 6px">' + esc(title) + '</h2>' +
+    '<p style="margin:0 0 14px;color:#b1bad3;font-size:14px;line-height:1.5">' + sub + '</p>' +
+    '<div style="font-size:15px;color:#b1bad3">Start za <b id="roundCnt" style="font-size:34px;color:#7ee03a;display:block;line-height:1.2">' + left + '</b></div></div>';
+  document.body.appendChild(o); sfx('open');
+  roundIv = setInterval(() => {
+    left--;
+    if (left <= 0) { hideRound(); if (done) done(); }
+    else { const c = document.getElementById('roundCnt'); if (c) c.textContent = left; sfx('tick'); }
+  }, 1000);
+}
+const stop = () => { hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
 
 function authView(mode = 'login') {
   stop(); friendsStop(); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show(mode);
@@ -439,6 +459,23 @@ async function showGame(id) {
   const meP = g.players.find(p => p.id == mine) || {}, alive = g.players.filter(p => !p.left), n = alive.length;
   const playing = g.status == 'active' && S.phase == 'play', arenaId = ARENA_OF[g.type];
   const tok = id + ':' + (g.game_no || 1) + ':' + g.type; // każda gra w serii = osobna arena
+  // Seria (best of N): przy starcie kolejnej gry 3 s przerwy i popup „Nowa runda”.
+  const gno = +g.game_no || 1;
+  if (gno > seenNo) {
+    if (seenNo > 0 && (+g.games || 1) > 1 && g.status == 'active') {
+      const swn = S.series || {};
+      pauseUntil = Date.now() + 2800;
+      roundPopup('Nowa runda!', 'Gra ' + Math.min(gno, +g.games) + '/' + g.games + ' · ' + g.players.map(p => esc(p.username) + ' ' + (swn[p.id] || 0)).join(' – '), 3000, () => { if (curGame === id) { gk = ''; showGame(id); } });
+    }
+    seenNo = gno;
+  }
+  if (g.status != 'active') hideRound();
+  if (g.status == 'active' && Date.now() < pauseUntil) {
+    if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
+    gk = '';
+    if (!$('#pvpWait')) v.innerHTML = '<div class="card center" id="pvpWait"><div class="mut">Następna gra za chwilę…</div></div>';
+    return;
+  }
   // Gry zręcznościowe: plansza gry nie może być przerysowywana przy każdej aktualizacji pokoju.
   if (playing && arenaId && !rolled[mine] && !meP.left) {
     if (arenaFor !== tok) {
