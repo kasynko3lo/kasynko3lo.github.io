@@ -949,3 +949,12 @@ async function boot() {
 }
 boot();
 })();
+
+// Kafelek Blackjack w Duels otwiera grę gracz kontra gracz zamiast starej.
+['click', 'keydown'].forEach(type => window.addEventListener(type, e => {
+  if (type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+  if (!e.target.closest || !e.target.closest('[data-mode="bj"]')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  location.href = 'blackjack.html';
+}, true));
