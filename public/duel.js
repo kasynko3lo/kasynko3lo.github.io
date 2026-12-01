@@ -849,6 +849,18 @@ const cosTag = n => { const t = (COS[n] || {}).title; return t ? '<em class="cos
 .pt small{display:block;font-size:11px;font-weight:700;opacity:.9;text-transform:uppercase;letter-spacing:.5px}.pt b{font-size:22px}
 .inv-card{border:1px solid #00e70044!important;background:linear-gradient(180deg,#00e7000f,transparent 40%)}
 @media(max-width:760px){#app,#view{max-width:100%;min-width:0;overflow-x:hidden}#view .card *{max-width:100%}#view .card p,#view .card .chips{white-space:normal!important}#view .grid2{grid-template-columns:minmax(0,1fr)!important}#view .card{min-width:0;max-width:100%;overflow-wrap:anywhere}#view .avs{display:grid!important;grid-template-columns:repeat(4,1fr);gap:8px}#view input{max-width:100%;width:100%}.prof-tiles{grid-template-columns:repeat(2,1fr)}.prof-hero{padding:16px}.prof-hero .av.big{width:78px;height:78px}.inv-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.inv-card{display:block!important;width:100%;box-sizing:border-box}
+.inv-card>*{box-sizing:border-box}
+.inv-card .inv-top{display:flex!important;flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap}
+.inv-card .inv-top>div{flex:1;min-width:150px}
+.inv-card .inv-sec{display:flex!important;flex-direction:row;width:100%}
+.inv-card .inv-grid{display:grid!important;width:100%}
+.inv-card .inv-it{display:flex!important;flex-direction:column!important;width:auto;min-width:0;writing-mode:horizontal-tb!important}
+.inv-card .av,.prof-hero .av{border-radius:50%!important;aspect-ratio:1;flex:none}
+.inv-card .inv-top .av.big{width:92px!important;height:92px!important}
+.inv-card .inv-it .av{width:56px!important;height:56px!important}
+.inv-card p,.inv-card h3{width:100%}
+.inv-card .av{overflow:hidden!important;display:grid;place-items:center}.inv-card .av img{width:100%!important;height:100%!important;object-fit:cover;border-radius:50%;display:block}
 .inv-shop{display:inline-block;margin-top:8px;color:#7ee03a;font-weight:800;text-decoration:none}
 `; document.head.appendChild(st); })();
 const INV = { items: [], owned: new Set(), cos: {}, ok: false };
