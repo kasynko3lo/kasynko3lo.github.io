@@ -710,9 +710,9 @@ function profView() {
 
   v.innerHTML = '<div class="grid2"><div class="card"><h3>Profil</h3><div class="avs">' + AV.map(a => '<button data-a="' + a + '" class="' + (a == p.avatar ? 'on' : '') + '">' + a + '</button>').join('') + '</div><label>Nick<input id="pn" maxlength="16" value="' + esc(p.username) + '"></label><button class="btn" id="ps">Zapisz</button>' +
     '<p class="mut">Dołączono: ' + fdate(p.created_at) + '</p>' + (p.vip ? '<p style="color:#d6a743;font-weight:800">✦ Ranga VIP aktywna · dzienny bonus +250 PLN na stronie głównej</p>' : '<div class="vip-info"><b>✦ VIP na zawsze za 20 PLN</b> — dzienny bonus +250 PLN. Link do płatności (tipply) wkrótce.</div>') + '<div class="chips"><span class="chip">Gry: <b>' + p.games_played + '</b></span><span class="chip">Wygrane: <b>' + p.wins + '</b></span><span class="chip">Przegrane: <b>' + p.losses + '</b></span><span class="chip">Win rate: <b>' + wr + '%</b></span><span class="chip">Saldo: <b>' + p.balance + '</b> PLN*</span></div></div>' +
-    '<div class="card"><h3>Zmiana hasła</h3><label>Nowe hasło<input id="np" type="password" autocomplete="new-password"></label><button class="btn" id="pc">Zmień hasło</button></div>' + avatarCard(p) + '</div>';
+    '<div class="card"><h3>Zmiana hasła</h3><label>Nowe hasło<input id="np" type="password" autocomplete="new-password"></label><button class="btn" id="pc">Zmień hasło</button></div>' + avatarCard(p) + '<div class="card inv-card" id="invHost" style="grid-column:1/-1"><h3>🎒 Ekwipunek</h3><p class="mut">Ładowanie…</p></div></div>';
 
-  avatarHandlers();
+  avatarHandlers(); invCard();
 
   let av = p.avatar;
 
@@ -809,6 +809,8 @@ const admTag = n => ADM.has(n) ? '<span class="adm-tag">ADM</span>' : '';
 
 // Kosmetyki ze sklepu: ramka, tło i tytuł gracza (odświeżane co 20 s).
 const COS = {}, COSAT = {};
+
+(() => { const s = document.createElement('style'); s.textContent = '.fr_ruby{box-shadow:0 0 0 3px #e0173f,0 0 14px #e0173f!important}.fr_emerald{box-shadow:0 0 0 3px #12c46b,0 0 14px #12c46b!important}.fr_ocean{box-shadow:0 0 0 3px #1e9bff,0 0 0 5px #0a3d7a,0 0 14px #1e9bff!important}.fr_sakura{box-shadow:0 0 0 3px #ff8fc2,0 0 0 5px #fff3,0 0 16px #ff8fc2!important}.fr_plasma{animation:astraPlasma 2.2s ease-in-out infinite alternate!important}.fr_void{box-shadow:0 0 0 3px #000,0 0 0 5px #7a3cff,0 0 24px #7a3cff,inset 0 0 14px #000!important}@keyframes astraPlasma{from{box-shadow:0 0 0 3px #00e5ff,0 0 18px #00e5ff}to{box-shadow:0 0 0 3px #c400ff,0 0 26px #c400ff}}.bg_forest{background:linear-gradient(160deg,#0d3b1e,#2f7d3a 60%,#bfe36a)!important}.bg_candy{background:linear-gradient(135deg,#ff9ad5,#ffd6f0 45%,#8fd8ff)!important}.bg_ocean{background:linear-gradient(180deg,#0a6fb5,#053a63 60%,#021a2e)!important}.bg_cyber{background:linear-gradient(135deg,#ff2bd6,#4a0d8a 50%,#00e5ff)!important}.bg_velvet{background:radial-gradient(circle at 30% 20%,#b01238,#4d0518 70%)!important}.bg_goldleaf{background:linear-gradient(135deg,#fff1a8,#e8b84a 40%,#9a6a14 70%,#ffe27a)!important}.bg_nebula{background:radial-gradient(circle at 25% 30%,#ff5fd1aa,transparent 45%),radial-gradient(circle at 75% 70%,#4d7cffaa,transparent 50%),#10062a!important}'; document.head.appendChild(s); })();
 (() => { const s = document.createElement('style'); s.textContent = '/* kosmetyki ze sklepu */.cos-title{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;background:#ffd76a22;border:1px solid #ffd76a77;color:#ffd76a;font-size:11px;font-style:normal;font-weight:800;white-space:nowrap;vertical-align:middle}.fr_neon{box-shadow:0 0 0 3px #3dff7a,0 0 14px #3dff7a!important}.fr_gold{box-shadow:0 0 0 3px #ffc83d,0 0 12px #ffc83d!important}.fr_royal{box-shadow:0 0 0 3px #9b5cff,0 0 14px #9b5cff!important}.fr_fire{box-shadow:0 0 0 3px #ff6a1a,0 0 18px #ff2a00!important}.fr_rainbow{box-shadow:0 0 0 2px #ff4d4d,0 0 0 4px #ffd24d,0 0 0 6px #4dff88,0 0 0 8px #4dc3ff!important}.fr_diamond{box-shadow:0 0 0 3px #bff3ff,0 0 20px #7fe3ff,inset 0 0 8px #fff!important}.bg_night{background:linear-gradient(160deg,#0b1030,#1c2a6b)!important}.bg_sunset{background:linear-gradient(160deg,#ff9a5a,#c2417a 60%,#4a2a7a)!important}.bg_ice{background:linear-gradient(160deg,#dff6ff,#7cc9ee 60%,#3a86b8)!important}.bg_matrix{background:repeating-linear-gradient(0deg,#031a0a 0 6px,#07351a 6px 8px)!important}.bg_lava{background:radial-gradient(circle at 30% 70%,#fc3,#ff5a1f 40%,#4a0d05)!important}.bg_aurora{background:linear-gradient(200deg,#0b2a3a,#1fd1a5 45%,#7a5cff 80%)!important}.bg_galaxy{background:radial-gradient(circle at 50% 50%,#6a3aa8,#0d0630 70%)!important}'; document.head.appendChild(s); })();
 async function loadCos(names) {
   const need = [...new Set((names || []).filter(n => n && !(Date.now() - COSAT[n] < 20000)))];
@@ -818,6 +820,59 @@ async function loadCos(names) {
 }
 const cosCls = n => { const c = COS[n] || {}; return ' ' + [c.frame, c.bg].filter(x => /^(fr|bg)_[a-z]+$/.test(x || '')).join(' '); };
 const cosTag = n => { const t = (COS[n] || {}).title; return t ? '<em class="cos-title">' + String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</em>' : ''; };
+
+// === EKWIPUNEK W PROFILU: ramki, tła i tytuły ze sklepu ===
+(() => { const st = document.createElement('style'); st.textContent = `
+.inv-top{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}
+.inv-top .av.big{width:96px;height:96px;font-size:44px}
+.inv-sec{margin:16px 0 8px;font-weight:800;display:flex;justify-content:space-between;gap:8px}
+.inv-sec small{color:#9aa8b8;font-weight:600}
+.inv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px}
+.inv-it{--c:#9aa3c7;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--c) 50%,transparent);background:radial-gradient(120% 80% at 50% 0,color-mix(in srgb,var(--c) 26%,transparent),transparent 70%),#0f1c27;color:#fff;font:inherit;font-weight:700;font-size:12px;cursor:pointer;transition:transform .15s}
+.inv-it:hover{transform:translateY(-3px)}
+.inv-it.rare{--c:#5db3ff}.inv-it.epic{--c:#c06bff}.inv-it.legendary{--c:#ffb938}
+.inv-it.on{outline:2px solid #00e701;box-shadow:0 0 16px #00e70055}
+.inv-it.on:after{content:"✓";position:absolute;top:6px;right:8px;color:#00e701;font-size:14px}
+.inv-it .av{width:52px;height:52px;font-size:24px;display:grid;place-items:center;border-radius:50%;background:#2a2f55;border:3px solid #3a4070}
+.inv-it .em{font-size:30px;height:52px;display:grid;place-items:center}
+.inv-it .rr{font-size:10px;color:var(--c);text-transform:uppercase;letter-spacing:.5px}
+.inv-empty{padding:18px;text-align:center;border:1px dashed #2f4553;border-radius:12px;color:#9aa8b8}
+.inv-shop{display:inline-block;margin-top:8px;color:#7ee03a;font-weight:800;text-decoration:none}
+`; document.head.appendChild(st); })();
+const INV = { items: [], owned: new Set(), cos: {}, ok: false };
+const RARN = { common: 'Zwykły', rare: 'Rzadki', epic: 'Epicki', legendary: 'Legendarny' };
+async function invLoad() {
+  const [it, ui, uc] = await Promise.all([
+    sb.from('shop_items').select('*').eq('active', true).order('sort'),
+    sb.from('user_items').select('item_id'),
+    sb.from('user_cosmetics').select('frame,bg,title').maybeSingle()
+  ]);
+  if (it.error || ui.error) throw (it.error || ui.error);
+  INV.items = it.data || []; INV.owned = new Set((ui.data || []).map(x => x.item_id)); INV.cos = (uc && uc.data) || {}; INV.ok = true;
+  COS[prof.username] = { frame: INV.cos.frame, bg: INV.cos.bg, title: (INV.items.find(i => i.id == INV.cos.title) || {}).name ? (INV.items.find(i => i.id == INV.cos.title).emoji + ' ' + INV.items.find(i => i.id == INV.cos.title).name) : null };
+  COSAT[prof.username] = Date.now();
+}
+async function invCard() {
+  const host = document.getElementById('invHost'); if (!host) return;
+  try { await invLoad(); } catch (x) { if (host.isConnected) host.innerHTML = '<h3>🎒 Ekwipunek</h3><p class="mut">Ekwipunek będzie dostępny po uruchomieniu skryptu sklep.sql w Supabase.</p>'; return; }
+  if (!host.isConnected) return;
+  const mine = INV.items.filter(i => INV.owned.has(i.id) && i.kind != 'crate'), total = INV.items.filter(i => i.kind != 'crate').length;
+  const tt = INV.items.find(i => i.id == INV.cos.title);
+  const sec = (k, label) => {
+    const L = mine.filter(i => i.kind == k);
+    const none = '<button type="button" class="inv-it' + (INV.cos[k] ? '' : ' on') + '" data-eq="' + k + '" data-item=""><span class="em">⛔</span>Brak</button>';
+    return '<div class="inv-sec"><span>' + label + '</span><small>' + L.length + ' / ' + INV.items.filter(i => i.kind == k).length + '</small></div>' +
+      (L.length ? '<div class="inv-grid">' + none + L.map(i => '<button type="button" class="inv-it ' + esc(i.rarity) + (INV.cos[k] == i.id ? ' on' : '') + '" data-eq="' + k + '" data-item="' + esc(i.id) + '">' +
+        (k == 'title' ? '<span class="em">' + esc(i.emoji) + '</span>' : '<span class="av ' + (k == 'frame' ? esc(i.id) : k == 'bg' ? esc(i.id) : '') + '">' + esc(prof.avatar || '🦊') + '</span>') +
+        esc(i.name) + '<span class="rr">' + (RARN[i.rarity] || '') + '</span></button>').join('') + '</div>' : '<div class="inv-empty">Nic tu jeszcze nie ma.</div>');
+  };
+  host.innerHTML = '<h3>🎒 Ekwipunek</h3><div class="inv-top"><span class="av big' + cosCls(prof.username) + '">' + avH(prof) + '</span><div><b style="font-size:18px">' + esc(prof.username) + '</b><div>' + (tt ? '<em class="cos-title" style="margin:0">' + esc(tt.emoji + ' ' + tt.name) + '</em>' : '<span class="mut">Brak tytułu</span>') + '</div><div class="mut">Kolekcja: ' + mine.length + ' / ' + total + '</div><a class="inv-shop" href="shop.html">🛒 Przejdź do sklepu</a></div></div>' +
+    sec('frame', 'Ramki') + sec('bg', 'Tła') + sec('title', 'Tytuły') + '<p class="mut">Wybrany wygląd widzą inni gracze w rankingach i bitwach. Tło awatara widać przy emoji.</p>';
+  host.querySelectorAll('[data-eq]').forEach(b => b.onclick = async () => {
+    try { INV.cos = await rpc('shop_equip', { p_slot: b.dataset.eq, p_item: b.dataset.item || null }); sfx('click'); delete COSAT[prof.username]; await invCard(); }
+    catch (x) { toast(errMsg(x), 1); }
+  });
+}
 const AVU = {};
 function avH(o) {
   const u = o && AVU[o.username || o.name];
