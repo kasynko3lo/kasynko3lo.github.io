@@ -1,6 +1,60 @@
 <!DOCTYPE html><html lang="pl"><head><script src="hideurl.js" data-page="index"></script><script>try{for(var k in localStorage)if(/^sb-.*-auth-token$/.test(k)&&localStorage.getItem(k)){document.documentElement.className+=" has-sess";break}}catch(e){}</script><meta charset="utf-8"><script src="pwa.js" data-page="index"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#0f212e"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="referrer" content="no-referrer"><meta name="description" content="ASTRA BATTLE: 15 gier za wirtualne PLN, bez wpłat i wypłat."><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>ASTRA BATTLE</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Figtree:wght@500;600;700;800&display=swap">
 <style>
+  /* === CASINO PREMIUM (bez blackjacka i ruletki) === */
+#st:not([data-g=blackjack]):not([data-g=roulette]){box-shadow:inset 0 0 0 3px #3b2610,inset 0 0 0 5px #d9b45a,inset 0 0 90px #000c}
+@keyframes lamp{50%{border-color:#ff4d6d;filter:drop-shadow(0 0 6px #ff4d6d)}}
+@keyframes gemPop{0%{transform:scale(.4) rotate(-20deg)}60%{transform:scale(1.25)}}
+@keyframes bomb{0%{transform:scale(1)}30%{transform:scale(1.35);filter:brightness(2.2)}100%{transform:scale(1)}}
+@keyframes foil{0%{background-position:-120% 0}100%{background-position:220% 0}}
+@keyframes diceShake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-5px,3px) rotate(-6deg)}50%{transform:translate(4px,-4px) rotate(5deg)}75%{transform:translate(-3px,-2px) rotate(-3deg)}}
+@keyframes reelRoll{from{transform:translateY(-35%)}to{transform:translateY(35%)}}
+@keyframes crainFall{to{transform:translateY(112vh) rotate(540deg)}}
+@keyframes ballDrop{0%{transform:translateY(-30px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
+
+/* wygrana: złota plansza + deszcz monet */
+.pop.pw{background:linear-gradient(145deg,#2c1f00,#0f212e);border-color:#ffd04a;color:#ffd04a;text-shadow:0 0 22px #ffd04a;box-shadow:0 0 70px #ffd04a77}
+.crain{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
+.crain i{position:absolute;top:-40px;font-style:normal;filter:drop-shadow(0 4px 6px #0008);animation:crainFall linear forwards}
+
+/* SLOTY: automat z lampkami */
+#st[data-g=slots] .row{background:linear-gradient(#5a1a7a,#2a0a45);border:6px solid #ffd04a;border-radius:26px;box-shadow:0 0 0 4px #7a4a00,0 0 70px #b055ffaa,inset 0 0 40px #000}
+#st[data-g=slots] .row:before{content:"";position:absolute;inset:-14px;border:6px dotted #ffe27a;border-radius:36px;pointer-events:none;animation:lamp .7s steps(1) infinite}
+#st[data-g=slots] .reel{background:linear-gradient(#b9b29c,#fffdf4 18%,#fffdf4 82%,#b9b29c);overflow:hidden}
+#st[data-g=slots] .reel.sp span{animation:reelRoll .09s linear infinite;filter:blur(3px)}
+#st[data-g=slots] .reel.win span:nth-child(2){animation:gemPop .5s}
+
+/* MONETA: 3D, złoty rant, cień */
+#st[data-g=coin]{perspective:900px}
+#st[data-g=coin] .coin{transform-style:preserve-3d;transition:transform 1.8s cubic-bezier(.2,.8,.25,1);border:10px solid #e0a82e;background:conic-gradient(#fff3b8,#e0a82e,#fff3b8,#b9801a,#fff3b8);box-shadow:inset 0 0 0 6px #fff3b866,0 0 80px #ffc85788,0 30px 30px -10px #000c}
+
+/* KOŁO FORTUNY: lampki na obwodzie */
+.wof:before{content:"";position:absolute;inset:-16px;border-radius:50%;border:6px dotted #ffe27a;animation:lamp .7s steps(1) infinite;pointer-events:none}
+.wofp{animation:gemPop 1.2s infinite alternate}
+
+/* KUBKI: sukno i czerwone kubki */
+#st[data-g=cups]{background:radial-gradient(ellipse at 50% 70%,#1b7d57,#0a3a28 75%)}
+.cup u{background:linear-gradient(90deg,#7a0f1d,#e0334a 45%,#6b0d19);box-shadow:inset 0 8px 0 #ffffff33}
+.cup:not(:disabled):hover{filter:brightness(1.25)}
+.cup b{background:radial-gradient(circle at 35% 30%,#fff,#ddd 60%,#999)}
+
+/* MINES / WIEŻA: efekty kafelków */
+.mt2.ok,.tt.ok{animation:gemPop .35s;box-shadow:0 0 22px #00e70099}
+.mt2.bad,.tt.bad{animation:bomb .5s;box-shadow:0 0 26px #ed4163}
+
+/* PLINKO / KENO */
+.ball{box-shadow:0 0 22px #00e701,0 0 60px #00e70088}
+.board i{box-shadow:0 0 14px #8fb4ff,0 0 26px #5b8cff66}
+.g8 .c.dr,.g8 .c.ok{animation:ballDrop .3s}
+
+/* ZDRAPKA: złota folia */
+.sc{background:linear-gradient(110deg,#c9922a 30%,#fff0b0 45%,#c9922a 60%) 0 0/250% 100%;color:#5a3a00;animation:foil 3s linear infinite}
+.sc.op{animation:flp .35s;background:linear-gradient(145deg,#1f3b4d,#12232f);color:#fff}
+
+/* KOŚCI / POJEDYNEK / SIÓDEMKA */
+#st[data-g=dice],#st[data-g=seven],#st[data-g=duel]{background:radial-gradient(ellipse at 50% 60%,#1b7d57,#0a3a28 75%)}
+.dd.rolling{animation:diceShake .12s infinite}
+.dd{text-shadow:0 8px 18px #000b,0 0 30px #fff3}
 :root{--bg:#070b09;--p:#101813;--p2:#15221a;--ln:#263d2e;--ac:#ffc857;--vi:#00e701;--tx:#f3f8f3;--mu:#9aa99d;--ok:#00e701;--no:#ff5d7a;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:calc(76px + env(safe-area-inset-top,0px))}
 *,*:before,*:after{box-sizing:inherit}
@@ -1073,59 +1127,4 @@ $('#go').onclick=async()=>{
       attributeFilter:['class']
     });
   }
-})();
-/* === CASINO PREMIUM (bez blackjacka i ruletki) === */
-#st:not([data-g=blackjack]):not([data-g=roulette]){box-shadow:inset 0 0 0 3px #3b2610,inset 0 0 0 5px #d9b45a,inset 0 0 90px #000c}
-@keyframes lamp{50%{border-color:#ff4d6d;filter:drop-shadow(0 0 6px #ff4d6d)}}
-@keyframes gemPop{0%{transform:scale(.4) rotate(-20deg)}60%{transform:scale(1.25)}}
-@keyframes bomb{0%{transform:scale(1)}30%{transform:scale(1.35);filter:brightness(2.2)}100%{transform:scale(1)}}
-@keyframes foil{0%{background-position:-120% 0}100%{background-position:220% 0}}
-@keyframes diceShake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-5px,3px) rotate(-6deg)}50%{transform:translate(4px,-4px) rotate(5deg)}75%{transform:translate(-3px,-2px) rotate(-3deg)}}
-@keyframes reelRoll{from{transform:translateY(-35%)}to{transform:translateY(35%)}}
-@keyframes crainFall{to{transform:translateY(112vh) rotate(540deg)}}
-@keyframes ballDrop{0%{transform:translateY(-30px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
-
-/* wygrana: złota plansza + deszcz monet */
-.pop.pw{background:linear-gradient(145deg,#2c1f00,#0f212e);border-color:#ffd04a;color:#ffd04a;text-shadow:0 0 22px #ffd04a;box-shadow:0 0 70px #ffd04a77}
-.crain{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
-.crain i{position:absolute;top:-40px;font-style:normal;filter:drop-shadow(0 4px 6px #0008);animation:crainFall linear forwards}
-
-/* SLOTY: automat z lampkami */
-#st[data-g=slots] .row{background:linear-gradient(#5a1a7a,#2a0a45);border:6px solid #ffd04a;border-radius:26px;box-shadow:0 0 0 4px #7a4a00,0 0 70px #b055ffaa,inset 0 0 40px #000}
-#st[data-g=slots] .row:before{content:"";position:absolute;inset:-14px;border:6px dotted #ffe27a;border-radius:36px;pointer-events:none;animation:lamp .7s steps(1) infinite}
-#st[data-g=slots] .reel{background:linear-gradient(#b9b29c,#fffdf4 18%,#fffdf4 82%,#b9b29c);overflow:hidden}
-#st[data-g=slots] .reel.sp span{animation:reelRoll .09s linear infinite;filter:blur(3px)}
-#st[data-g=slots] .reel.win span:nth-child(2){animation:gemPop .5s}
-
-/* MONETA: 3D, złoty rant, cień */
-#st[data-g=coin]{perspective:900px}
-#st[data-g=coin] .coin{transform-style:preserve-3d;transition:transform 1.8s cubic-bezier(.2,.8,.25,1);border:10px solid #e0a82e;background:conic-gradient(#fff3b8,#e0a82e,#fff3b8,#b9801a,#fff3b8);box-shadow:inset 0 0 0 6px #fff3b866,0 0 80px #ffc85788,0 30px 30px -10px #000c}
-
-/* KOŁO FORTUNY: lampki na obwodzie */
-.wof:before{content:"";position:absolute;inset:-16px;border-radius:50%;border:6px dotted #ffe27a;animation:lamp .7s steps(1) infinite;pointer-events:none}
-.wofp{animation:gemPop 1.2s infinite alternate}
-
-/* KUBKI: sukno i czerwone kubki */
-#st[data-g=cups]{background:radial-gradient(ellipse at 50% 70%,#1b7d57,#0a3a28 75%)}
-.cup u{background:linear-gradient(90deg,#7a0f1d,#e0334a 45%,#6b0d19);box-shadow:inset 0 8px 0 #ffffff33}
-.cup:not(:disabled):hover{filter:brightness(1.25)}
-.cup b{background:radial-gradient(circle at 35% 30%,#fff,#ddd 60%,#999)}
-
-/* MINES / WIEŻA: efekty kafelków */
-.mt2.ok,.tt.ok{animation:gemPop .35s;box-shadow:0 0 22px #00e70099}
-.mt2.bad,.tt.bad{animation:bomb .5s;box-shadow:0 0 26px #ed4163}
-
-/* PLINKO / KENO */
-.ball{box-shadow:0 0 22px #00e701,0 0 60px #00e70088}
-.board i{box-shadow:0 0 14px #8fb4ff,0 0 26px #5b8cff66}
-.g8 .c.dr,.g8 .c.ok{animation:ballDrop .3s}
-
-/* ZDRAPKA: złota folia */
-.sc{background:linear-gradient(110deg,#c9922a 30%,#fff0b0 45%,#c9922a 60%) 0 0/250% 100%;color:#5a3a00;animation:foil 3s linear infinite}
-.sc.op{animation:flp .35s;background:linear-gradient(145deg,#1f3b4d,#12232f);color:#fff}
-
-/* KOŚCI / POJEDYNEK / SIÓDEMKA */
-#st[data-g=dice],#st[data-g=seven],#st[data-g=duel]{background:radial-gradient(ellipse at 50% 60%,#1b7d57,#0a3a28 75%)}
-.dd.rolling{animation:diceShake .12s infinite}
-.dd{text-shadow:0 8px 18px #000b,0 0 30px #fff3}
 })();</script></body></html>
