@@ -162,7 +162,7 @@ async function main() {
   if (prof && prof.banned) return;
   if (!prof) { app.innerHTML = '<div class="card">Nie udało się wczytać profilu. Odśwież stronę.</div>'; return; }
   AstraAuth.hide(); AstraAuth.watch(me.id);
-  app.innerHTML = '<div class="bar"><div class="who"><span class="av">' + avH(prof) + '</span><b>' + admTag(prof.username) + esc(prof.username) + '</b></div><div class="chips" id="chips"></div><button class="btn ghost sm" id="lo">Wyloguj</button></div>' +
+  app.innerHTML = '<div class="bar"><div class="who"><span class="av' + cosCls(prof.username) + '">' + avH(prof) + '</span><b>' + admTag(prof.username) + esc(prof.username) + '</b>' + cosTag(prof.username) + '</div><div class="chips" id="chips"></div><button class="btn ghost sm" id="lo">Wyloguj</button></div>' +
     (prof.banned ? '<div class="card lose">Twoje konto jest zablokowane.</div>' : '') +
     '<nav class="tabs" id="tb"></nav><div id="view"></div>';
   $('#lo').onclick = () => sb.auth.signOut();
@@ -708,9 +708,12 @@ async function rankView() {
 function profView() {
   const v = $('#view'), p = prof, wr = p.games_played ? Math.round(p.wins / p.games_played * 100) : 0;
 
-  v.innerHTML = '<div class="grid2"><div class="card"><h3>Profil</h3><div class="avs">' + AV.map(a => '<button data-a="' + a + '" class="' + (a == p.avatar ? 'on' : '') + '">' + a + '</button>').join('') + '</div><label>Nick<input id="pn" maxlength="16" value="' + esc(p.username) + '"></label><button class="btn" id="ps">Zapisz</button>' +
-    '<p class="mut">Dołączono: ' + fdate(p.created_at) + '</p>' + (p.vip ? '<p style="color:#d6a743;font-weight:800">✦ Ranga VIP aktywna · dzienny bonus +250 PLN na stronie głównej</p>' : '<div class="vip-info"><b>✦ VIP na zawsze za 20 PLN</b> — dzienny bonus +250 PLN. Link do płatności (tipply) wkrótce.</div>') + '<div class="chips"><span class="chip">Gry: <b>' + p.games_played + '</b></span><span class="chip">Wygrane: <b>' + p.wins + '</b></span><span class="chip">Przegrane: <b>' + p.losses + '</b></span><span class="chip">Win rate: <b>' + wr + '%</b></span><span class="chip">Saldo: <b>' + p.balance + '</b> PLN*</span></div></div>' +
-    '<div class="card"><h3>Zmiana hasła</h3><label>Nowe hasło<input id="np" type="password" autocomplete="new-password"></label><button class="btn" id="pc">Zmień hasło</button></div>' + avatarCard(p) + '<div class="card inv-card" id="invHost" style="grid-column:1/-1"><h3>🎒 Ekwipunek</h3><p class="mut">Ładowanie…</p></div></div>';
+  const tile = (l, val, a, b2) => '<div class="pt" style="--a:' + a + ';--b:' + b2 + '"><small>' + l + '</small><b>' + val + '</b></div>';
+  v.innerHTML = '<div class="prof-hero"><span class="av big' + cosCls(p.username) + '" id="profAv">' + avH(p) + '</span><div class="pw"><div class="pn">' + esc(p.username) + '</div><div id="profTitle">' + cosTag(p.username) + '</div>' + (p.vip ? '<span class="vipt" style="color:#ffd76a;font-weight:800">✦ VIP</span>' : '') + '</div><div class="prof-tiles">' +
+    tile('Gry', p.games_played, '#3b82f6', '#1d4ed8') + tile('Wygrane', p.wins, '#22c55e', '#15803d') + tile('Przegrane', p.losses, '#ef4444', '#b91c1c') + tile('Win rate', wr + '%', '#a855f7', '#6d28d9') + '</div></div>' +
+    '<div class="grid2"><div class="card"><h3>Profil</h3><div class="avs">' + AV.map(a => '<button data-a="' + a + '" class="' + (a == p.avatar ? 'on' : '') + '">' + a + '</button>').join('') + '</div><label>Nick<input id="pn" maxlength="16" value="' + esc(p.username) + '"></label><button class="btn" id="ps">Zapisz</button>' +
+    '<p class="mut">Dołączono: ' + fdate(p.created_at) + '</p>' + (p.vip ? '<p style="color:#d6a743;font-weight:800">✦ Ranga VIP aktywna · dzienny bonus +250 PLN na stronie głównej</p>' : '<div class="vip-info"><b>✦ VIP na zawsze za 20 PLN</b> — dzienny bonus +250 PLN. Link do płatności (tipply) wkrótce.</div>') + '</div>' +
+    '<div class="card"><h3>Zmiana hasła</h3><label>Nowe hasło<input id="np" type="password" autocomplete="new-password"></label><button class="btn" id="pc">Zmień hasło</button></div>' + avatarCard(p) + '</div><div class="card inv-card" id="invHost" style="margin-top:14px"><h3>🎒 Ekwipunek</h3><p class="mut">Ładowanie…</p></div>';
 
   avatarHandlers(); invCard();
 
@@ -837,6 +840,15 @@ const cosTag = n => { const t = (COS[n] || {}).title; return t ? '<em class="cos
 .inv-it .em{font-size:30px;height:52px;display:grid;place-items:center}
 .inv-it .rr{font-size:10px;color:var(--c);text-transform:uppercase;letter-spacing:.5px}
 .inv-empty{padding:18px;text-align:center;border:1px dashed #2f4553;border-radius:12px;color:#9aa8b8}
+.inv-it .av,.prof-hero .av{overflow:hidden}.inv-it .av img,.prof-hero .av img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.prof-hero{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:20px;border-radius:22px;margin-bottom:14px;overflow:hidden;border:1px solid #ffffff22;background:radial-gradient(420px 200px at 100% 0,#00e70040,transparent),radial-gradient(360px 200px at 0 100%,#00e70033,transparent),linear-gradient(135deg,#1c2f45,#101c2a)}
+.prof-hero .av.big{width:92px;height:92px;font-size:44px;flex:none;display:grid;place-items:center;border-radius:50%}
+.prof-hero .pw{flex:1;min-width:140px}.prof-hero .pn{font-size:24px;font-weight:800;word-break:break-word}
+.prof-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%}
+.pt{padding:12px 8px;border-radius:14px;text-align:center;color:#fff;background:linear-gradient(135deg,var(--a),var(--b));box-shadow:0 6px 0 #0006,0 10px 18px #0005}
+.pt small{display:block;font-size:11px;font-weight:700;opacity:.9;text-transform:uppercase;letter-spacing:.5px}.pt b{font-size:22px}
+.inv-card{border:1px solid #00e70044!important;background:linear-gradient(180deg,#00e7000f,transparent 40%)}
+@media(max-width:760px){#app,#view{max-width:100%;min-width:0;overflow-x:hidden}#view .card *{max-width:100%}#view .card p,#view .card .chips{white-space:normal!important}#view .grid2{grid-template-columns:minmax(0,1fr)!important}#view .card{min-width:0;max-width:100%;overflow-wrap:anywhere}#view .avs{display:grid!important;grid-template-columns:repeat(4,1fr);gap:8px}#view input{max-width:100%;width:100%}.prof-tiles{grid-template-columns:repeat(2,1fr)}.prof-hero{padding:16px}.prof-hero .av.big{width:78px;height:78px}.inv-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .inv-shop{display:inline-block;margin-top:8px;color:#7ee03a;font-weight:800;text-decoration:none}
 `; document.head.appendChild(st); })();
 const INV = { items: [], owned: new Set(), cos: {}, ok: false };
@@ -863,11 +875,13 @@ async function invCard() {
     const none = '<button type="button" class="inv-it' + (INV.cos[k] ? '' : ' on') + '" data-eq="' + k + '" data-item=""><span class="em">⛔</span>Brak</button>';
     return '<div class="inv-sec"><span>' + label + '</span><small>' + L.length + ' / ' + INV.items.filter(i => i.kind == k).length + '</small></div>' +
       (L.length ? '<div class="inv-grid">' + none + L.map(i => '<button type="button" class="inv-it ' + esc(i.rarity) + (INV.cos[k] == i.id ? ' on' : '') + '" data-eq="' + k + '" data-item="' + esc(i.id) + '">' +
-        (k == 'title' ? '<span class="em">' + esc(i.emoji) + '</span>' : '<span class="av ' + (k == 'frame' ? esc(i.id) : k == 'bg' ? esc(i.id) : '') + '">' + esc(prof.avatar || '🦊') + '</span>') +
+        (k == 'title' ? '<span class="em">' + esc(i.emoji) + '</span>' : '<span class="av ' + (k == 'frame' ? esc(i.id) : k == 'bg' ? esc(i.id) : '') + '">' + avH(prof) + '</span>') +
         esc(i.name) + '<span class="rr">' + (RARN[i.rarity] || '') + '</span></button>').join('') + '</div>' : '<div class="inv-empty">Nic tu jeszcze nie ma.</div>');
   };
   host.innerHTML = '<h3>🎒 Ekwipunek</h3><div class="inv-top"><span class="av big' + cosCls(prof.username) + '">' + avH(prof) + '</span><div><b style="font-size:18px">' + esc(prof.username) + '</b><div>' + (tt ? '<em class="cos-title" style="margin:0">' + esc(tt.emoji + ' ' + tt.name) + '</em>' : '<span class="mut">Brak tytułu</span>') + '</div><div class="mut">Kolekcja: ' + mine.length + ' / ' + total + '</div><a class="inv-shop" href="shop.html">🛒 Przejdź do sklepu</a></div></div>' +
     sec('frame', 'Ramki') + sec('bg', 'Tła') + sec('title', 'Tytuły') + '<p class="mut">Wybrany wygląd widzą inni gracze w rankingach i bitwach. Tło awatara widać przy emoji.</p>';
+  const pa = document.getElementById('profAv'); if (pa) pa.className = 'av big' + cosCls(prof.username);
+  const pt = document.getElementById('profTitle'); if (pt) pt.innerHTML = cosTag(prof.username);
   host.querySelectorAll('[data-eq]').forEach(b => b.onclick = async () => {
     try { INV.cos = await rpc('shop_equip', { p_slot: b.dataset.eq, p_item: b.dataset.item || null }); sfx('click'); delete COSAT[prof.username]; await invCard(); }
     catch (x) { toast(errMsg(x), 1); }
