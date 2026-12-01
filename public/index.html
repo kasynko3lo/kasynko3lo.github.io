@@ -444,6 +444,9 @@ const confetti=()=>{if(RM||ST.rm)return;const c=document.createElement('canvas')
 let best=+LS.g('astra_best')||0;const HS=[],hist=x=>{HS.unshift(x);HS.length=Math.min(HS.length,14);$('#hist').innerHTML=HS.map(v=>`<span class="hc ${v>1?'w':v<1?'l':''}">${v?v.toFixed(2)+'×':'−'}</span>`).join('')};let rn=0,nt=0;async function pay(b,x){const payout=Math.max(0,Math.round(b*x)),profit=payout-b;if(walletBusy){toast('Trwa rozliczanie poprzedniej rundy.');return}walletBusy=true;try{if(payout>0)await walletChange(payout);await rec(b,x);loadRank(rankKey).catch(()=>{})}catch(e){toast('Błąd rozliczenia: '+errMsg(e),1);try{await refreshProfile()}catch(_){}}finally{walletBusy=false}{const p=document.createElement('div');p.className='pop '+(x>1?'pw':x==1?'pw':'pl');p.innerHTML=x?'×'+x.toFixed(2)+'<small>'+(profit>=0?'+':'−')+fmt(Math.abs(profit))+' PLN</small>':'−'+fmt(b)+' PLN';$('.pb').append(p);setTimeout(()=>p.remove(),2400)}rn++;hist(x);gain();if(x>=5)confetti();nt+=profit;if(profit>best){best=profit;LS.s('astra_best',best)}$('#ss').textContent='Sesja: '+rn+' rund · '+(nt>=0?'+':'−')+fmt(Math.abs(nt))+' PLN · rekord +'+fmt(best)+' PLN';say(x>=1?(x>1?'Wygrana +'+fmt(profit)+' PLN':'Zwrot stawki'):'Przegrana −'+fmt(Math.abs(profit))+' PLN',x>1?'w':'l');sfx(x>=5?'big':x>1?'win':x<1?'lose':'click');if(x<1){const e=$('#bal').parentNode;e.classList.remove('lf');void e.offsetWidth;e.classList.add('lf')}if(x>1){for(const e of [$('#bal').parentNode,$('#st')]){const k=e.id=='st'?'gw':'fl';e.classList.remove(k);void e.offsetWidth;e.classList.add(k)}}}
 async function awardFreeRound(gameType,amount,won){const reward=Math.max(0,Math.min(1000000,Math.round(Number(amount)||0)));if(walletBusy){toast('Trwa rozliczanie poprzedniej transakcji.');return false}walletBusy=true;try{if(reward>0)await walletChange(reward);await rpc('casino_record_round',{p_game_type:gameType,p_won:!!won,p_profit:reward});loadRank(rankKey).catch(()=>{});return true}catch(e){toast('Nie udało się zapisać wyniku: '+errMsg(e),1);return false}finally{walletBusy=false}}
 
+
+const coinRain=n=>{if(RM||ST.rm)return;const L=document.createElement('div');L.className='crain';for(let i=0;i<n;i++){const c=document.createElement('i');c.textContent=R(4)?'🪙':'💰';c.style.cssText=`left:${rnd()*100}%;font-size:${16+R(20)}px;animation-delay:${rnd()*.8}s;animation-duration:${1.4+rnd()*1.2}s`;L.append(c)}document.body.append(L);setTimeout(()=>L.remove(),3400)};
+const pay0=pay;pay=function(b,x){const g=$('#st').dataset.g;if(x>1&&g!='blackjack'&&g!='roulette')coinRain(x>=5?70:x>=2?36:16);return pay0(b,x)};      
 const G={};
 const ct=()=>$('#ct'),st=()=>$('#st');
 
@@ -820,7 +823,7 @@ const kd=e=>{const m={ArrowLeft:0,a:0,ArrowRight:1,d:1,ArrowUp:2,w:2,ArrowDown:3
 let tx,ty;st().ontouchstart=e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY};st().ontouchmove=e=>e.preventDefault();st().ontouchend=e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.max(Math.abs(dx),Math.abs(dy))>24)mv(Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3))};
 $('#go').onclick=start;$('#fin').onclick=fin;start()};
 
-const DICE='⚀⚁⚂⚃⚄⚅',dface=n=>DICE[n-1],rollD=async(el,fin)=>{for(let i=0;i<12;i++){el.textContent=fin.map(()=>dface(1+R(6))).join(' ');sfx('tick');await sleep(60+i*12)}el.textContent=fin.map(dface).join(' ')};
+const DICE='⚀⚁⚂⚃⚄⚅',dface=n=>DICE[n-1],rollD=async(el,fin)=>{el.classList.add('rolling');for(let i=0;i<12;i++){el.textContent=fin.map(()=>dface(1+R(6))).join(' ');sfx('tick');await sleep(60+i*12)}el.classList.remove('rolling');el.textContent=fin.map(dface).join(' ');if(el.animate)el.animate([{transform:'scale(1.35)'},{transform:'scale(1)'}],280)}=async(el,fin)=>{for(let i=0;i<12;i++){el.textContent=fin.map(()=>dface(1+R(6))).join(' ');sfx('tick');await sleep(60+i*12)}el.textContent=fin.map(dface).join(' ')};
 G.cups=()=>{const D={'Łatwe':[3,9,170],'Trudne':[4,14,120],'Ekspert':[5,20,85]};let dk='Trudne',busy=0,live=0,pos=[],ball=0,b=0,cs=[],sp=0;
 const mx=()=>(.97*D[dk][0]).toFixed(2).replace('.',',');
 ct().innerHTML=BET+'<div class="q">'+Object.keys(D).map(k=>'<button class="lk'+(k==dk?' on':'')+'" data-d="'+k+'">'+k+'</button>').join('')+'</div><button class="go lk" id="go"></button>'+MSG;bindBet();
@@ -1070,5 +1073,58 @@ bootOnline();
     });
   }
 })();
+/* === CASINO PREMIUM (bez blackjacka i ruletki) === */
+#st:not([data-g=blackjack]):not([data-g=roulette]){box-shadow:inset 0 0 0 3px #3b2610,inset 0 0 0 5px #d9b45a,inset 0 0 90px #000c}
+@keyframes lamp{50%{border-color:#ff4d6d;filter:drop-shadow(0 0 6px #ff4d6d)}}
+@keyframes gemPop{0%{transform:scale(.4) rotate(-20deg)}60%{transform:scale(1.25)}}
+@keyframes bomb{0%{transform:scale(1)}30%{transform:scale(1.35);filter:brightness(2.2)}100%{transform:scale(1)}}
+@keyframes foil{0%{background-position:-120% 0}100%{background-position:220% 0}}
+@keyframes diceShake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-5px,3px) rotate(-6deg)}50%{transform:translate(4px,-4px) rotate(5deg)}75%{transform:translate(-3px,-2px) rotate(-3deg)}}
+@keyframes reelRoll{from{transform:translateY(-35%)}to{transform:translateY(35%)}}
+@keyframes crainFall{to{transform:translateY(112vh) rotate(540deg)}}
+@keyframes ballDrop{0%{transform:translateY(-30px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
 
+/* wygrana: złota plansza + deszcz monet */
+.pop.pw{background:linear-gradient(145deg,#2c1f00,#0f212e);border-color:#ffd04a;color:#ffd04a;text-shadow:0 0 22px #ffd04a;box-shadow:0 0 70px #ffd04a77}
+.crain{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
+.crain i{position:absolute;top:-40px;font-style:normal;filter:drop-shadow(0 4px 6px #0008);animation:crainFall linear forwards}
+
+/* SLOTY: automat z lampkami */
+#st[data-g=slots] .row{background:linear-gradient(#5a1a7a,#2a0a45);border:6px solid #ffd04a;border-radius:26px;box-shadow:0 0 0 4px #7a4a00,0 0 70px #b055ffaa,inset 0 0 40px #000}
+#st[data-g=slots] .row:before{content:"";position:absolute;inset:-14px;border:6px dotted #ffe27a;border-radius:36px;pointer-events:none;animation:lamp .7s steps(1) infinite}
+#st[data-g=slots] .reel{background:linear-gradient(#b9b29c,#fffdf4 18%,#fffdf4 82%,#b9b29c);overflow:hidden}
+#st[data-g=slots] .reel.sp span{animation:reelRoll .09s linear infinite;filter:blur(3px)}
+#st[data-g=slots] .reel.win span:nth-child(2){animation:gemPop .5s}
+
+/* MONETA: 3D, złoty rant, cień */
+#st[data-g=coin]{perspective:900px}
+#st[data-g=coin] .coin{transform-style:preserve-3d;transition:transform 1.8s cubic-bezier(.2,.8,.25,1);border:10px solid #e0a82e;background:conic-gradient(#fff3b8,#e0a82e,#fff3b8,#b9801a,#fff3b8);box-shadow:inset 0 0 0 6px #fff3b866,0 0 80px #ffc85788,0 30px 30px -10px #000c}
+
+/* KOŁO FORTUNY: lampki na obwodzie */
+.wof:before{content:"";position:absolute;inset:-16px;border-radius:50%;border:6px dotted #ffe27a;animation:lamp .7s steps(1) infinite;pointer-events:none}
+.wofp{animation:gemPop 1.2s infinite alternate}
+
+/* KUBKI: sukno i czerwone kubki */
+#st[data-g=cups]{background:radial-gradient(ellipse at 50% 70%,#1b7d57,#0a3a28 75%)}
+.cup u{background:linear-gradient(90deg,#7a0f1d,#e0334a 45%,#6b0d19);box-shadow:inset 0 8px 0 #ffffff33}
+.cup:not(:disabled):hover{filter:brightness(1.25)}
+.cup b{background:radial-gradient(circle at 35% 30%,#fff,#ddd 60%,#999)}
+
+/* MINES / WIEŻA: efekty kafelków */
+.mt2.ok,.tt.ok{animation:gemPop .35s;box-shadow:0 0 22px #00e70099}
+.mt2.bad,.tt.bad{animation:bomb .5s;box-shadow:0 0 26px #ed4163}
+
+/* PLINKO / KENO */
+.ball{box-shadow:0 0 22px #00e701,0 0 60px #00e70088}
+.board i{box-shadow:0 0 14px #8fb4ff,0 0 26px #5b8cff66}
+.g8 .c.dr,.g8 .c.ok{animation:ballDrop .3s}
+
+/* ZDRAPKA: złota folia */
+.sc{background:linear-gradient(110deg,#c9922a 30%,#fff0b0 45%,#c9922a 60%) 0 0/250% 100%;color:#5a3a00;animation:foil 3s linear infinite}
+.sc.op{animation:flp .35s;background:linear-gradient(145deg,#1f3b4d,#12232f);color:#fff}
+
+/* KOŚCI / POJEDYNEK / SIÓDEMKA */
+#st[data-g=dice],#st[data-g=seven],#st[data-g=duel]{background:radial-gradient(ellipse at 50% 60%,#1b7d57,#0a3a28 75%)}
+.dd.rolling{animation:diceShake .12s infinite}
+.dd{text-shadow:0 8px 18px #000b,0 0 30px #fff3}
 })();</script></body></html>
