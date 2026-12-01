@@ -249,3 +249,19 @@ body.ai-modal-open{overflow:hidden}
 body:not(.is-vip) .ai-side .ai-claim{display:none!important}
 .ai-claim{margin-top:8px}
 
+
+/* ASTRA NAV — match the green/black application theme */
+.ai-top{background:#0d1711f2;border-bottom:1px solid #00e70122;box-shadow:0 8px 28px #0006}
+.ai-ico:hover{background:#00e70112}
+.ai-brand i{color:#00e701}
+.ai-bal{background:#101a13;border-color:#294331}
+.ai-coin{background:#00e701;color:#061006}
+.ai-me{background:#101a13;border-color:#294331}
+.ai-me:hover,.ai-me[aria-expanded=true]{border-color:#00e701;box-shadow:0 0 0 3px #00e70118}
+.ai-menu{background:#101a13;border-color:#294331;box-shadow:0 18px 48px #000b}
+.ai-menu a:hover,.ai-menu button:hover{background:#00e70112}
+.ai-side{background:#0d1711;border-color:#ffffff12}
+.ai-side a[aria-current=page],.ai-side a.active{background:#00e70114;color:#aaffad;border-color:#00e70135}
+.ai-drawer{background:#0d1711;border-color:#294331}
+.ai-bottom{background:#0d1711ed;border-top:1px solid #ffffff14}
+@media(max-width:760px){.ai-top{background:#0d1711f5}}
