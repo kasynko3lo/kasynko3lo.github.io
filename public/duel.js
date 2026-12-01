@@ -452,7 +452,7 @@ async function showGame(id) {
   if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
   const key = JSON.stringify(g);
   // FIX: jeśli stan pokoju się nie zmienił, ale box zaproszeń nie powstał (wolna sieć, przerwane ładowanie) — dorysuj go.
-  if (key === gk) { if (g.status == 'waiting' && !$('#invBox')) inviteBox(g, v); return; }
+  if (key === gk) { const ib = $('#invBox'); if (g.status == 'waiting' && ib && !ib.dataset.st) inviteBox(g); return; }
   gk = key;
 
   const nm = u => esc((g.players.find(p => p.id == u) || {}).username || '?');
@@ -499,8 +499,8 @@ async function showGame(id) {
     h += '<h2 class="' + (iWon ? 'win' : 'lose') + '">' + (iWon ? 'Wygrana! +' + gain : 'Przegrana −' + g.stake) + ' PLN*' + (win.length > 1 ? ' (remis, pula dzielona)' : '') + '</h2><p class="mut">Zwycięża: ' + win.map(p => esc(p.username)).join(', ') + '</p><p><button class="btn" id="rm">🔁 ' + (S.rematch_id ? 'Dołącz do rewanżu' : 'Rewanż') + '</button> <button class="btn ghost" id="bk">Wróć do lobby</button></p>';
   }
   if (g.status == 'cancelled') h += '<p>Pokój zamknięty, stawki zwrócone.</p><button class="btn" id="bk">Wróć</button>';
-  v.innerHTML = h + '</div>';
-  if (g.status == 'waiting') inviteBox(g, v);
+  v.innerHTML = h + '</div>' + (g.status == 'waiting' ? '<div id="invBox" class="card"><h3>👥 Zaproś znajomych</h3><p class="mut">Ładowanie znajomych…</p></div>' : '');
+  if (g.status == 'waiting') inviteBox(g);
   const act = (fn, a) => async () => { try { await rpc(fn, a); } catch (x) { toast(errMsg(x), 1); } await loadProf(); gk = ''; showGame(id); };
   if ($('#st')) $('#st').onclick = act('start_room', { p_game: id });
   v.querySelectorAll('[data-kick]').forEach(b => b.onclick = async () => {
@@ -859,31 +859,38 @@ async function battleWith(f) {
   await loadProf(); openGame(r.game_id);
 }
 // Pole „Zaproś znajomych” w poczekalni pokoju.
-// FIX: porównujemy po id/statusie pokoju (lastG jest podmieniane co odpytanie), a flaga invBusy blokuje równoległe rysowanie.
-let invBusy = false;
-async function inviteBox(g, v) {
-  if (g.status !== 'waiting' || invBusy) return;
-  invBusy = true;
+// Szkielet #invBox jest rysowany razem z pokojem (showGame), a ta funkcja tylko go wypełnia — nic nie znika po cichu, błędy są widoczne.
+async function inviteBox(g, force) {
+  const box = () => $('#invBox');
+  if (g.status !== 'waiting' || !box() || box().dataset.st === 'busy') return;
+  box().dataset.st = 'busy';
+  const same = () => box() && curGame != null && String(curGame) === String(g.id);
+  const head = '<h3>👥 Zaproś znajomych</h3>';
   try {
-    try { await friendsLoad(false); } catch (_) { return; }
-    const same = () => lastG && lastG.id === g.id && lastG.status === 'waiting' && curGame === g.id;
-    if (!same() || !fr || !$('#view')) return;
-    const cur = lastG, inRoom = new Set(cur.players.map(p => p.id));
+    try { await friendsLoad(!!force); }
+    catch (x) {
+      if (same()) {
+        box().dataset.st = 'err';
+        box().innerHTML = head + '<p class="lose">' + esc(errMsg(x)) + '</p><p class="mut">Upewnij się, że uruchomiłeś migrację <code>011_friends_avatars.sql</code>.</p><button class="btn ghost sm" id="invRetry" type="button">Spróbuj ponownie</button>';
+        box().querySelector('#invRetry').onclick = () => { box().dataset.st = ''; box().innerHTML = head + '<p class="mut">Ładowanie znajomych…</p>'; inviteBox(g, true); };
+      }
+      return;
+    }
+    if (!same() || !fr) return;
+    const inRoom = new Set(g.players.map(p => p.id));
     const list = fr.friends.filter(f => !inRoom.has(f.id)).sort(frSort).slice(0, 12);
     await loadAv(list.map(f => f.username));
     if (!same()) return;
-    const old = $('#invBox'); if (old) old.remove();
-    const el = document.createElement('div'); el.id = 'invBox'; el.className = 'card';
-    el.innerHTML = '<h3>👥 Zaproś znajomych</h3>' + (list.length
+    box().innerHTML = head + (list.length
       ? list.map(f => '<div class="row fr-row"><span class="fr-who"><span class="av xs">' + avH(f) + '</span>' + dotH(stOf(f.id)) + esc(f.username) + '</span><button class="btn sm" data-fi="' + f.id + '" type="button">Zaproś</button></div>').join('')
       : '<p class="mut">Brak znajomych do zaproszenia. Dodaj ich w zakładce „Znajomi”.</p>');
-    $('#view').appendChild(el);
-    el.querySelectorAll('[data-fi]').forEach(b => b.onclick = async () => {
+    box().dataset.st = 'done';
+    box().querySelectorAll('[data-fi]').forEach(b => b.onclick = async () => {
       b.disabled = true;
-      try { await rpc('friend_invite', { p_user: b.dataset.fi, p_code: cur.code }); b.textContent = 'Wysłano ✓'; }
+      try { await rpc('friend_invite', { p_user: b.dataset.fi, p_code: g.code }); b.textContent = 'Wysłano ✓'; }
       catch (x) { toast(errMsg(x), 1); b.disabled = false; }
     });
-  } finally { invBusy = false; }
+  } finally { if (box() && box().dataset.st === 'busy') box().dataset.st = ''; }
 }
 
 window.addEventListener('beforeunload', e => { if (lastG && ch && lastG.status == 'active' && lastG.stake > 0) { e.preventDefault(); e.returnValue = ''; } });
