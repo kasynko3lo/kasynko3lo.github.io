@@ -384,6 +384,39 @@ const pvpCtx = (id, tok) => Object.assign(arenaCtx(), { exit: () => {}, pvp: {
   }
 } });
 
+// Blackjack w pokoju: gracz kontra gracz, na zmianę (logika w bazie: bj_party_play).
+async function bjParty(id, tok, g, action) {
+  const v = $('#view'); if (!v) return;
+  let box = document.getElementById('bjParty');
+  if (!box || box.dataset.tok !== tok) {
+    v.innerHTML = '<div class="card center" id="bjParty"></div>';
+    box = document.getElementById('bjParty'); box.dataset.tok = tok;
+  }
+  let r;
+  try { r = await rpc('bj_party_play', { p_game: String(id), p_action: action || 'view' }); }
+  catch (x) { if (action) toast(errMsg(x), 1); else if (!box.innerHTML) box.textContent = errMsg(x); return; }
+  if (curGame !== id || !box.isConnected || box.dataset.tok !== tok) return;
+  const card = n => '<span style="display:inline-block;background:#fff;color:' + (Math.floor(n / 13) % 2 ? '#c33' : '#111') + ';border-radius:8px;padding:16px 10px;margin:3px;min-width:44px;font-weight:800;font-size:20px">' + ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][n % 13] + '♠♥♣♦'[Math.floor(n / 13)] + '</span>';
+  const sum = c => { let s = 0, a = 0; c.forEach(n => { const k = n % 13 + 1; if (k === 1) { a++; s += 11; } else s += Math.min(k, 10); }); while (s > 21 && a--) s -= 10; return s; };
+  const opp = esc((g.players.find(p => p.id == r.opp_id) || {}).username || 'Przeciwnik');
+  const back = '<span style="display:inline-block;background:#1f4a3a;border-radius:8px;padding:16px 10px;margin:3px;min-width:44px;font-size:20px">?</span>';
+  const html = '<div class="mut">🃏 Blackjack · pula ' + g.pot + ' PLN*</div>' +
+    '<h3>' + opp + (r.opp ? ': ' + sum(r.opp) : '') + '</h3><div>' + (r.opp ? r.opp.map(card).join('') : back.repeat(r.opp_count)) + '</div>' +
+    '<h3>Ty: ' + sum(r.mine) + '</h3><div>' + r.mine.map(card).join('') + '</div>' +
+    '<p><b>' + (r.finished ? ['Przegrana', 'Remis', 'Wygrana!'][r.result] : r.my_turn ? 'Twój ruch' : 'Ruch gracza ' + opp + '…') + '</b></p>' +
+    (r.my_turn ? '<button class="btn" data-bj="hit">Dobierz</button> <button class="btn ghost" data-bj="stand">Pasuję</button> ' : '') +
+    '<p><button class="btn ghost sm" id="lv" data-leave>Opuść grę</button></p>';
+  if (box.dataset.html !== html) {
+    box.dataset.html = html; box.innerHTML = html;
+    box.querySelectorAll('[data-bj]').forEach(b => b.onclick = () => { b.disabled = true; bjParty(id, tok, g, b.dataset.bj); });
+  }
+  // Po pokazaniu kart wynik trafia do pokoju, a pokój rozlicza pulę.
+  if (r.finished && !box.dataset.sent) {
+    box.dataset.sent = '1';
+    setTimeout(() => { if (curGame === id) pvpCtx(id, tok).pvp.submit(r.result); }, 3000);
+  }
+}
+
 // Własny popup potwierdzenia (zwykłe confirm() bywa blokowane przez przeglądarkę).
 let leaving = false;
 function confirmModal(title, text, yes, no) {
@@ -475,6 +508,11 @@ async function showGame(id) {
     gk = '';
     if (!$('#pvpWait')) v.innerHTML = '<div class="card center" id="pvpWait"><div class="mut">Następna gra za chwilę…</div></div>';
     return;
+  }
+  if (playing && g.type == 'bj_duel' && g.players.length == 2 && !rolled[mine] && !meP.left) {
+    if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
+    gk = '';
+    return bjParty(id, tok, g);
   }
   // Gry zręcznościowe: plansza gry nie może być przerysowywana przy każdej aktualizacji pokoju.
   if (playing && arenaId && !rolled[mine] && !meP.left) {
@@ -949,12 +987,3 @@ async function boot() {
 }
 boot();
 })();
-
-// Kafelek Blackjack w Duels otwiera grę gracz kontra gracz zamiast starej.
-['click', 'keydown'].forEach(type => window.addEventListener(type, e => {
-  if (type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
-  if (!e.target.closest || !e.target.closest('[data-mode="bj"]')) return;
-  e.preventDefault();
-  e.stopImmediatePropagation();
-  location.href = 'blackjack.html';
-}, true));
