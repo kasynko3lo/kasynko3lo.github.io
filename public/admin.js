@@ -15,7 +15,7 @@ async function boot() {
   AstraAuth.watch(me.id);
   if (!p || p.role !== 'admin' || p.banned) { app.innerHTML = '<div class="card narrow center"><h2>Brak dostępu</h2><p class="mut">To konto nie ma uprawnień administratora.</p></div>'; return; }
   app.innerHTML = '<section class="admin-hero"><div class="admin-hero-copy"><span class="admin-kicker">ASTRA CONTROL CENTER</span><h1>Panel administratora</h1><p>Centrum zarządzania społecznością, grami i bezpieczeństwem.</p></div><div class="admin-hero-actions"><span class="admin-live"><i></i> SYSTEM ONLINE</span><button class="btn ghost sm" id="adminRefresh">↻ Odśwież widok</button></div></section><nav class="tabs admin-tabs" id="tb" aria-label="Nawigacja administratora"></nav><div id="view" class="admin-view"></div>';
-  const T = [['stats', '◈', 'Przegląd'], ['visits', '⌁', 'Ruch strony'], ['users', '♙', 'Użytkownicy'], ['games', '⚔', 'Gry'], ['reports', '✉', 'Zgłoszenia'], ['logs', '⌁', 'Dziennik']];
+  const T = [['stats', '◈', 'Przegląd'], ['visits', '⌁', 'Ruch strony'], ['users', '♙', 'Użytkownicy'], ['games', '⚔', 'Gry'], ['reports', '✉', 'Zgłoszenia'], ['logs', '⌁', 'Dziennik'], ['maintenance', '⚙', 'Przerwa']];
   $('#tb').innerHTML = T.map(t => '<button data-t="' + t[0] + '"><span class="admin-tab-icon">' + t[1] + '</span><span>' + t[2] + '</span></button>').join('');
   $('#tb').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
   $('#adminRefresh').onclick = () => go(tab);
@@ -30,7 +30,7 @@ function go(t) {
   view.classList.add('admin-view-enter');
   const refresh = $('#adminRefresh');
   if (refresh) { refresh.disabled = true; refresh.textContent = '↻ Odświeżanie…'; }
-  Promise.resolve(({ stats, visits, users, games, reports, logs })[t]())
+  Promise.resolve(({ stats, visits, users, games, reports, logs, maintenance })[t]())
     .catch(x => toast(errMsg(x), 1))
     .finally(() => { if (refresh) { refresh.disabled = false; refresh.textContent = '↻ Odśwież widok'; } });
 }
@@ -427,7 +427,36 @@ async function reports() {
     catch (x) { b.disabled = false; toast(errMsg(x), 1); }
   });
 }
+async function maintenance() {
+  const { data, error } = await sb.from('app_settings').select('value').eq('key', 'maintenance').single();
+  if (error) throw error;
+  let on = !!data.value;
+  const view = $('#view');
 
+  const draw = () => {
+    view.innerHTML =
+      '<section class="card admin-panel-card narrow">' +
+        '<div class="panel-heading"><div><span class="admin-kicker">SYSTEM</span><h3>Przerwa techniczna</h3></div><span class="panel-icon">⚙</span></div>' +
+        '<p>Status: <span class="badge ' + (on ? 'ban-b' : 'vip-b') + '">' + (on ? 'WŁĄCZONA' : 'WYŁĄCZONA') + '</span></p>' +
+        '<p class="mut">Po włączeniu wszyscy gracze od razu zobaczą ekran ładowania z napisem „Przerwa techniczna" i nie wejdą do gry. Administratorzy nie są blokowani.</p>' +
+        '<button class="btn ' + (on ? '' : 'danger') + '" id="maintBtn">' + (on ? 'Wyłącz przerwę techniczną' : 'Włącz przerwę techniczną') + '</button>' +
+      '</section>';
+
+    $('#maintBtn').onclick = async e => {
+      const next = !on;
+      if (next && !confirm('Włączyć przerwę techniczną? Wszyscy gracze zostaną wyrzuceni na ekran ładowania.')) return;
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        await rpc('admin_set_maintenance', { p_on: next });
+        on = next;
+        toast(on ? 'Przerwa techniczna WŁĄCZONA.' : 'Przerwa techniczna wyłączona.');
+      } catch (x) { toast(errMsg(x), 1); }
+      draw();
+    };
+  };
+  draw();
+}
+  
 async function logs() {
   const { data, error } = await sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(200);
   if (error) throw error;
