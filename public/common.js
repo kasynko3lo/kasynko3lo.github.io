@@ -9,3 +9,80 @@ const errMsg = e => { const m = (e && e.message) || ''; if (e && e.code === '235
 const rpc = async (n, a) => { const { data, error } = await sb.rpc(n, a || {}); if (error) throw error; return data; };
 const need = () => { if (sb) return true; $('#app').innerHTML = '<div class="card narrow"><h2>Brak konfiguracji Supabase</h2><p class="mut">Ustaw zmienne SUPABASE_URL i SUPABASE_ANON_KEY (patrz README) i wdróż stronę ponownie.</p></div>'; return false; };
 const fdate = d => d ? new Date(d).toLocaleString('pl-PL') : '—';
+// ---------- PRZERWA TECHNICZNA (ekran dla graczy) ----------
+(() => {
+  if (!sb) return;
+  // panel admina nigdy nie jest blokowany, żeby dało się wyłączyć przerwę
+  if (document.querySelector('script[data-page="admin"]')) return;
+
+  let maint = false, isAdmin = false, ov = null;
+
+  const css = document.createElement('style');
+  css.textContent =
+    '#maintOv{position:fixed;inset:0;z-index:100000;display:grid;place-content:center;gap:14px;text-align:center;padding:20px;background:#070d14;color:#fff;font-family:Figtree,system-ui,sans-serif;animation:maintIn .3s}' +
+    '#maintOv .maint-logo{font-weight:800;font-size:34px}' +
+    '#maintOv .maint-logo b{color:#00e701}' +
+    '#maintOv i{display:block;height:3px;width:160px;margin:2px auto 6px;background:linear-gradient(90deg,#00e701,#8b5cf6);border-radius:3px;animation:maintBar 1s ease-in-out infinite}' +
+    '#maintOv .maint-t{margin:0;font-weight:800;font-size:20px;letter-spacing:.02em}' +
+    '#maintOv .maint-s{margin:0;font-size:13px;color:#9db0c4}' +
+    '@keyframes maintIn{from{opacity:0}}' +
+    '@keyframes maintBar{50%{transform:scaleX(.3)}}';
+  document.head.appendChild(css);
+
+  const apply = () => {
+    const on = maint && !isAdmin;
+    if (on && !ov) {
+      ov = document.createElement('div');
+      ov.id = 'maintOv';
+      ov.setAttribute('role', 'alert');
+      ov.innerHTML = '<div class="maint-logo">astra <b>casino</b></div><i></i><p class="maint-t">Przerwa techniczna</p><p class="maint-s">Wrócimy za chwilę.</p>';
+      document.body.appendChild(ov);
+      document.documentElement.style.overflow = 'hidden';
+    } else if (!on && ov) {
+      ov.remove(); ov = null;
+      document.documentElement.style.overflow = '';
+    }
+  };
+
+  const checkAdmin = async () => {
+    try {
+      const { data: s } = await sb.auth.getSession();
+      const uid = s.session && s.session.user.id;
+      if (!uid) { isAdmin = false; return; }
+      const { data } = await sb.from('profiles').select('role').eq('id', uid).single();
+      isAdmin = !!data && data.role === 'admin';
+    } catch (_) { isAdmin = false; }
+  };
+
+  const load = async () => {
+    try {
+      const { data, error } = await sb.from('app_settings').select('value').eq('key', 'maintenance').single();
+      if (error) return; // w razie błędu nie blokujemy graczy
+      maint = !!data.value;
+    } catch (_) { return; }
+    if (maint) await checkAdmin();
+    apply();
+  };
+
+  // zmiana na żywo: gracz zostaje wyrzucony od razu po kliknięciu ON
+  sb.channel('maintenance-flag')
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'app_settings', filter: 'key=eq.maintenance' },
+      async p => {
+        maint = !!(p.new && p.new.value);
+        if (maint) await checkAdmin();
+        apply();
+      })
+    .subscribe();
+
+  // po zalogowaniu / wylogowaniu sprawdź, czy to admin (setTimeout, żeby nie blokować callbacku auth)
+  sb.auth.onAuthStateChange(() => {
+    if (!maint) return;
+    setTimeout(async () => { await checkAdmin(); apply(); }, 0);
+  });
+
+  // zabezpieczenie, gdyby websocket padł
+  setInterval(load, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+  load();
+})();
