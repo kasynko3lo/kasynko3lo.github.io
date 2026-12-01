@@ -19,7 +19,7 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
 /* hero */
 .hero{position:relative;display:flex;gap:20px;align-items:center;flex-wrap:wrap;padding:22px;border-radius:24px;border:1px solid #ffffff1f;margin:8px 0 14px;overflow:hidden;
   background:radial-gradient(520px 240px at 95% 0%,#00e70033,transparent),radial-gradient(420px 220px at 0% 100%,#1fd1a533,transparent),linear-gradient(135deg,#1a2c38,#0f1d26)}
-.hero .who{flex:1;min-width:190px}.hero .who b{font-size:24px}.hero .sub{color:var(--mute);font-size:13px;margin-top:2px}
+.hero .who{flex:1;min-width:190px;display:flex!important;flex-direction:column;align-items:flex-start;gap:4px}.hero .who>*{max-width:100%}.hero .who b{display:block;font-size:24px;line-height:1.2;word-break:normal;overflow-wrap:anywhere}.hero .prog{width:100%}.hero .who b{font-size:24px}.hero .sub{color:var(--mute);font-size:13px;margin-top:2px}
 .tag{display:inline-block;margin-top:6px;padding:3px 12px;border-radius:999px;background:#0006;border:1px solid var(--line);font-size:12px;font-weight:700}
 .prog{margin-top:12px;max-width:300px}.prog small{color:var(--mute)}.prog div{height:8px;border-radius:9px;background:#0007;overflow:hidden;margin-top:4px}.prog i{display:block;height:100%;background:linear-gradient(90deg,#00e701,#ffd76a);border-radius:9px;transition:width .6s}
 .stats{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
@@ -56,8 +56,8 @@ button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var
 .btn.alt{background:var(--panel2);color:var(--text);border:1px solid var(--line);box-shadow:none}
 .btn.ok{background:#12351f;color:#9dff7a;box-shadow:none}
 .row2{display:flex;gap:6px;width:100%;margin-top:auto}.row2 .btn{flex:1;width:auto;margin:0;padding:10px 6px;font-size:13px}.row2 .btn.alt{flex:0 0 46px;padding:10px 0}.row2 .btn.alt:only-child{flex:1}
-.price{font-weight:800;color:var(--brass)}.price.no{color:#ff7a93}
-.crates{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
+.card.locked .em,.card.locked .av{filter:saturate(.8)}.from{font-size:12px!important}.price{font-weight:800;color:var(--brass)}.price.no{color:#ff7a93}
+.crates{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
 .crates .em{font-size:96px;height:130px;filter:drop-shadow(0 14px 14px #000a);animation:float 3s ease-in-out infinite}
 .crates h3{font-size:20px}
 .mini{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;font-size:17px;opacity:.9;max-height:44px;overflow:hidden}
@@ -84,6 +84,17 @@ details.odds table{width:100%;border-collapse:collapse}details.odds td{padding:3
 .bg_ocean{background:linear-gradient(180deg,#0a6fb5,#053a63 60%,#021a2e)}.bg_cyber{background:linear-gradient(135deg,#ff2bd6,#4a0d8a 50%,#00e5ff)}
 .bg_velvet{background:radial-gradient(circle at 30% 20%,#b01238,#4d0518 70%)}.bg_goldleaf{background:linear-gradient(135deg,#fff1a8,#e8b84a 40%,#9a6a14 70%,#ffe27a)}
 .bg_nebula{background:radial-gradient(circle at 25% 30%,#ff5fd1aa,transparent 45%),radial-gradient(circle at 75% 70%,#4d7cffaa,transparent 50%),#10062a}
+.fr_amber{box-shadow:0 0 0 3px #ffb347,0 0 12px #ffb347}.fr_mint{box-shadow:0 0 0 3px #7dffc8,0 0 12px #7dffc8}
+.fr_frost{box-shadow:0 0 0 3px #d9f4ff,0 0 0 5px #6cc6ff,0 0 14px #6cc6ff}.fr_toxic{box-shadow:0 0 0 3px #b6ff00,0 0 0 5px #1d3300,0 0 16px #b6ff00}
+.fr_candy{box-shadow:0 0 0 3px #ff7ac8,0 0 0 5px #7ad7ff,0 0 14px #ff7ac8}.fr_sunrise{box-shadow:0 0 0 3px #ffd166,0 0 0 5px #ef476f,0 0 16px #ff9f5a}
+.fr_blood{box-shadow:0 0 0 3px #8b0000,0 0 0 5px #ff1c1c,0 0 20px #ff1c1c}.fr_thunder{animation:astraThunder 1.4s steps(1) infinite}
+.fr_cosmic{box-shadow:0 0 0 3px #5b3bff,0 0 0 5px #ff5fd1,0 0 0 7px #00e5ff,0 0 24px #7a3cff}.fr_midnight{animation:astraMid 3s ease-in-out infinite alternate}
+@keyframes astraThunder{0%{box-shadow:0 0 0 3px #ffe94d,0 0 22px #ffe94d}12%{box-shadow:0 0 0 3px #fff,0 0 34px #fff}25%{box-shadow:0 0 0 3px #ffe94d,0 0 18px #ffe94d}60%{box-shadow:0 0 0 3px #7a7aff,0 0 14px #7a7aff}}
+@keyframes astraMid{from{box-shadow:0 0 0 3px #1b1b4d,0 0 0 5px #4d4dff,0 0 20px #4d4dff}to{box-shadow:0 0 0 3px #4d4dff,0 0 0 5px #b84dff,0 0 28px #b84dff}}
+.bg_peach{background:linear-gradient(160deg,#ffd1a8,#ff9a8b)}.bg_sky{background:linear-gradient(180deg,#5cc8ff,#d7f1ff)}.bg_steel{background:linear-gradient(145deg,#8a97a5,#3b4652 60%,#1e252d)}
+.bg_desert{background:linear-gradient(180deg,#ffcf7a,#e6893a 60%,#8a4a1c)}.bg_rose{background:radial-gradient(circle at 30% 30%,#ff8fb1,#b0124d 75%)}.bg_emerald{background:linear-gradient(145deg,#1fd18a,#055c3a)}
+.bg_toxic{background:radial-gradient(circle at 50% 60%,#c6ff3a,#2b6b00 60%,#0b1f00)}.bg_neon{background:linear-gradient(180deg,#14003a,#7a1fff 50%,#ff2bd6)}
+.bg_storm{background:linear-gradient(180deg,#1b2433,#3f4d66 55%,#9aa7bd)}.bg_obsidian{background:radial-gradient(circle at 30% 25%,#3a3a4a,#0a0a10 70%)}
 /* modal */
 .modal{position:fixed;inset:0;background:#030a07dd;backdrop-filter:blur(6px);display:none;place-items:center;padding:16px;z-index:50}
 .modal.show{display:grid}
@@ -115,7 +126,7 @@ details.odds table{width:100%;border-collapse:collapse}details.odds td{padding:3
 .rtp{font-size:12px;color:var(--mute)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}.card:hover{transform:none}}
 @media (max-width:560px){.crates{grid-template-columns:1fr}.daily .btn{width:100%}
-.hero{padding:16px;gap:12px}.hero .av{--s:80px!important}.hero .who{flex:1 1 calc(100% - 100px);min-width:0}.hero .who b{font-size:21px;word-break:break-word}.hero .sub{display:none}
+.hero{padding:16px;gap:12px}.hero .av{--s:80px!important}.hero .who{flex:1 1 calc(100% - 110px);min-width:0}.hero .who b{font-size:22px}.hero .sub{display:none}
 .tag{white-space:normal;max-width:100%}.prog{max-width:none}
 .stats{flex-direction:row;flex-wrap:wrap;align-items:stretch;width:100%}.bal{flex:1 1 100%;font-size:19px;text-align:center}.lnk{flex:1 1 100%;text-align:center}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);overflow:visible;gap:3px;padding:5px}
@@ -138,7 +149,7 @@ details.odds table{width:100%;border-collapse:collapse}details.odds td{padding:3
     <div class="tabs" role="tablist" id="tabs"></div>
     <div id="view"></div>
   </div>
-  <p class="rtp">PLN* to wirtualne punkty gry bez wartości pieniężnej. Szanse w skrzynkach są jawne, a przedmioty z nich nigdy się nie powtarzają.</p>
+  <p class="rtp">PLN* to wirtualne punkty gry bez wartości pieniężnej. Wszystkie przedmioty zdobywasz ze skrzynek. Szanse są jawne, a przedmioty nigdy się nie powtarzają.</p>
 </div>
 <div class="modal" id="modal"><div class="box" id="box"></div></div>
 <div class="toast" id="stoast"></div>
@@ -233,35 +244,31 @@ function dailyCard(){
     <button class="btn ${done ? 'alt' : ''}" data-daily="1" ${done ? 'disabled' : ''}>${done ? 'Odebrano ✓' : 'Odbierz za darmo'}</button></div>`;
 }
 function itemCard(i){
-  const has = owned.has(i.id), k = i.kind, can = i.price != null && Number(prof.balance || 0) >= i.price;
+  const has = owned.has(i.id), k = i.kind;
   const prev = k === 'title' ? `<div class="em">${esc(i.emoji)}</div>` : avatar(k === 'frame' ? {frame: i.id, bg: preview.bg ?? cos.bg} : {bg: i.id, frame: preview.frame ?? cos.frame}, 72);
-  const from = drops.filter(d => d.item_id === i.id).map(d => byId(d.crate_id)).filter(c => c && c.active !== false);
-  let act;
-  if (has) act = `<button class="btn ok" disabled>✓ Masz to</button>`;
-  else if (i.price == null) act = `<button class="btn alt" disabled>🔒 Tylko ze skrzynek</button>`;
-  else act = `<div class="row2"><button class="btn" data-buy="${esc(i.id)}" ${can ? '' : 'disabled'}>Kup</button><button class="btn alt" data-prev="${esc(i.id)}" title="Przymierz">👁</button></div>`;
-  const pr = has ? '' : i.price == null ? `<p>Wypada ze skrzynek (${from.length})</p>` : `<div class="price ${can ? '' : 'no'}">${fmt(i.price)} PLN*</div>`;
-  return `<div class="card r-${esc(i.rarity)} ${i.rarity === 'legendary' ? 'legendary-glow' : ''}">${prev}<h3>${esc(i.name)}</h3><span class="rar ${esc(i.rarity)}">${RAR[i.rarity]}</span>${pr}${act}
-    ${!has && i.price == null ? `<div class="row2"><button class="btn alt" data-prev="${esc(i.id)}">👁 Przymierz</button></div>` : ''}</div>`;
+  const from = [...new Set(drops.filter(d => d.item_id === i.id).map(d => d.crate_id))].map(byId).filter(Boolean);
+  return `<div class="card r-${esc(i.rarity)} ${i.rarity === 'legendary' ? 'legendary-glow' : ''} ${has ? '' : 'locked'}">${prev}<h3>${esc(i.name)}</h3><span class="rar ${esc(i.rarity)}">${RAR[i.rarity]}</span>
+    <p class="from">${has ? 'W Twojej kolekcji' : 'Wypada ze skrzynek:'}</p>${has ? '' : `<div class="mini" title="${esc(from.map(c => c.name).join(', '))}">${from.map(c => esc(c.emoji)).join(' ')}</div>`}
+    ${has ? '<button class="btn ok" disabled>✓ Masz to</button>' : `<button class="btn alt" data-prev="${esc(i.id)}">👁 Przymierz</button>`}</div>`;
 }
 function render(){
   const v = $('#view');
   if (tab === 'crates'){
     const cs = items.filter(i => i.kind === 'crate');
     v.innerHTML = dailyCard() + (!cs.length ? `<div class="empty">Sklep jest pusty. Uruchom plik sklep.sql w Supabase.</div>` : `<div class="grid crates">${cs.map(c => {
-      const pool = poolOf(c.id), left = pool.filter(d => d.pln || !owned.has(d.item_id)).length, all = pool.filter(d => !d.pln).length;
+      const pool = poolOf(c.id), all = pool.filter(d => !d.pln).length, got = pool.filter(d => !d.pln && owned.has(d.item_id)).length;
       const em = [...new Set(pool.filter(d => !d.pln).map(d => byId(d.item_id)?.emoji).filter(Boolean))].slice(0, 18).join('');
       return `<div class="card r-${esc(c.rarity)} ${c.rarity === 'legendary' ? 'legendary-glow' : ''}"><div class="em">${esc(c.emoji)}</div><h3>${esc(c.name)}</h3><p>${esc(c.descr)}</p>
-        <div class="mini">${em}</div><p>${all} przedmiotów + nagrody PLN*</p>
+        <div class="mini">${em}</div><p>${all} przedmiotów${got ? ` (masz ${got})` : ''} + nagrody PLN*</p>
         <details class="odds"><summary>Wszystkie nagrody i szanse</summary><div class="tbl">${oddsHtml(c.id)}</div></details>
         <button class="btn" data-open="${esc(c.id)}" data-price="${c.price}">Otwórz za ${fmt(c.price)} PLN*</button></div>`; }).join('')}</div>`);
   } else {
     let list = items.filter(i => i.kind === tab);
     if (filt !== 'all') list = list.filter(i => i.rarity === filt);
     const rank = i => [owned.has(i.id) ? 1 : 0, RO[i.rarity]];
-    list = [...list].sort(sortBy === 'asc' ? (a, b) => (a.price ?? 1e12) - (b.price ?? 1e12) : sortBy === 'desc' ? (a, b) => (b.price ?? -1) - (a.price ?? -1) : sortBy === 'rar' ? (a, b) => RO[b.rarity] - RO[a.rarity] : (a, b) => a.sort - b.sort);
+    list = [...list].sort(sortBy === 'rar' ? (a, b) => RO[b.rarity] - RO[a.rarity] : sortBy === 'new' ? (a, b) => owned.has(a.id) - owned.has(b.id) || a.sort - b.sort : sortBy === 'own' ? (a, b) => owned.has(b.id) - owned.has(a.id) || a.sort - b.sort : (a, b) => a.sort - b.sort);
     v.innerHTML = `<div class="bar">${['all','common','rare','epic','legendary'].map(r => `<button class="chip ${filt === r ? 'on' : ''}" data-r="${r}" data-filt="${r}">${r === 'all' ? 'Wszystkie' : RAR[r]}</button>`).join('')}
-      <select id="srt" aria-label="Sortuj"><option value="def">Domyślnie</option><option value="asc">Cena rosnąco</option><option value="desc">Cena malejąco</option><option value="rar">Rzadkość</option></select></div>
+      <select id="srt" aria-label="Sortuj"><option value="def">Domyślnie</option><option value="rar">Rzadkość</option><option value="new">Brakujące najpierw</option><option value="own">Posiadane najpierw</option></select></div>
       ${list.length ? `<div class="grid">${list.map(itemCard).join('')}</div>` : '<div class="empty">Brak przedmiotów w tej kategorii.</div>'}`;
     $('#srt').value = sortBy;
   }
