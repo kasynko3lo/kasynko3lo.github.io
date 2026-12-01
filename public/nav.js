@@ -93,7 +93,6 @@
             '<span id="menuName" hidden></span><span id="menuRole" hidden></span></div>' +
           '<div class="lv" id="lv"><b>Poziom 1</b><i><u></u></i></div>' +
           '<button class="ai-item" id="achBtn" type="button">🏆 Osiągnięcia</button>' +
-          '<a class="ai-item" id="inventoryLink" href="shop.html#inventory">🎒 Ekwipunek</a>' +
           '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo</button>' +
           '<button class="ai-item gold" id="vipBonus" type="button" hidden>✦ Bonus VIP +250</button>' +
           '<a class="ai-item" id="adminLink" href="admin.html" hidden>⚙ Panel administratora</a>' +
