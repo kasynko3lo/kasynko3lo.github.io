@@ -378,6 +378,14 @@ header.site-head .settings-trigger{width:42px;height:42px;padding:0}
 .rc.dz{grid-column:1;grid-row:calc(2 + var(--i)*4)/span 4;writing-mode:vertical-rl}
 .rc.out{grid-column:5;grid-row:calc(2 + var(--i)*2)/span 2;writing-mode:vertical-rl}
 }
+/* === RULETKA: wypukłe brzegi stołu 3D === */
+.rtable{padding:10px 10px 16px;gap:3px;border:5px solid #6b3f1c;border-top-color:#a8703a;border-bottom-color:#3d210c;border-radius:16px;box-shadow:0 0 0 2px #d4af55,0 10px 0 #2a1607,0 24px 30px #000c,inset 0 4px 14px #0008;margin-bottom:14px}
+.rtable .rc.z,.rtable .rc.cl,.rtable .rc.dz,.rtable .rc.out{--edge:#04401f;border-color:#e8c97a;border-radius:7px;background-image:linear-gradient(160deg,#ffffff4d,#ffffff0d 45%,#00000059);box-shadow:inset 0 2px 0 #ffffff66,0 5px 0 var(--edge),0 8px 8px #0009;transform:translateY(-3px);text-shadow:0 2px 2px #000a;transition:transform .08s,box-shadow .08s}
+.rtable .rc.out.r{--edge:#6d0d18}.rtable .rc.out.k{--edge:#000}
+.rtable .rc.z:active,.rtable .rc.cl:active,.rtable .rc.dz:active,.rtable .rc.out:active{transform:translateY(1px);box-shadow:inset 0 2px 0 #ffffff44,0 1px 0 var(--edge)}
+.rtable .rc.hit{box-shadow:0 0 16px 3px #ffd76a,0 5px 0 var(--edge,#0000)}
+.rtable .rc{display:flex;flex-direction:row;align-items:center;justify-content:center;width:auto;height:auto;margin:0;line-height:1}
+.rtable .rc.dz{margin-top:4px}
 </style><link rel="stylesheet" href="nav.css"></head><body><script src="nav.js" data-page="index"></script>
 <main>
 <section class="hero"><div><h1>Oryginalne gry<br>ASTRA</h1><p>Stoły, automaty i szybkie gry. Grasz wirtualnymi PLN, bez wpłat i wypłat. Zaloguj się i graj na jednym wspólnym koncie. Saldo oraz wyniki są synchronizowane z ASTRA Online.</p><div class="row" style="justify-content:flex-start"><span class="ib" style="border-color:#00e70166;color:#00e701">● Konto online aktywne</span><a class="btn ghost" href="#rankings" style="text-decoration:none">Zobacz rankingi ↓</a></div><p class="vip-info" style="margin-top:14px"><b>✦ VIP na zawsze za 20 PLN</b> — codzienny bonus +250 PLN i wyróżnienie na koncie. Link do płatności (tipply) wkrótce.</p></div><div class="planet"></div></section>
@@ -539,7 +547,7 @@ const wheel=()=>{const sg=360/37,pt=(a,rad)=>{const t=(a-90)*Math.PI/180;return(
  return '<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="99" fill="#3b2210" stroke="#d4af55" stroke-width="2"/><g id="rlw">'+ORDER.map((n,i)=>{const a=i*sg-sg/2;return `<path d="M${pt(a,88)}A88 88 0 0 1 ${pt(a+sg,88)}L${pt(a+sg,60)}A60 60 0 0 0 ${pt(a,60)}Z" fill="${HEX[col(n)]}" stroke="#d4af55" stroke-width=".6"/><text transform="rotate(${i*sg} 100 100)" x="100" y="21" fill="#fff" font-size="8" font-weight="800" text-anchor="middle">${n}</text>`}).join('')+'<circle cx="100" cy="100" r="60" fill="#5a3517" stroke="#d4af55" stroke-width="2"/><circle cx="100" cy="100" r="34" fill="#2c1a0b"/><path d="M100 70V130M70 100H130" stroke="#e8c97a" stroke-width="5" stroke-linecap="round"/><circle cx="100" cy="100" r="11" fill="#e8c97a"/></g><g id="rlb" style="opacity:0"><circle id="rld" cx="100" cy="6" r="4.2" fill="#fff" stroke="#999"/></g></svg>'};
 const cell=(k,label,cls,style)=>`<button type="button" class="lk rc ${cls||''}" data-k="${k}" style="${style||''}"><span>${label}</span></button>`;
 const table=()=>{let h=cell('n0','0','g z');for(let n=1;n<=36;n++){const c=Math.ceil(n/3),w=3-((n-1)%3);h+=cell('n'+n,n,col(n),`--c:${c+1};--r:${w};--vc:${(n-1)%3+2};--vr:${c+1}`)}
- [1,2,3].forEach(i=>h+=cell('c'+(4-i),'2:1','col',`--c:14;--r:${i};--vc:${5-i};--vr:14`));
+ [1,2,3].forEach(i=>h+=cell('c'+(4-i),'2:1','cl',`--c:14;--r:${i};--vc:${5-i};--vr:14`));
  ['1. tuzin','2. tuzin','3. tuzin'].forEach((t,i)=>h+=cell('d'+(i+1),t,'dz',`--c:${2+i*4};--i:${i}`));
  [['low','1–18'],['even','Parzyste'],['red','◆','r'],['black','◆','k'],['odd','Niepar.'],['high','19–36']].forEach((o,i)=>h+=cell(o[0],o[1],'out '+(o[2]||''),`--c:${2+i*2};--i:${i}`));
  return '<div class="rtable">'+h+'</div>'};
@@ -568,19 +576,19 @@ $('#go').onclick=async()=>{if(busy)return;const t=total();if(!t)return toast('Na
  await pay(t,win/t);last=bet;bets={};hist=[];chips();busy=0;lock(false)};
 chips()};
 
-G.blackjack=()=>{let d=[],p=[],live=0,busy=0,dead=0,b=0,seen={d:0,p:0,shown:false},result=null;const suits='♠♥♦♣',C=()=>({r:1+R(13),s:R(4)}),nm=r=>r==1?'A':r>10?'JQK'[r-11]:r;
+G.blackjack=()=>{let d=[],p=[],live=0,busy=0,dead=0,b=0,dealing=0,seen={d:0,p:0,shown:false},result=null;const suits='♠♥♦♣',C=()=>({r:1+R(13),s:R(4)}),nm=r=>r==1?'A':r>10?'JQK'[r-11]:r;
 off=()=>{dead=1};
 const val=a=>{let s=0,x=0;for(const c of a){s+=c.r>10?10:c.r==1?11:c.r;if(c.r==1)x++}while(s>21&&x--)s-=10;return s};
 ct().innerHTML=BET+'<button class="go lk" id="go">Rozdaj</button><div class="bj-btns"><button type="button" id="hit" disabled>➕ Dobierz</button><button type="button" id="stand" disabled>✋ Pasuję</button><button type="button" id="dbl" disabled>✖2 Podwój</button></div>'+MSG;bindBet();
-const cd=(c,anim,i)=>`<span class="bj-card ${c.s==1||c.s==2?'red':''} ${anim}" style="animation-delay:${i*.12}s"><i>${nm(c.r)}</i><em>${suits[c.s]}︎</em></span>`;
-const back=(anim,i)=>`<span class="bj-card back ${anim}" style="animation-delay:${i*.12}s"><em>A</em></span>`;
+const cd=(c,anim,i)=>`<span class="bj-card ${c.s==1||c.s==2?'red':''} ${anim}" ><i>${nm(c.r)}</i><em>${suits[c.s]}︎</em></span>`;
+const back=(anim,i)=>`<span class="bj-card back ${anim}" ><em>A</em></span>`;
 const seat=(name,sum,cards,on)=>`<div class="bj-seat ${on?'on':''}"><div class="bj-name">${name}<span class="bj-sum">${sum}</span></div><div class="bj-hand">${cards}</div></div>`;
-const paint=()=>{if(dead)return;const act=live&&!busy,hide=!!live,flip=!hide&&seen.d>=2&&!seen.shown;
+const paint=()=>{if(dead)return;const act=live&&!busy,hide=!!(live||dealing),flip=!hide&&seen.d>=2&&!seen.shown;
  const dc=d.map((c,i)=>hide&&i==1?back(i>=seen.d?'deal':'',i):cd(c,flip&&i==1?'flip':i>=seen.d?'deal':'',i)).join('');
  const pc=p.map((c,i)=>cd(c,i>=seen.p?'deal':'',i)).join('');
  st().innerHTML='<div class="bj-table">'+(b?`<span class="bj-pot">🃏 Stawka ${fmt(b)} PLN</span>`:'')+
-  seat('Krupier',!d.length?0:hide?'?':val(d),dc,!live&&busy)+seat('Ty',val(p),pc,live)+
-  `<div class="bj-msg ${result==null?'':'end r'+result}">${result!=null?['Przegrana','Remis','Wygrana! 🏆'][result]:live?'Twój ruch':busy&&d.length?'Ruch krupiera…':'Rozdaj karty'}</div></div>`;
+  seat('Krupier',!d.length?0:dealing?'?':hide?'?':val(d),dc,!live&&busy&&!dealing)+seat('Ty',val(p),pc,live)+
+  `<div class="bj-msg ${result==null?'':'end r'+result}">${result!=null?['Przegrana','Remis','Wygrana! 🏆'][result]:dealing?'Rozdawanie…':live?'Twój ruch':busy&&d.length?'Ruch krupiera…':'Rozdaj karty'}</div></div>`;
  seen={d:d.length,p:p.length,shown:!hide&&d.length>0};
  $('#hit').disabled=!act;$('#stand').disabled=!act;$('#dbl').disabled=!act||p.length>2||bal<b};
 const party=()=>{if(RM||ST.rm)return;const box=document.querySelector('.bj-table');if(!box)return;for(let i=0;i<60;i++){const c=document.createElement('span');c.className='bj-conf';c.style.cssText=`left:${Math.random()*100}%;background:hsl(${Math.random()*360} 90% 60%);animation-delay:${.5+Math.random()}s`;box.appendChild(c);setTimeout(()=>c.remove(),4000)}};
@@ -591,9 +599,12 @@ const stand=async()=>{if(!live||busy)return;busy=1;live=0;paint();
   const a=val(p),z=val(d);end(z>21||a>z?2:a==z?1:0)}
  finally{busy=0}};
 $('#go').onclick=async()=>{if(live||busy)return;busy=1;
- try{const v=await take();if(!v)return;b=v;p=[C(),C()];d=[C(),C()];seen={d:0,p:0,shown:false};result=null;live=1;sfx('card');lock(true);say('');busy=0;paint();
+ try{const v=await take();if(!v)return;b=v;p=[];d=[];seen={d:0,p:0,shown:false};result=null;dealing=1;lock(true);say('');paint();
+  // po jednej karcie: Ty, krupier, Ty, krupier (zakryta)
+  for(const hand of [p,d,p,d]){await sleep(300);hand.push(C());if(!dead){sfx('card');paint()}}
+  await sleep(350);dealing=0;live=1;busy=0;paint();
   if(val(p)==21){end(val(d)==21?1:2.5)}}
- finally{busy=0}};
+ finally{busy=0;dealing=0}};
 $('#hit').onclick=()=>{if(!live||busy)return;p.push(C());sfx('card');if(val(p)>21)return end(0);if(val(p)==21)return stand();paint()};
 $('#stand').onclick=()=>stand();
 $('#dbl').onclick=async()=>{if(!live||busy||p.length>2||bal<b)return;busy=1;paint();const ok=await add(-b);busy=0;if(!ok){paint();return}b*=2;p.push(C());sfx('card');if(val(p)>21)return end(0);stand()};
