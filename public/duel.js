@@ -396,24 +396,79 @@ async function bjParty(id, tok, g, action) {
   try { r = await rpc('bj_party_play', { p_game: String(id), p_action: action || 'view' }); }
   catch (x) { if (action) toast(errMsg(x), 1); else if (!box.innerHTML) box.textContent = errMsg(x); return; }
   if (curGame !== id || !box.isConnected || box.dataset.tok !== tok) return;
-  const card = n => '<span style="display:inline-block;background:#fff;color:' + (Math.floor(n / 13) % 2 ? '#c33' : '#111') + ';border-radius:8px;padding:16px 10px;margin:3px;min-width:44px;font-weight:800;font-size:20px">' + ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][n % 13] + '♠♥♣♦'[Math.floor(n / 13)] + '</span>';
+  if (!document.getElementById('bjCss')) {
+    const st = document.createElement('style'); st.id = 'bjCss';
+    st.textContent = `
+#bjParty{background:radial-gradient(120% 80% at 50% 40%,#14523a,#0a2419 60%,#07140f);border:2px solid #2f7a52;border-radius:28px;padding:18px 12px;box-shadow:inset 0 0 60px #0009,0 20px 50px #0008;overflow:hidden;color:#fff}
+.bj-pot{display:inline-block;padding:6px 16px;border-radius:99px;background:#0006;border:1px solid #ffd76a66;color:#ffd76a;font-weight:800}
+.bj-seat{margin:14px 0;padding:10px 4px;border-radius:18px;border:2px solid transparent;transition:.3s}
+.bj-seat.on{border-color:#7dff6b;animation:bjGlow 1.4s ease-in-out infinite}
+.bj-name{font-weight:800;margin-bottom:8px}
+.bj-sum{display:inline-block;min-width:34px;margin-left:8px;padding:2px 8px;border-radius:99px;background:#000a;color:#9dff8a;animation:bjPop .35s}
+.bj-hand{display:flex;justify-content:center;min-height:112px;padding-left:26px}
+.bj-card{position:relative;flex:0 1 76px;min-width:34px;height:108px;margin-left:-26px;border-radius:12px;background:linear-gradient(160deg,#fff,#e4ece6);color:#17210f;box-shadow:-4px 8px 18px #0008;font-weight:900}
+.bj-card i{position:absolute;top:6px;left:8px;font-style:normal;font-size:20px;line-height:1}
+.bj-card em{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:36px;padding-top:12px}
+.bj-card.red{color:#c8304a}
+.bj-card.back{background:repeating-linear-gradient(45deg,#1d4a37 0 8px,#173a2c 8px 16px);border:4px solid #eef5ef;box-sizing:border-box;color:#c8ff8a}
+.bj-card.deal{animation:bjDeal .55s cubic-bezier(.2,.9,.3,1.2) backwards}
+.bj-card.flip{animation:bjFlip .6s ease-out backwards}
+.bj-msg{font-size:18px;font-weight:800;margin:10px 0}
+.bj-msg.end{font-size:34px;animation:bjPop .7s cubic-bezier(.2,1.6,.4,1) .5s backwards}
+.bj-msg.r2{color:#ffd76a;text-shadow:0 0 24px #ffb700}.bj-msg.r0{color:#ff6b81}
+.bj-btns{display:flex;gap:10px;margin:8px 0}
+.bj-btns button{flex:1;padding:16px;border:0;border-radius:16px;font-family:inherit;font-weight:800;font-size:17px;color:#06210f;background:linear-gradient(#9dff7a,#3fcf55);box-shadow:0 5px 0 #1f7a33;transition:.1s}
+.bj-btns button+button{background:linear-gradient(#ffe08a,#f0ad2e);box-shadow:0 5px 0 #96660f}
+.bj-btns button:active{transform:translateY(4px);box-shadow:0 1px 0 #0006}
+.bj-btns button:disabled{opacity:.5}
+.bj-conf{position:absolute;top:-12px;width:8px;height:14px;pointer-events:none;animation:bjFall 2.2s ease-in forwards}
+@keyframes bjDeal{from{opacity:0;transform:translate(140px,-160px) rotate(40deg) scale(.6)}}
+@keyframes bjFlip{from{transform:rotateY(90deg) scale(1.1)}}
+@keyframes bjPop{from{opacity:0;transform:scale(.3)}}
+@keyframes bjGlow{50%{box-shadow:0 0 26px #7dff6b66}}
+@keyframes bjFall{to{transform:translateY(560px) rotate(720deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){#bjParty *{animation:none!important}.bj-conf{display:none}}`;
+    document.head.appendChild(st);
+  }
+  // Animujemy tylko karty, których jeszcze nie było na stole.
+  const prev = box.bjPrev || { mine: 0, opp: 0, shown: false };
+  const card = (n, anim, i) => {
+    const suit = '♠♥♣♦'[Math.floor(n / 13)] + '︎', rank = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][n % 13];
+    return '<span class="bj-card' + (Math.floor(n / 13) % 2 ? ' red' : '') + (anim ? ' ' + anim : '') + '" style="animation-delay:' + i * .12 + 's"><i>' + rank + '</i><em>' + suit + '</em></span>';
+  };
   const sum = c => { let s = 0, a = 0; c.forEach(n => { const k = n % 13 + 1; if (k === 1) { a++; s += 11; } else s += Math.min(k, 10); }); while (s > 21 && a--) s -= 10; return s; };
   const opp = esc((g.players.find(p => p.id == r.opp_id) || {}).username || 'Przeciwnik');
-  const back = '<span style="display:inline-block;background:#1f4a3a;border-radius:8px;padding:16px 10px;margin:3px;min-width:44px;font-size:20px">?</span>';
-  const html = '<div class="mut">🃏 Blackjack · pula ' + g.pot + ' PLN*</div>' +
-    '<h3>' + opp + (r.opp ? ': ' + sum(r.opp) : '') + '</h3><div>' + (r.opp ? r.opp.map(card).join('') : back.repeat(r.opp_count)) + '</div>' +
-    '<h3>Ty: ' + sum(r.mine) + '</h3><div>' + r.mine.map(card).join('') + '</div>' +
-    '<p><b>' + (r.finished ? ['Przegrana', 'Remis', 'Wygrana!'][r.result] : r.my_turn ? 'Twój ruch' : 'Ruch gracza ' + opp + '…') + '</b></p>' +
-    (r.my_turn ? '<button class="btn" data-bj="hit">Dobierz</button> <button class="btn ghost" data-bj="stand">Pasuję</button> ' : '') +
+  const oppCards = r.opp
+    ? r.opp.map((n, i) => card(n, prev.shown ? '' : 'flip', i)).join('')
+    : Array.from({ length: r.opp_count }, (_, i) => '<span class="bj-card back' + (i >= prev.opp ? ' deal' : '') + '" style="animation-delay:' + i * .12 + 's"><em>A</em></span>').join('');
+  const myCards = r.mine.map((n, i) => card(n, i >= prev.mine ? 'deal' : '', i)).join('');
+  const seat = (name, total, cards, on) => '<div class="bj-seat' + (on ? ' on' : '') + '"><div class="bj-name">' + name + '<span class="bj-sum">' + total + '</span></div><div class="bj-hand">' + cards + '</div></div>';
+  const html = '<span class="bj-pot">🃏 Pula ' + g.pot + ' PLN*</span>' +
+    seat(opp, r.opp ? sum(r.opp) : '?', oppCards, !r.finished && !r.my_turn) +
+    seat('Ty', sum(r.mine), myCards, r.my_turn) +
+    '<div class="bj-msg' + (r.finished ? ' end r' + r.result : '') + '">' + (r.finished ? ['Przegrana', 'Remis', 'Wygrana! 🏆'][r.result] : r.my_turn ? 'Twój ruch' : 'Ruch gracza ' + opp + '…') + '</div>' +
+    (r.my_turn ? '<div class="bj-btns"><button type="button" data-bj="hit">➕ Dobierz</button><button type="button" data-bj="stand">✋ Pasuję</button></div>' : '') +
     '<p><button class="btn ghost sm" id="lv" data-leave>Opuść grę</button></p>';
-  if (box.dataset.html !== html) {
-    box.dataset.html = html; box.innerHTML = html;
-    box.querySelectorAll('[data-bj]').forEach(b => b.onclick = () => { b.disabled = true; bjParty(id, tok, g, b.dataset.bj); });
+  if (box.dataset.html !== html.replace(/ (deal|flip)\b/g, '')) {
+    box.dataset.html = html.replace(/ (deal|flip)\b/g, '');
+    const fresh = r.mine.length > prev.mine || r.opp_count > prev.opp || (r.opp && !prev.shown);
+    box.innerHTML = html;
+    box.bjPrev = { mine: r.mine.length, opp: r.opp_count, shown: !!r.opp };
+    if (fresh) sfx('click');
+    box.querySelectorAll('[data-bj]').forEach(b => b.onclick = () => { box.querySelectorAll('[data-bj]').forEach(x => x.disabled = true); box.dataset.html = ''; bjParty(id, tok, g, b.dataset.bj); });
+    if (r.finished && r.result === 2 && !prev.shown) {
+      box.style.position = 'relative';
+      for (let i = 0; i < 60; i++) {
+        const c = document.createElement('span'); c.className = 'bj-conf';
+        c.style.cssText = 'left:' + Math.random() * 100 + '%;background:hsl(' + Math.random() * 360 + ' 90% 60%);animation-delay:' + (.5 + Math.random()) + 's';
+        box.appendChild(c); setTimeout(() => c.remove(), 4000);
+      }
+    }
   }
   // Po pokazaniu kart wynik trafia do pokoju, a pokój rozlicza pulę.
   if (r.finished && !box.dataset.sent) {
     box.dataset.sent = '1';
-    setTimeout(() => { if (curGame === id) pvpCtx(id, tok).pvp.submit(r.result); }, 3000);
+    setTimeout(() => { if (curGame === id) pvpCtx(id, tok).pvp.submit(r.result); }, 4000);
   }
 }
 
