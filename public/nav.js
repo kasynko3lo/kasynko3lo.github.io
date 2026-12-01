@@ -37,7 +37,8 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.4a2.7 2.7 0 1 1 3.7 2.5c-.7.3-1.1.9-1.1 1.7M12 17.2h.01"/>',
     medal: '<circle cx="12" cy="14.5" r="5.5"/><path d="M8.6 10L6 3h4.2l1.8 4.2M15.4 10L18 3h-4.2L12 7.2"/><path d="M12 12l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2L8.8 14.3 11 14z"/>',
-    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>'; }
 
@@ -53,7 +54,7 @@
     return li(icon, label, IDX ? '#' : 'index.html', 'data-act="cat:' + val + '"', false, IDX && active);
   }
   function tab(icon, label, t, badge, active) {
-    return li(icon, label, 'duel.html', 'data-act="tab:' + t + '" data-tab="' + t + '"', badge, !IDX && active);
+    return li(icon, label, 'duel.html', 'data-act="tab:' + t + '" data-tab="' + t + '"', badge, PAGE === 'duel' && active);
   }
   var list =
     '<p class="ai-cap"><span>Gry</span></p>' +
@@ -71,6 +72,7 @@
     (IDX ? li('trophy', 'Rankingi', '#rankings', 'data-sec="rank"') : tab('trophy', 'Rankingi', 'rank')) +
     tab('clock', 'Historia bitew', 'hist') +
     tab('user', 'Profil', 'prof') +
+    li('bag', 'Sklep', 'shop.html', '', false, PAGE === 'shop') +
     tab('help', 'Pomoc', 'rep');
 
   var sound = IDX
@@ -125,7 +127,7 @@
     '<nav class="ai-bottom" aria-label="Szybka nawigacja">' +
       '<button type="button" id="aiMenuBtn">' + ic('menu') + '<span>Menu</span></button>' +
       '<a data-bn="games" class="' + (IDX ? 'on' : '') + '" href="index.html">' + ic('grid') + '<span>Gry</span></a>' +
-      '<a data-bn="battles" class="' + (IDX ? '' : 'on') + '" href="duel.html" data-act="tab:play">' + ic('swords') + '<span>Bitwy</span></a>' +
+      '<a data-bn="battles" class="' + (PAGE === 'duel' ? 'on' : '') + '" href="duel.html" data-act="tab:play">' + ic('swords') + '<span>Bitwy</span></a>' +
       '<button type="button" id="aiAchBtn">' + ic('medal') + '<span>Osiągnięcia</span></button>' +
       (IDX ? '<a data-bn="rank" href="#rankings">' + ic('trophy') + '<span>Rankingi</span></a>'
            : '<a data-bn="rank" href="duel.html" data-act="tab:rank">' + ic('trophy') + '<span>Rankingi</span></a>') +
@@ -223,7 +225,7 @@
   side.addEventListener('click', function (e) { act(e); if (e.target.closest('a')) setOpen(false); });
   document.querySelector('.ai-bottom').addEventListener('click', act);
 
-  // Menu profilu: na stronie gier obsługuje je skrypt strony, na Bitwach robimy to tutaj.
+  // Menu profilu: na stronie gier obsługuje je skrypt strony, na Bitwach (i w Sklepie) robimy to tutaj.
   if (!IDX) {
     var tg = $('settingsToggle'), mn = $('settingsMenu');
     var close = function () { mn.hidden = true; tg.setAttribute('aria-expanded', 'false'); };
@@ -488,7 +490,7 @@
   paintLevel();
   $('settingsToggle').addEventListener('click', paintLevel);
 
-  // Wywoływane przez duel.js (profil, aktywna zakładka, odznaka znajomych).
+  // Wywoływane przez duel.js i shop.html (profil, aktywna zakładka, odznaka znajomych).
   window.AstraNav = {
     cat: goCat,
     achievements: openAch,
