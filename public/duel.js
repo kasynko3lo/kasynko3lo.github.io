@@ -497,6 +497,22 @@ function confirmModal(title, text, yes, no) {
   });
 }
 
+// Okienko z wynikiem w stylu Stake: mnożnik i kwota. payout = 0 oznacza przegraną.
+const resultShown = new Set();
+function showResult(stake, payout) {
+  const old = document.getElementById('resultPop'); if (old) old.remove();
+  const won = payout > 0, col = won ? '#00e701' : '#ed4163';
+  const o = document.createElement('div'); o.id = 'resultPop';
+  o.setAttribute('role', 'status');
+  o.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:100002;min-width:200px;padding:18px 28px;text-align:center;background:#1a2c38;border:4px solid ' + col + ';border-radius:10px;box-shadow:0 20px 60px #000c;color:#fff;cursor:pointer';
+  o.innerHTML = '<div style="font-size:34px;font-weight:900;color:' + col + '">' + (won ? (payout / stake).toFixed(2) : '0.00') + '×</div>' +
+    '<div style="height:2px;background:#2f4553;margin:10px auto;width:60px"></div>' +
+    '<div style="font-size:18px;font-weight:800;color:' + col + '">' + (won ? 'Wygrałeś ' + payout : 'Przegrałeś ' + stake) + ' PLN*</div>';
+  o.onclick = () => o.remove();
+  document.body.appendChild(o);
+  setTimeout(() => o.remove(), 4000);
+}
+
 async function leaveRoom(id) {
   if (leaving || !id) return;
   const g = lastG, playing = !!(g && g.status == 'active' && g.state && g.state.phase == 'play');
@@ -513,6 +529,7 @@ async function leaveRoom(id) {
   if (err && !/forbidden|not_found|no_game|not found/i.test((err && err.message) || '')) { toast(errMsg(err), 1); return openGame(id); }
   try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {}
   go('play');
+  if (playing && !err && g.stake > 0) showResult(g.stake, 0); // poddanie meczu = przegrana stawka
 }
 document.addEventListener('click', e => {
   const b = e.target && e.target.closest && e.target.closest('[data-leave]');
@@ -627,6 +644,12 @@ async function showGame(id) {
   if (g.status == 'finished') {
     const win = g.players.filter(p => p.result == 'win'), iWon = meP.result == 'win', gain = win.length ? Math.floor(g.pot / win.length) - g.stake : 0;
     h += '<h2 class="' + (iWon ? 'win' : 'lose') + '">' + (iWon ? 'Wygrana! +' + gain : 'Przegrana −' + g.stake) + ' PLN*' + (win.length > 1 ? ' (remis, pula dzielona)' : '') + '</h2><p class="mut">Zwycięża: ' + win.map(p => esc(p.username)).join(', ') + '</p><p><button class="btn" id="rm">🔁 ' + (S.rematch_id ? 'Dołącz do rewanżu' : 'Rewanż') + '</button> <button class="btn ghost" id="bk">Wróć do lobby</button></p>';
+  }
+  // Okienko z wynikiem pokazujemy raz na zakończoną grę (każdy gracz widzi swój wynik).
+  if (g.status == 'finished' && meP.result && g.stake > 0 && !resultShown.has(id) && g.players.some(p => p.result == 'win')) {
+    resultShown.add(id);
+    const winners = g.players.filter(p => p.result == 'win').length;
+    showResult(g.stake, meP.result == 'win' ? Math.floor(g.pot / winners) : 0);
   }
   if (g.status == 'cancelled') h += '<p>Pokój zamknięty, stawki zwrócone.</p><button class="btn" id="bk">Wróć</button>';
   v.innerHTML = h + '</div>' + (g.status == 'waiting' ? '<div id="invBox" class="card"><h3>👥 Zaproś znajomych</h3><p class="mut">Ładowanie znajomych…</p></div>' : '');
