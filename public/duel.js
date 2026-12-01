@@ -224,7 +224,7 @@ async function playView() {
     '<p class="mode-count">Wszystkie gry: ' + (window.Arena ? Arena.GAMES.length : 0) + ' (przewiń w dół)</p><div class="mode-grid">' + modeCards() + '</div>' +
     '<div class="lobby-grid"><div class="card create-card"><span class="eyebrow">NOWA ROZGRYWKA</span><h3>Stwórz bitwę</h3><p class="mut">Wybierz stawkę i sposób wyboru trybu, a potem wyślij kod pokoju znajomemu.</p><label class="chk"><input type="checkbox" id="pb"> Pokój publiczny (widoczny na liście dla wszystkich)</label><label>Maks. liczba graczy<select id="mp"><option value="2">2 graczy</option><option value="3">3 graczy</option><option value="4">4 graczy</option></select></label><label>Wybór trybu gry<select id="mt"><option value="vote">Głosowanie: obaj musicie zgodzić się na tryb</option><option value="draft">Draft: na zmianę usuwacie tryby, ostatni zostaje</option></select></label><label>Liczba gier w serii<select id="ng"><option value="1">1 gra</option><option value="3">Best of 3 (do 2 wygranych)</option><option value="5">Best of 5 (do 3 wygranych)</option><option value="7">Best of 7 (do 4 wygranych)</option></select></label><label>Stawka w PLN* (jednorazowo, pula dla zwycięzcy serii)<input id="st" type="number" min="0" max="100000" value="50"></label><div class="stake-presets"><button type="button" data-stake="0">0</button><button type="button" data-stake="25">25</button><button type="button" data-stake="50">50</button><button type="button" data-stake="100">100</button><button type="button" data-stake="250">250</button></div><button class="btn" id="cg">＋ Utwórz pokój</button></div>' +
     '<div class="card join-card"><span class="eyebrow">MASZ KOD ZAPROSZENIA?</span><h3>Dołącz do bitwy</h3><p class="mut">Wpisz kod otrzymany od drugiego gracza.</p><label>Kod pokoju<input id="jc" maxlength="5" autocapitalize="characters" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.18em;font-weight:900;font-size:20px"></label><button class="btn ghost" id="jg">Dołącz do pokoju →</button></div></div>' +
-    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + cosmeticTags(r, 'battle') + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '" data-ps="' + (+r.stake || 0) + '"' + (prof && r.stake > prof.balance ? ' disabled title="Za mało salda">Brak środków' : '>Dołącz →') + '</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
+    '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '" data-ps="' + (+r.stake || 0) + '"' + (prof && r.stake > prof.balance ? ' disabled title="Za mało salda">Brak środków' : '>Dołącz →') + '</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
     '<div class="card open-card"><div class="section-head"><div><span class="eyebrow">TWOJE ROZGRYWKI</span><h3>Aktywne bitwy</h3></div><span class="live-count">' + (open ? open.length : 0) + ' aktywne</span></div>' + (open && open.length ? open.map(g => '<div class="row lobby-row"><span><b>🎲 ' + esc(g.room_code) + '</b><small>' + g.stake + ' PLN* · ' + (g.status == 'waiting' ? 'oczekuje na gracza' : 'bitwa w toku') + '</small></span><button class="btn sm" data-g="' + g.id + '">Otwórz →</button></div>').join('') : '<p class="mut empty-state">Nie masz aktywnych bitew. Stwórz pokój i zaproś znajomego!</p>') + '</div>';
   v.querySelectorAll('[data-mode]').forEach(card => {
     const run = () => {
@@ -556,7 +556,7 @@ async function showGame(id) {
   }
   if (leaving) return;
   if (seq !== showSeq || curGame !== id) return;
-  await Promise.all([loadAv(g.players.map(p => p.username)), loadPlayerLooks(g.players)]);
+  await loadAv(g.players.map(p => p.username));
   if (seq !== showSeq || curGame !== id) return; // odrzuć spóźnioną, nieaktualną odpowiedź
   const v = $('#view'); if (!v) return;
   lastG = g;
@@ -617,7 +617,7 @@ async function showGame(id) {
   const games = +g.games || 1, rounds = +g.rounds || 0, sw = S.series || {};
   const seriesTxt = (games > 1 ? ' · seria best of ' + games + (g.status == 'active' || g.status == 'finished' ? ' (gra ' + Math.min(g.game_no || 1, games) + '/' + games + ': ' + g.players.map(p => esc(p.username) + ' ' + (sw[p.id] || 0)).join(' – ') + ')' : '') : '') + (rounds ? ' · rundy: ' + rounds : '');
   let h = '<div class="card center"><div class="mut">' + title + ' · pula ' + g.pot + ' PLN* · ' + n + '/' + g.max + ' graczy' + seriesTxt + '</div><div class="code">' + esc(g.code) + '</div>' +
-    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big ' + cosmeticAvatarClass(p) + '">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b>' + cosmeticTags(p, 'battle') + '<div class="dice">' + sub(p) + '</div>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<div style="display:block;position:static;clear:both;margin-top:8px"><button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '">✖ Wyrzuć</button></div>' : '') + '</div>').join('') + '</div>';
+    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b><div class="dice">' + sub(p) + '</div>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<div style="display:block;position:static;clear:both;margin-top:8px"><button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '">✖ Wyrzuć</button></div>' : '') + '</div>').join('') + '</div>';
   if (g.status == 'waiting') {
     h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
       (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv" data-leave>Opuść pokój (zwrot stawki)</button>';
@@ -699,9 +699,9 @@ async function rankView() {
     const { data, error } = await sb.from('leaderboard').select('*').order(k, { ascending: false }).limit(5);
     if (!$('#rk_' + k)) return;
     if (error) { $('#rk_' + k).innerHTML = '<p class="lose">Błąd</p>'; return; }
-    await Promise.all([loadAv(data.map(r => r.username)), loadPlayerLooks(data)]);
+    await loadAv(data.map(r => r.username));
     if (!$('#rk_' + k)) return;
-    $('#rk_' + k).innerHTML = data.length ? data.map((r, i) => '<div class="rk-row' + (i < 3 ? ' top top' + (i + 1) : '') + (prof && r.username == prof.username ? ' me' : '') + '"><span class="rk-pos">' + (medal[i] || i + 1) + '</span><span class="av rk-av ' + cosmeticAvatarClass(r) + '">' + avH(r) + '</span><b class="rk-name">' + esc(r.username) + (prof && r.username == prof.username ? '<small>TY</small>' : '') + '</b><span class="rk-cosmetics">' + cosmeticTags(r, 'rank') + '</span><span class="rk-val ' + (k == 'casino_profit' ? (r[k] < 0 ? 'neg' : r[k] > 0 ? 'pos' : '') : '') + '">' + fmt(r[k], k) + ' <small>' + unit + '</small></span></div>').join('') : '<p class="mut">Brak danych.</p>';
+    $('#rk_' + k).innerHTML = data.length ? data.map((r, i) => '<div class="rk-row' + (i < 3 ? ' top top' + (i + 1) : '') + (prof && r.username == prof.username ? ' me' : '') + '"><span class="rk-pos">' + (medal[i] || i + 1) + '</span><span class="av rk-av">' + avH(r) + '</span><b class="rk-name">' + esc(r.username) + (prof && r.username == prof.username ? '<small>TY</small>' : '') + '</b><span class="rk-val ' + (k == 'casino_profit' ? (r[k] < 0 ? 'neg' : r[k] > 0 ? 'pos' : '') : '') + '">' + fmt(r[k], k) + ' <small>' + unit + '</small></span></div>').join('') : '<p class="mut">Brak danych.</p>';
   }));
 }
 
@@ -803,55 +803,10 @@ async function loadAdm(names) {
 }
 // FIX: krótki, niełamiący się znacznik ADM (bez doklejonej spacji i cienia, które rozpychały okno)
 const admTag = n => ADM.has(n) ? '<span class="adm-tag">ADM</span>' : '';
-(() => { const s = document.createElement('style'); s.textContent = '.astra-cosmetic-badge,.astra-cosmetic-title{display:inline-flex;align-items:center;gap:3px;margin:3px 3px 0;padding:3px 7px;border:1px solid #00e70155;border-radius:999px;background:#102117;color:#b9ffc9;font-size:10px;font-weight:800;white-space:nowrap}.astra-cosmetic-title{border-color:#d6a74366;background:#211b0d;color:#ffe4a0}'+
-  '.adm-tag{display:inline-block;flex:none;padding:0 5px;margin-right:4px;border-radius:4px;background:#c58a27;color:#241600;font-size:9px;line-height:14px;font-weight:900;white-space:nowrap;vertical-align:middle;align-self:center;width:auto;margin-right:0}' +
+(() => { const s = document.createElement('style'); s.textContent = '.adm-tag{display:inline-block;flex:none;padding:0 5px;margin-right:4px;border-radius:4px;background:#c58a27;color:#241600;font-size:9px;line-height:14px;font-weight:900;white-space:nowrap;vertical-align:middle;align-self:center;width:auto;margin-right:0}' +
   '.lobby-row b{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;flex-wrap:wrap}.lobby-row b .av{flex:none}'+
   '.vs .pl{display:flex!important;flex-direction:column;align-items:center;gap:8px}.vs .pl>b{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}.vs .pl [data-kick]{position:static!important;transform:none!important;float:none!important;margin:10px 0 0!important}'; document.head.appendChild(s); })();
 const AVU = {};
-const PLAYER_LOOKS = {};
-async function loadPlayerLooks(players) {
-  const ids = [...new Set((players || []).map(p => p && p.id).filter(Boolean).map(String))].filter(id => !(id in PLAYER_LOOKS));
-  if (!ids.length) return;
-  ids.forEach(id => PLAYER_LOOKS[id] = null);
-  try {
-    const { data, error } = await sb.from('user_cosmetics').select('*').in('user_id', ids);
-    if (error || !data) return;
-    const equipped = [...new Set(data.flatMap(row => ['frame','bg','title','badge'].map(k => row[k]).filter(Boolean)))];
-    let itemMap = {};
-    if (equipped.length) {
-      const q = await sb.from('shop_items').select('id,name,emoji,kind').in('id', equipped);
-      if (!q.error) itemMap = Object.fromEntries((q.data || []).map(i => [i.id, i]));
-    }
-    data.forEach(row => {
-      const look = { ...row };
-      for (const k of ['frame','bg','title','badge']) {
-        const item = itemMap[row[k]];
-        if (item) { look[k + '_name'] = item.name; look[k + '_emoji'] = item.emoji; look[k + '_class'] = row[k]; }
-      }
-      PLAYER_LOOKS[String(row.user_id)] = look;
-    });
-  } catch (_) {}
-}
-// Dodatki profilu: wyświetlamy je, jeśli API pokoju/rankingu zwróci wyposażenie gracza.
-// Nie podstawiamy fikcyjnych przedmiotów ani nie zmieniamy logiki rozgrywki.
-function cosmeticTags(o, place) {
-  if (!o) return '';
-  const c = o.cosmetics || PLAYER_LOOKS[String(o.id)] || {};
-  const badge = o.badge_name || c.badge_name || o.equipped_badge_name || (o.badge && typeof o.badge === 'object' ? o.badge.name : '');
-  const badgeEmoji = o.badge_emoji || c.badge_emoji || o.equipped_badge_emoji || (o.badge && typeof o.badge === 'object' ? o.badge.emoji : '🏅');
-  const title = o.title_name || c.title_name || o.equipped_title_name || (o.title && typeof o.title === 'object' ? o.title.name : '');
-  const titleEmoji = o.title_emoji || c.title_emoji || o.equipped_title_emoji || (o.title && typeof o.title === 'object' ? o.title.emoji : '');
-  const showBadge = !!(badge || c.badge_name) && (place === 'battle' || place === 'rank');
-  const showTitle = !!(title || c.title_name) && place === 'rank';
-  return (showBadge ? '<span class="astra-cosmetic-badge">' + esc(badgeEmoji || '🏅') + ' ' + esc(badge) + '</span>' : '') +
-    (showTitle ? '<span class="astra-cosmetic-title">' + esc(titleEmoji) + ' ' + esc(title) + '</span>' : '');
-}
-function cosmeticAvatarClass(o) {
-  const c = o && (o.cosmetics || PLAYER_LOOKS[String(o.id)] || {});
-  const bg = o && (o.bg_class || c.bg_class || o.equipped_bg_class);
-  const frame = o && (o.frame_class || c.frame_class || o.equipped_frame_class);
-  return [bg, frame].filter(x => /^[a-z0-9_-]+$/i.test(String(x || ''))).join(' ');
-}
 function avH(o) {
   const u = o && AVU[o.username || o.name];
   return u ? '<img class="av-img" alt="" decoding="async" src="' + esc(u) + '">' : esc(o && o.avatar);
