@@ -262,7 +262,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n || 0).toLocaleString('pl-PL');
 const RAR = {common:'Zwykły', rare:'Rzadki', epic:'Epicki', legendary:'Legendarny'};
-const KIND = {frame:'Ramka', bg:'Tło', title:'Tytuł', crate:'Skrzynka'};
+const KIND = {frame:'Ramka', bg:'Tło', title:'Tytuł', badge:'Odznaka', crate:'Skrzynka'};
 
 let db, uid, prof = {}, items = [], drops = [], owned = new Set(), cos = {}, tab = 'crates', busy = false, opening = false;
 const byId = id => items.find(i => i.id === id);
@@ -284,6 +284,10 @@ function renderMe(){
   $('#meName').textContent = prof.username || 'Gracz';
   const t = cos.title && byId(cos.title);
   $('#meTitle').textContent = t ? `${t.emoji || ''} ${t.name}` : 'Brak tytułu';
+  const b = cos.badge && byId(cos.badge);
+  let badge = $('#meBadge');
+  if (!badge) { badge = document.createElement('span'); badge.id = 'meBadge'; badge.className = 'tag'; $('#meTitle').after(badge); }
+  badge.hidden = !b; badge.textContent = b ? `${b.emoji || '🏅'} ${b.name}` : '';
 }
 
 async function loadAll(){
@@ -292,7 +296,7 @@ async function loadAll(){
     db.from('shop_items').select('*').eq('active', true).order('sort'),
     db.from('crate_drops').select('*').order('id'),
     db.from('user_items').select('item_id'),
-    db.from('user_cosmetics').select('frame,bg,title').maybeSingle()
+    db.from('user_cosmetics').select('*').maybeSingle()
   ]);
   for (const r of [p, it, dr, ui, uc]) if (r.error) throw r.error;
   prof = p.data || {}; items = it.data || []; drops = dr.data || [];
@@ -334,12 +338,12 @@ function render(){
         <button class="btn" data-open="${esc(c.id)}" data-price="${c.price}">Otwórz za ${fmt(c.price)} PLN*</button>
       </div>`).join('')}</div>`;
   } else if (tab === 'shop'){
-    const groups = [['frame','Ramki awatara'],['bg','Tła awatara'],['title','Tytuły']];
+    const groups = [['frame','Ramki awatara'],['bg','Tła awatara'],['title','Tytuły'],['badge','Odznaki']];
     v.innerHTML = groups.map(([k, label]) => {
       const list = items.filter(i => i.kind === k);
       return `<div class="section-t">${label}</div><div class="grid">${list.map(i => {
         const has = owned.has(i.id);
-        const prev = k === 'title' ? `<div class="em">${esc(i.emoji)}</div>` :
+        const prev = (k === 'title' || k === 'badge') ? `<div class="em">${esc(i.emoji || (k === 'badge' ? '🏅' : ''))}</div>` :
           avatar(k === 'frame' ? {frame:i.id} : {bg:i.id}, 64);
         let btn;
         if (has) btn = `<button class="btn alt" disabled>Masz to</button>`;
@@ -352,7 +356,7 @@ function render(){
   } else {
     const mine = items.filter(i => owned.has(i.id) && i.kind !== 'crate');
     if (!mine.length){ v.innerHTML = `<div class="empty">Pusto. Kup coś w sklepie albo otwórz skrzynkę.</div>`; renderButtons(); return; }
-    const groups = [['frame','Ramki'],['bg','Tła'],['title','Tytuły']];
+    const groups = [['frame','Ramki'],['bg','Tła'],['title','Tytuły'],['badge','Odznaki']];
     v.innerHTML = groups.map(([k, label]) => {
       const list = mine.filter(i => i.kind === k);
       if (!list.length) return '';
@@ -360,7 +364,7 @@ function render(){
         <button class="btn ${cos[k] ? 'alt' : 'on'}" data-equip="${k}" data-item="" ${cos[k] ? '' : 'disabled'}>${cos[k] ? 'Zdejmij' : 'Nic nie założone'}</button></div>`;
       return `<div class="section-t">${label}</div><div class="grid">${none}${list.map(i => {
         const on = cos[k] === i.id;
-        const prev = k === 'title' ? `<div class="em">${esc(i.emoji)}</div>` : avatar(k === 'frame' ? {frame:i.id} : {bg:i.id}, 64);
+        const prev = (k === 'title' || k === 'badge') ? `<div class="em">${esc(i.emoji)}</div>` : avatar(k === 'frame' ? {frame:i.id} : {bg:i.id}, 64);
         return `<div class="${rarityCard(i)}">${prev}<h3>${esc(i.name)}</h3>
           <span class="rar ${i.rarity}">${RAR[i.rarity]}</span>
           <p>Duplikat ze skrzynki: +${fmt(i.sell)} PLN*</p>
@@ -469,7 +473,9 @@ document.addEventListener('click', e => {
     if (!data || !data.user){ $('#gate').hidden = false; return; }
     uid = data.user.id;
     $('#app').hidden = false;
+    if (location.hash === '#inventory' || location.hash === '#ekwipunek') tab = 'inv';
     await loadAll();
+    document.querySelectorAll('.tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   } catch(e){ $('#gate').hidden = false; $('#gate').textContent = errMsg(e); }
 })();
 })();
