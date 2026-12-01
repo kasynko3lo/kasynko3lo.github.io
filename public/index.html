@@ -1,60 +1,6 @@
 <!DOCTYPE html><html lang="pl"><head><script src="hideurl.js" data-page="index"></script><script>try{for(var k in localStorage)if(/^sb-.*-auth-token$/.test(k)&&localStorage.getItem(k)){document.documentElement.className+=" has-sess";break}}catch(e){}</script><meta charset="utf-8"><script src="pwa.js" data-page="index"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no"><meta name="theme-color" content="#0f212e"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; media-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"><meta name="referrer" content="no-referrer"><meta name="description" content="ASTRA BATTLE: 15 gier za wirtualne PLN, bez wpłat i wypłat."><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>ASTRA BATTLE</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Figtree:wght@500;600;700;800&display=swap">
 <style>
-/* === CASINO PREMIUM (bez blackjacka i ruletki) === */
-#st:not([data-g=blackjack]):not([data-g=roulette]){box-shadow:inset 0 0 0 3px #3b2610,inset 0 0 0 5px #d9b45a,inset 0 0 90px #000c}
-@keyframes lamp{50%{border-color:#ff4d6d;filter:drop-shadow(0 0 6px #ff4d6d)}}
-@keyframes gemPop{0%{transform:scale(.4) rotate(-20deg)}60%{transform:scale(1.25)}}
-@keyframes bomb{0%{transform:scale(1)}30%{transform:scale(1.35);filter:brightness(2.2)}100%{transform:scale(1)}}
-@keyframes foil{0%{background-position:-120% 0}100%{background-position:220% 0}}
-@keyframes diceShake{0%{transform:translate(0,0) rotate(0)}25%{transform:translate(-5px,3px) rotate(-6deg)}50%{transform:translate(4px,-4px) rotate(5deg)}75%{transform:translate(-3px,-2px) rotate(-3deg)}}
-@keyframes reelRoll{from{transform:translateY(-35%)}to{transform:translateY(35%)}}
-@keyframes crainFall{to{transform:translateY(112vh) rotate(540deg)}}
-@keyframes ballDrop{0%{transform:translateY(-30px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
-
-/* wygrana: złota plansza + deszcz monet */
-.pop.pw{background:linear-gradient(145deg,#2c1f00,#0f212e);border-color:#ffd04a;color:#ffd04a;text-shadow:0 0 22px #ffd04a;box-shadow:0 0 70px #ffd04a77}
-.crain{position:fixed;inset:0;pointer-events:none;z-index:30;overflow:hidden}
-.crain i{position:absolute;top:-40px;font-style:normal;filter:drop-shadow(0 4px 6px #0008);animation:crainFall linear forwards}
-
-/* SLOTY: automat z lampkami */
-#st[data-g=slots] .row{background:linear-gradient(#5a1a7a,#2a0a45);border:6px solid #ffd04a;border-radius:26px;box-shadow:0 0 0 4px #7a4a00,0 0 70px #b055ffaa,inset 0 0 40px #000}
-#st[data-g=slots] .row:before{content:"";position:absolute;inset:-14px;border:6px dotted #ffe27a;border-radius:36px;pointer-events:none;animation:lamp .7s steps(1) infinite}
-#st[data-g=slots] .reel{background:linear-gradient(#b9b29c,#fffdf4 18%,#fffdf4 82%,#b9b29c);overflow:hidden}
-#st[data-g=slots] .reel.sp span{animation:reelRoll .09s linear infinite;filter:blur(3px)}
-#st[data-g=slots] .reel.win span:nth-child(2){animation:gemPop .5s}
-
-/* MONETA: 3D, złoty rant, cień */
-#st[data-g=coin]{perspective:900px}
-#st[data-g=coin] .coin{transform-style:preserve-3d;transition:transform 1.8s cubic-bezier(.2,.8,.25,1);border:10px solid #e0a82e;background:conic-gradient(#fff3b8,#e0a82e,#fff3b8,#b9801a,#fff3b8);box-shadow:inset 0 0 0 6px #fff3b866,0 0 80px #ffc85788,0 30px 30px -10px #000c}
-
-/* KOŁO FORTUNY: lampki na obwodzie */
-.wof:before{content:"";position:absolute;inset:-16px;border-radius:50%;border:6px dotted #ffe27a;animation:lamp .7s steps(1) infinite;pointer-events:none}
-.wofp{animation:gemPop 1.2s infinite alternate}
-
-/* KUBKI: sukno i czerwone kubki */
-#st[data-g=cups]{background:radial-gradient(ellipse at 50% 70%,#1b7d57,#0a3a28 75%)}
-.cup u{background:linear-gradient(90deg,#7a0f1d,#e0334a 45%,#6b0d19);box-shadow:inset 0 8px 0 #ffffff33}
-.cup:not(:disabled):hover{filter:brightness(1.25)}
-.cup b{background:radial-gradient(circle at 35% 30%,#fff,#ddd 60%,#999)}
-
-/* MINES / WIEŻA: efekty kafelków */
-.mt2.ok,.tt.ok{animation:gemPop .35s;box-shadow:0 0 22px #00e70099}
-.mt2.bad,.tt.bad{animation:bomb .5s;box-shadow:0 0 26px #ed4163}
-
-/* PLINKO / KENO */
-.ball{box-shadow:0 0 22px #00e701,0 0 60px #00e70088}
-.board i{box-shadow:0 0 14px #8fb4ff,0 0 26px #5b8cff66}
-.g8 .c.dr,.g8 .c.ok{animation:ballDrop .3s}
-
-/* ZDRAPKA: złota folia */
-.sc{background:linear-gradient(110deg,#c9922a 30%,#fff0b0 45%,#c9922a 60%) 0 0/250% 100%;color:#5a3a00;animation:foil 3s linear infinite}
-.sc.op{animation:flp .35s;background:linear-gradient(145deg,#1f3b4d,#12232f);color:#fff}
-
-/* KOŚCI / POJEDYNEK / SIÓDEMKA */
-#st[data-g=dice],#st[data-g=seven],#st[data-g=duel]{background:radial-gradient(ellipse at 50% 60%,#1b7d57,#0a3a28 75%)}
-.dd.rolling{animation:diceShake .12s infinite}
-.dd{text-shadow:0 8px 18px #000b,0 0 30px #fff3}
 :root{--bg:#070b09;--p:#101813;--p2:#15221a;--ln:#263d2e;--ac:#ffc857;--vi:#00e701;--tx:#f3f8f3;--mu:#9aa99d;--ok:#00e701;--no:#ff5d7a;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:calc(76px + env(safe-area-inset-top,0px))}
 *,*:before,*:after{box-sizing:inherit}
@@ -440,6 +386,59 @@ header.site-head .settings-trigger{width:42px;height:42px;padding:0}
 .rtable .rc.hit{box-shadow:0 0 16px 3px #ffd76a,0 5px 0 var(--edge,#0000)}
 .rtable .rc{display:flex;flex-direction:row;align-items:center;justify-content:center;width:auto;height:auto;margin:0;line-height:1}
 .rtable .rc.dz{margin-top:4px}
+  /* === REALISTIC CASINO PACK (bez ruletki i blackjacka) === */
+@keyframes marq{50%{opacity:.5}}
+/* filc i drewniana bandera na stołach */
+#panel #st[data-g=hilo],#panel #st[data-g=dice],#panel #st[data-g=seven],#panel #st[data-g=duel],#panel #st[data-g=cups]{background:radial-gradient(ellipse at 50% 40%,#1e8a5e,#0d4d34 62%,#082a1e),repeating-linear-gradient(45deg,#ffffff06 0 2px,transparent 2px 4px);border:12px solid #4a2a12;box-shadow:inset 0 0 0 2px #d9b45a,inset 0 0 70px #000c,0 0 0 2px #1d0f05}
+
+/* SLOTY: automat z chromem i szybą */
+#panel #st[data-g=slots]{background:radial-gradient(circle at 50% 40%,#7a1d1d,#2a0707 80%)}
+#st[data-g=slots]:after{content:"★ ASTRA SLOTS ★";position:absolute;top:12px;left:0;right:0;text-align:center;font:800 14px Figtree,sans-serif;letter-spacing:.35em;color:#ffd04a;text-shadow:0 0 14px #ff9a00;animation:marq 1.2s steps(1) infinite;pointer-events:none}
+#st[data-g=slots] .row{margin-top:26px;padding:22px 18px;background:linear-gradient(#e8e8ee,#8c8c99 12%,#3a3a44 50%,#8c8c99 88%,#e8e8ee);border:8px solid #d9b45a;border-radius:20px;box-shadow:0 0 0 4px #5a3a00,0 0 60px #ff9a0066,inset 0 0 24px #000}
+#st[data-g=slots] .reel{position:relative;width:100px;border:3px solid #111;border-radius:8px;background:linear-gradient(#cfcfcf,#fff 14%,#fff 86%,#cfcfcf);box-shadow:inset 0 22px 24px #0007,inset 0 -22px 24px #0007}
+#st[data-g=slots] .reel:after{content:"";position:absolute;inset:0;border-radius:5px;background:linear-gradient(105deg,#fff6,#fff0 40%);pointer-events:none}
+
+/* MONETA: złota, z rantem i cieniem */
+#panel #st[data-g=coin]{background:radial-gradient(ellipse at 50% 100%,#3b2610,#0b0704 75%)}
+#st[data-g=coin]:after{content:"";position:absolute;left:50%;bottom:12%;width:150px;height:20px;margin-left:-75px;border-radius:50%;background:#000a;filter:blur(8px);pointer-events:none}
+#st[data-g=coin] .coin{position:relative;width:180px;height:180px;font-size:64px;border:0;color:#7a4f06;text-shadow:0 2px 0 #fff7,0 -2px 0 #0004;background:radial-gradient(circle at 32% 28%,#fff6c4,#f2c744 38%,#b9801a 72%,#7a520c);box-shadow:inset 0 0 0 8px #d9a62e,inset 0 0 0 11px #fff3b866,inset 0 0 0 20px #b9801a,inset 0 0 0 22px #ffe58a88,0 30px 40px -12px #000,0 0 60px #ffc85755}
+#st[data-g=coin] .coin:before{content:"";position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(#0000 0 3deg,#0003 3deg 6deg);-webkit-mask:radial-gradient(circle,#0000 86%,#000 88%);mask:radial-gradient(circle,#0000 86%,#000 88%)}
+
+/* KOŚCI: czerwone kasynowe kości (dice/siódemka/pojedynek) */
+.dd{display:flex;gap:16px;justify-content:center;font-size:0;line-height:0;letter-spacing:0}
+.die{display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center;width:68px;height:68px;padding:10px;border-radius:14px;background:linear-gradient(145deg,#ff5468,#d2182f 55%,#8e0f1f);box-shadow:inset 0 3px 0 #fff5,inset 0 -5px 0 #0004,0 12px 18px #000a}
+.die u{width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ddd 70%);box-shadow:inset 0 2px 3px #0006}
+#d2 .die{background:linear-gradient(145deg,#fff,#e2e2e2 60%,#b5b5b5);box-shadow:inset 0 3px 0 #fff,inset 0 -5px 0 #0003,0 12px 18px #000a}
+#d2 .die u{background:radial-gradient(circle at 35% 30%,#555,#000 70%)}
+
+/* WYŻEJ/NIŻEJ: prawdziwa karta z indeksami w rogach */
+.pc{position:relative;width:112px;height:160px;border-radius:12px;background:linear-gradient(160deg,#fff,#e9edf0);color:#111;font:800 24px/1 Georgia,serif;box-shadow:0 14px 28px #000a,inset 0 0 0 1px #0002;animation:dl .3s}
+.pc.r{color:#c8102e}
+.pc i{position:absolute;top:8px;left:10px;font-style:normal;text-align:center}
+.pc i.b{top:auto;left:auto;bottom:8px;right:10px;transform:rotate(180deg)}
+.pc em{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:64px}
+
+/* PLINKO: żeton kasynowy i metalowe kołki */
+#st[data-g=plinko] .ball{width:26px;height:26px;border:3px dashed #fff;background:radial-gradient(circle,#e04a4a,#a02020);box-shadow:0 5px 8px #000a}
+#st[data-g=plinko] .board i{background:radial-gradient(circle at 35% 30%,#fff,#9aa5b1 60%,#555);box-shadow:0 2px 3px #000a}
+
+/* KENO: kule jak w loterii */
+#st[data-g=keno] .g8 .c{border-radius:50%;color:#222;background:radial-gradient(circle at 35% 30%,#fff,#d8d8e0 60%,#9a9aa8);box-shadow:0 4px 0 #6b6b7a,0 8px 10px #0008}
+#st[data-g=keno] .g8 .c.sel{color:#4a2f00;background:radial-gradient(circle at 35% 30%,#fff3b8,#f2c744 55%,#b9801a);box-shadow:0 4px 0 #7a520c,0 8px 10px #0008}
+#st[data-g=keno] .g8 .c.dr{color:#8a7aa8;background:radial-gradient(circle at 35% 30%,#5a4a78,#2a1f40)}
+#st[data-g=keno] .g8 .c.ok{color:#fff;background:radial-gradient(circle at 35% 30%,#7dffb0,#0f8a4a);box-shadow:0 0 18px #00e701,0 4px 0 #06532c}
+
+/* KUBKI: plastikowe czerwone, z cieniem na suknie */
+.cups:after{content:"";position:absolute;left:0;right:0;bottom:-6px;height:18px;background:radial-gradient(ellipse,#0009,#0000 70%);pointer-events:none}
+.cup u{background:linear-gradient(90deg,#8a0f1d,#e5384f 35%,#ff7b8c 48%,#c42438 60%,#6b0d19)}
+
+/* KOŁO FORTUNY: złota obręcz, czerwony wskaźnik, stojak */
+#st[data-g=wheel] .wof{border:10px solid #d9b45a;box-shadow:0 0 0 4px #3b2610,0 0 50px #b055ff66,inset 0 0 30px #000a}
+#st[data-g=wheel] .wof:after{background:radial-gradient(circle at 35% 30%,#fff3b8,#d9b45a 60%,#7a520c);border:4px solid #3b2610}
+#st[data-g=wheel] .wofp{color:#ff2d55;text-shadow:0 0 12px #ff2d55}
+#st[data-g=wheel] .wofw:after{content:"";position:absolute;left:50%;bottom:-30px;width:120px;height:26px;margin-left:-60px;border-radius:6px 6px 0 0;background:linear-gradient(#5a3a1a,#2a1607)}
+
+@media(max-width:560px){.die{width:54px;height:54px;padding:8px}.die u{width:10px;height:10px}.pc{width:92px;height:132px}.pc em{font-size:52px}#st[data-g=coin] .coin{width:150px;height:150px}}
 </style><link rel="stylesheet" href="nav.css"></head><body><script src="nav.js" data-page="index"></script>
 <main>
 <section class="hero"><div><h1>Oryginalne gry<br>ASTRA</h1><p>Stoły, automaty i szybkie gry. Grasz wirtualnymi PLN, bez wpłat i wypłat. Zaloguj się i graj na jednym wspólnym koncie. Saldo oraz wyniki są synchronizowane z ASTRA Online.</p><div class="row" style="justify-content:flex-start"><span class="ib" style="border-color:#00e70166;color:#00e701">● Konto online aktywne</span><a class="btn ghost" href="#rankings" style="text-decoration:none">Zobacz rankingi ↓</a></div><p class="vip-info" style="margin-top:14px"><b>✦ VIP na zawsze za 20 PLN</b> — codzienny bonus +250 PLN i wyróżnienie na koncie. Link do płatności (tipply) wkrótce.</p></div><div class="planet"></div></section>
@@ -807,7 +806,7 @@ $('#b'+rt).classList.add('hit');pay(b,B[rt]);busy=0;lock(false)}};
 
 G.hilo=()=>{let c,b,mult,live=0;const nm=r=>r<11?r:'JQKA'[r-11];ct().innerHTML=BET+'<button class="go lk" id="go">Start</button><div class="row"><button class="btn" id="hi" disabled>Wyżej</button><button class="btn ghost" id="lo" disabled>Niżej</button></div>'+MSG;bindBet();
 const P=()=>[(15-c)/13,(c-1)/13];
-const paint=()=>{const[ph,pl]=P();st().innerHTML=`<div class="col"><div class="card ${c%4==1||c%4==2?'r':''}" style="width:96px;height:136px;font-size:36px">${nm(c)}${'♠♥♦♣'[c%4]}</div><b>×${mult.toFixed(2)}</b></div>`;$('#hi').disabled=!live||ph<=0;$('#lo').disabled=!live||pl<=0;$('#hi').textContent='Wyżej ≥ ×'+(.97/ph).toFixed(2);$('#lo').textContent='Niżej ≤ ×'+(pl?.97/pl:0).toFixed(2);$('#go').textContent=live?'Wypłać '+fmt(b*mult)+' PLN':'Start'};
+const paint=()=>{const[ph,pl]=P(),n=nm(c),s='♠♥♦♣'[c%4],rd=c%4==1||c%4==2?'r':'';st().innerHTML=`<div class="col"><div class="pc ${rd}"><i>${n}<br>${s}</i><em>${s}</em><i class="b">${n}<br>${s}</i></div><b>×${mult.toFixed(2)}</b></div>`;$('#hi').disabled=!live||ph<=0;$('#lo').disabled=!live||pl<=0;$('#hi').textContent='Wyżej ≥ ×'+(.97/ph).toFixed(2);$('#lo').textContent='Niżej ≤ ×'+(pl?.97/pl:0).toFixed(2);$('#go').textContent=live?'Wypłać '+fmt(b*mult)+' PLN':'Start'};
 const g=up=>{const p=P()[up?0:1],n=2+R(13);if(up?n>=c:n<=c){mult*=.97/p;c=n;beep(700);say('Dobrze!','w')}else{c=n;live=0;lock(false);paint();return pay(b,0)}paint()};
 $('#hi').onclick=()=>g(1);$('#lo').onclick=()=>g(0);
 $('#go').onclick=async()=>{if(live){live=0;lock(false);pay(b,mult);paint();return}b=await take();if(!b)return;c=2+R(13);mult=1;live=1;lock(true);$('#go').disabled=false;say('');paint()};c=7;mult=1;paint()};
@@ -874,7 +873,7 @@ const kd=e=>{const m={ArrowLeft:0,a:0,ArrowRight:1,d:1,ArrowUp:2,w:2,ArrowDown:3
 let tx,ty;st().ontouchstart=e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY};st().ontouchmove=e=>e.preventDefault();st().ontouchend=e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;if(Math.max(Math.abs(dx),Math.abs(dy))>24)mv(Math.abs(dx)>Math.abs(dy)?(dx<0?0:1):(dy<0?2:3))};
 $('#go').onclick=start;$('#fin').onclick=fin;start()};
 
-const DICE='⚀⚁⚂⚃⚄⚅',dface=n=>DICE[n-1],rollD=async(el,fin)=>{for(let i=0;i<12;i++){el.textContent=fin.map(()=>dface(1+R(6))).join(' ');sfx('tick');await sleep(60+i*12)}el.textContent=fin.map(dface).join(' ')};
+const PIP={1:[[2,2]],2:[[1,1],[3,3]],3:[[1,1],[2,2],[3,3]],4:[[1,1],[1,3],[3,1],[3,3]],5:[[1,1],[1,3],[2,2],[3,1],[3,3]],6:[[1,1],[2,1],[3,1],[1,3],[2,3],[3,3]]},die=n=>'<span class="die">'+PIP[n].map(p=>'<u style="grid-area:'+p[0]+'/'+p[1]+'"></u>').join('')+'</span>',dd=a=>a.map(die).join(''),rollD=async(el,fin)=>{el.classList.add('rolling');for(let i=0;i<12;i++){el.innerHTML=dd(fin.map(()=>1+R(6)));sfx('tick');await sleep(60+i*12)}el.classList.remove('rolling');el.innerHTML=dd(fin)};
 G.cups=()=>{const D={'Łatwe':[3,9,170],'Trudne':[4,14,120],'Ekspert':[5,20,85]};let dk='Trudne',busy=0,live=0,pos=[],ball=0,b=0,cs=[],sp=0;
 const mx=()=>(.97*D[dk][0]).toFixed(2).replace('.',',');
 ct().innerHTML=BET+'<div class="q">'+Object.keys(D).map(k=>'<button class="lk'+(k==dk?' on':'')+'" data-d="'+k+'">'+k+'</button>').join('')+'</div><button class="go lk" id="go"></button>'+MSG;bindBet();
@@ -886,11 +885,11 @@ document.querySelectorAll('[data-d]').forEach(x=>x.onclick=async()=>{if(busy)ret
 go.onclick=async()=>{if(busy)return;b=await take();if(!b)return;busy=1;lock(true);const [n,sw,ms]=D[dk];cs.forEach(c=>{c.disabled=true;delete c.dataset.b;c.style.transitionDuration=ms*1.8*.8/1000+'s'});ball=R(n);cs[ball].dataset.b=1;say('Śledź kubek z piłką');sfx('go');sh(true);await sleep(380);sh(false);await sleep(220);for(let k=0;k<sw;k++){const a=R(n),c=(a+1+R(n-1))%n;[pos[a],pos[c]]=[pos[c],pos[a]];place();sfx('tick');await sleep(ms)}say('Wskaż kubek');cs.forEach(c=>c.disabled=false);live=1}};
 G.seven=()=>{const O={u:['Poniżej 7','×2,33',2.33],s:['Siódemka','×5,82',5.82],o:['Powyżej 7','×2,33',2.33]};let pk='u',busy=0;
 ct().innerHTML=BET+'<div class="q">'+Object.keys(O).map(k=>'<button class="lk'+(k==pk?' on':'')+'" data-p="'+k+'">'+O[k][0]+' '+O[k][1]+'</button>').join('')+'</div><button class="go lk" id="go">Rzuć kośćmi</button>'+MSG;bindBet();
-st().innerHTML='<div class="dz"><div class="dd" id="d1">⚀ ⚀</div><div class="ds" id="ds">?</div></div>';
+st().innerHTML='<div class="dz"><div class="dd" id="d1">'+dd([1,1])+'</div><div class="ds" id="ds">?</div></div>';
 document.querySelectorAll('[data-p]').forEach(x=>x.onclick=async()=>{if(busy)return;pk=x.dataset.p;document.querySelectorAll('[data-p]').forEach(y=>y.classList.toggle('on',y==x));sfx('click')});
 $('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);$('#ds').textContent='?';const a=[1+R(6),1+R(6)],t=a[0]+a[1];await rollD($('#d1'),a);$('#ds').textContent=t;const w=pk=='u'?t<7:pk=='o'?t>7:t==7;pay(b,w?O[pk][2]:0);busy=0;lock(false)}};
 G.duel=()=>{let busy=0;ct().innerHTML=BET+'<button class="go lk" id="go">Rzuć kośćmi ×1,93</button>'+MSG;bindBet();
-st().innerHTML='<div class="dz"><div class="dl">Ty</div><div class="dd" id="d1">⚀ ⚀</div><div class="dl">Krupier</div><div class="dd" id="d2">⚀ ⚀</div></div>';
+st().innerHTML='<div class="dz"><div class="dl">Ty</div><div class="dd" id="d1">'+dd([1,1])+'</div><div class="dl">Krupier</div><div class="dd" id="d2">'+dd([1,1])+'</div></div>';
 $('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);const a=[1+R(6),1+R(6)],c=[1+R(6),1+R(6)],sa=a[0]+a[1],sc=c[0]+c[1];await rollD($('#d1'),a);await sleep(250);await rollD($('#d2'),c);pay(b,sa>sc?1.93:sa==sc?1:0);busy=0;lock(false)}};
 G.scratch=()=>{const SY={1.5:'🍒',2:'🔔',5:'⭐',10:'🍀',50:'👑'},ALL=['🍒','🔔','⭐','🍀','👑','💎'],W=[[1.5,.16],[2,.08],[5,.04],[10,.015],[50,.0042]];let live=0,b=0,cells=[],opn=0,mult=0;const bs=[];
 ct().innerHTML=BET+'<button class="go lk" id="go">Kup zdrapkę</button>'+MSG;bindBet();const go=$('#go');
