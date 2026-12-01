@@ -696,7 +696,7 @@ async function rankView() {
   v.innerHTML = '<div class="grid2 rk-grid">' + L.map(l => '<div class="card rk-card"><div class="rk-title"><span>' + l[1] + '</span><h3>' + l[2] + '</h3></div><div id="rk_' + l[0] + '" class="rk-list"><p class="mut">Ładowanie…</p></div></div>').join('') + '</div>';
   const medal = ['🥇', '🥈', '🥉'], fmt = (n, k) => (k == 'casino_profit' && n > 0 ? '+' : '') + Number(n || 0).toLocaleString('pl-PL');
   await Promise.all(L.map(async ([k, , , unit]) => {
-    const { data, error } = await sb.from('leaderboard').select('*').order(k, { ascending: false }).limit(20);
+    const { data, error } = await sb.from('leaderboard').select('*').order(k, { ascending: false }).limit(5);
     if (!$('#rk_' + k)) return;
     if (error) { $('#rk_' + k).innerHTML = '<p class="lose">Błąd</p>'; return; }
     await loadAv(data.map(r => r.username));
