@@ -597,7 +597,7 @@ async function showGame(id) {
     liveStrip(g); return;
   }
   if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
-  const key = JSON.stringify(g);
+  const key = JSON.stringify(g) + JSON.stringify(g.players.map(p => COS[p.username]));
   // FIX: jeśli stan pokoju się nie zmienił, ale box zaproszeń nie powstał (wolna sieć, przerwane ładowanie) — dorysuj go.
   if (key === gk) { const ib = $('#invBox'); if (g.status == 'waiting' && ib && !ib.dataset.st) inviteBox(g); return; }
   gk = key;
@@ -617,7 +617,7 @@ async function showGame(id) {
   const games = +g.games || 1, rounds = +g.rounds || 0, sw = S.series || {};
   const seriesTxt = (games > 1 ? ' · seria best of ' + games + (g.status == 'active' || g.status == 'finished' ? ' (gra ' + Math.min(g.game_no || 1, games) + '/' + games + ': ' + g.players.map(p => esc(p.username) + ' ' + (sw[p.id] || 0)).join(' – ') + ')' : '') : '') + (rounds ? ' · rundy: ' + rounds : '');
   let h = '<div class="card center"><div class="mut">' + title + ' · pula ' + g.pot + ' PLN* · ' + n + '/' + g.max + ' graczy' + seriesTxt + '</div><div class="code">' + esc(g.code) + '</div>' +
-    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b><div class="dice">' + sub(p) + '</div>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<div style="display:block;position:static;clear:both;margin-top:8px"><button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '">✖ Wyrzuć</button></div>' : '') + '</div>').join('') + '</div>';
+    '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big' + cosCls(p.username) + '">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b><div>' + cosTag(p.username) + '</div><div class="dice">' + sub(p) + '</div>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<div style="display:block;position:static;clear:both;margin-top:8px"><button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '">✖ Wyrzuć</button></div>' : '') + '</div>').join('') + '</div>';
   if (g.status == 'waiting') {
     h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
       (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv" data-leave>Opuść pokój (zwrot stawki)</button>';
@@ -696,12 +696,12 @@ async function rankView() {
   v.innerHTML = '<div class="grid2 rk-grid">' + L.map(l => '<div class="card rk-card"><div class="rk-title"><span>' + l[1] + '</span><h3>' + l[2] + '</h3></div><div id="rk_' + l[0] + '" class="rk-list"><p class="mut">Ładowanie…</p></div></div>').join('') + '</div>';
   const medal = ['🥇', '🥈', '🥉'], fmt = (n, k) => (k == 'casino_profit' && n > 0 ? '+' : '') + Number(n || 0).toLocaleString('pl-PL');
   await Promise.all(L.map(async ([k, , , unit]) => {
-    const { data, error } = await sb.from('leaderboard').select('*').order(k, { ascending: false }).limit(5);
+    const { data, error } = await sb.from('leaderboard').select('*').order(k, { ascending: false }).limit(20);
     if (!$('#rk_' + k)) return;
     if (error) { $('#rk_' + k).innerHTML = '<p class="lose">Błąd</p>'; return; }
     await loadAv(data.map(r => r.username));
     if (!$('#rk_' + k)) return;
-    $('#rk_' + k).innerHTML = data.length ? data.map((r, i) => '<div class="rk-row' + (i < 3 ? ' top top' + (i + 1) : '') + (prof && r.username == prof.username ? ' me' : '') + '"><span class="rk-pos">' + (medal[i] || i + 1) + '</span><span class="av rk-av">' + avH(r) + '</span><b class="rk-name">' + esc(r.username) + (prof && r.username == prof.username ? '<small>TY</small>' : '') + '</b><span class="rk-val ' + (k == 'casino_profit' ? (r[k] < 0 ? 'neg' : r[k] > 0 ? 'pos' : '') : '') + '">' + fmt(r[k], k) + ' <small>' + unit + '</small></span></div>').join('') : '<p class="mut">Brak danych.</p>';
+    $('#rk_' + k).innerHTML = data.length ? data.map((r, i) => '<div class="rk-row' + (i < 3 ? ' top top' + (i + 1) : '') + (prof && r.username == prof.username ? ' me' : '') + '"><span class="rk-pos">' + (medal[i] || i + 1) + '</span><span class="av rk-av' + cosCls(r.username) + '">' + avH(r) + '</span><b class="rk-name">' + esc(r.username) + cosTag(r.username) + (prof && r.username == prof.username ? '<small>TY</small>' : '') + '</b><span class="rk-val ' + (k == 'casino_profit' ? (r[k] < 0 ? 'neg' : r[k] > 0 ? 'pos' : '') : '') + '">' + fmt(r[k], k) + ' <small>' + unit + '</small></span></div>').join('') : '<p class="mut">Brak danych.</p>';
   }));
 }
 
@@ -806,6 +806,18 @@ const admTag = n => ADM.has(n) ? '<span class="adm-tag">ADM</span>' : '';
 (() => { const s = document.createElement('style'); s.textContent = '.adm-tag{display:inline-block;flex:none;padding:0 5px;margin-right:4px;border-radius:4px;background:#c58a27;color:#241600;font-size:9px;line-height:14px;font-weight:900;white-space:nowrap;vertical-align:middle;align-self:center;width:auto;margin-right:0}' +
   '.lobby-row b{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;flex-wrap:wrap}.lobby-row b .av{flex:none}'+
   '.vs .pl{display:flex!important;flex-direction:column;align-items:center;gap:8px}.vs .pl>b{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}.vs .pl [data-kick]{position:static!important;transform:none!important;float:none!important;margin:10px 0 0!important}'; document.head.appendChild(s); })();
+
+// Kosmetyki ze sklepu: ramka, tło i tytuł gracza (odświeżane co 20 s).
+const COS = {}, COSAT = {};
+(() => { const s = document.createElement('style'); s.textContent = '/* kosmetyki ze sklepu */.cos-title{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:99px;background:#ffd76a22;border:1px solid #ffd76a77;color:#ffd76a;font-size:11px;font-style:normal;font-weight:800;white-space:nowrap;vertical-align:middle}.fr_neon{box-shadow:0 0 0 3px #3dff7a,0 0 14px #3dff7a!important}.fr_gold{box-shadow:0 0 0 3px #ffc83d,0 0 12px #ffc83d!important}.fr_royal{box-shadow:0 0 0 3px #9b5cff,0 0 14px #9b5cff!important}.fr_fire{box-shadow:0 0 0 3px #ff6a1a,0 0 18px #ff2a00!important}.fr_rainbow{box-shadow:0 0 0 2px #ff4d4d,0 0 0 4px #ffd24d,0 0 0 6px #4dff88,0 0 0 8px #4dc3ff!important}.fr_diamond{box-shadow:0 0 0 3px #bff3ff,0 0 20px #7fe3ff,inset 0 0 8px #fff!important}.bg_night{background:linear-gradient(160deg,#0b1030,#1c2a6b)!important}.bg_sunset{background:linear-gradient(160deg,#ff9a5a,#c2417a 60%,#4a2a7a)!important}.bg_ice{background:linear-gradient(160deg,#dff6ff,#7cc9ee 60%,#3a86b8)!important}.bg_matrix{background:repeating-linear-gradient(0deg,#031a0a 0 6px,#07351a 6px 8px)!important}.bg_lava{background:radial-gradient(circle at 30% 70%,#fc3,#ff5a1f 40%,#4a0d05)!important}.bg_aurora{background:linear-gradient(200deg,#0b2a3a,#1fd1a5 45%,#7a5cff 80%)!important}.bg_galaxy{background:radial-gradient(circle at 50% 50%,#6a3aa8,#0d0630 70%)!important}'; document.head.appendChild(s); })();
+async function loadCos(names) {
+  const need = [...new Set((names || []).filter(n => n && !(Date.now() - COSAT[n] < 20000)))];
+  if (!need.length) return;
+  try { const { data, error } = await sb.rpc('public_cosmetics', { p_names: need.slice(0, 60) }); if (error) throw error;
+    need.forEach(n => { COS[n] = (data && data[n]) || {}; COSAT[n] = Date.now(); }); } catch (_) {}
+}
+const cosCls = n => { const c = COS[n] || {}; return ' ' + [c.frame, c.bg].filter(x => /^(fr|bg)_[a-z]+$/.test(x || '')).join(' '); };
+const cosTag = n => { const t = (COS[n] || {}).title; return t ? '<em class="cos-title">' + String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])) + '</em>' : ''; };
 const AVU = {};
 function avH(o) {
   const u = o && AVU[o.username || o.name];
@@ -818,6 +830,7 @@ async function loadAv(names) {
     try { Object.assign(AVU, (await rpc('avatar_urls', { p_names: part })) || {}); } catch (_) { part.forEach(n => delete AVU[n]); }
   }
   await loadAdm(names);
+  await loadCos(names);
 }
 const resetAv = () => { Object.keys(AVU).forEach(k => delete AVU[k]); if (prof) AVU[prof.username] = prof.vip && prof.avatar_url ? prof.avatar_url : ''; };
 
