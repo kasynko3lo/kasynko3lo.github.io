@@ -85,6 +85,42 @@ details.odds td:last-child{text-align:right}
   padding:10px 16px;border-radius:10px;display:none;z-index:60;max-width:90vw}
 .toast.ok{background:#12301f;color:#c9ffe0;border-color:#2c7a4a}
 @media (prefers-reduced-motion:reduce){.box.pop,.shake{animation:none}}
+
+/* === NOWY WYGLĄD === */
+.wrap{max-width:1080px}
+.hero{position:relative;display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:20px;border-radius:22px;border:1px solid #ffffff1f;margin:10px 0 16px;overflow:hidden;
+  background:radial-gradient(500px 220px at 90% 0%,#7a3cff66,transparent),radial-gradient(400px 200px at 0% 100%,#00c2ff33,transparent),linear-gradient(135deg,#1d2146,#12152a)}
+.hero .who{flex:1;min-width:150px}.hero .who b{font-size:22px}.hero .who div{color:var(--mute);font-size:13px}
+.hero .bal{font-size:22px;background:#0007;border-color:#e8b84a66;box-shadow:0 0 24px #e8b84a33}
+.tabs{position:sticky;top:0;z-index:5;padding:6px;background:#12152ae6;border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(8px)}
+.tabs button{border:0;background:transparent;font-size:15px}
+.tabs button[aria-selected=true]{background:linear-gradient(135deg,#ffd76a,#e89b2a);color:#241a00}
+.grid{grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:14px}
+.card{--c:var(--common);position:relative;align-items:center;text-align:center;border-radius:20px;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);
+  background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--c) 32%,transparent),transparent 70%),var(--panel);box-shadow:0 8px 0 #070916,0 14px 26px #0007;transition:transform .2s,box-shadow .2s}
+.card:hover{transform:translateY(-5px);box-shadow:0 12px 0 #070916,0 22px 34px color-mix(in srgb,var(--c) 30%,#0008)}
+.card.r-rare{--c:var(--rare)}.card.r-epic{--c:var(--epic)}.card.r-legendary{--c:var(--legendary)}
+.card .btn{width:100%}
+.card .em{font-size:54px;height:72px;display:grid;place-items:center}
+.crates{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.crates .em{font-size:92px;height:130px;filter:drop-shadow(0 14px 14px #000a);animation:float 3s ease-in-out infinite}
+.crates h3{font-size:20px}
+.btn{background:linear-gradient(#ffd76a,#e8a52a);box-shadow:0 4px 0 #8a5c0d}
+.btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 #8a5c0d}
+.btn.alt,.btn.on{box-shadow:none}
+details.odds{width:100%;text-align:left}
+.section-t{font-size:18px;color:var(--text);font-weight:800;margin:24px 0 14px}
+.modal{background:#05061ad9;backdrop-filter:blur(6px)}
+.box{max-width:440px;max-height:92vh;overflow:auto}
+.strip{position:relative;overflow:hidden;height:112px;margin:12px 0;border-radius:14px;background:#0a0c1c;border:1px solid var(--line)}
+.strip:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#ffd76a;box-shadow:0 0 12px #ffd76a}
+.track{display:flex;gap:6px;padding:8px 0;width:max-content}
+.tile{width:90px;height:96px;border-radius:10px;display:grid;place-content:center;font-size:36px;background:#1f2340;border-bottom:5px solid var(--common)}
+.tile small{font-size:12px;font-weight:700}
+.tile.rare{border-color:var(--rare)}.tile.epic{border-color:var(--epic)}.tile.legendary{border-color:var(--legendary)}
+.win-glow{text-shadow:0 0 30px #ffd76a}
+@keyframes float{50%{transform:translateY(-10px) rotate(-3deg)}}
+@media (prefers-reduced-motion:reduce){.crates .em{animation:none}.card:hover{transform:none}}
 </style>
 </head>
 <body class="shop">
@@ -95,9 +131,10 @@ details.odds td:last-child{text-align:right}
   <div id="gate" class="empty" hidden>Zaloguj się na koncie, żeby korzystać ze sklepu. <a href="duel.html" style="color:var(--ice)">Przejdź do logowania</a></div>
 
   <div id="app" hidden>
-    <div class="me">
+    <div class="hero">
       <div id="meAv"></div>
-      <div class="who"><b id="meName"></b><div>Ramka, tło i tytuł widać w rankingu.</div><span class="tag" id="meTitle">Brak tytułu</span></div>
+      <div class="who"><b id="meName"></b><div>Twój wygląd w sklepie</div><span class="tag" id="meTitle">Brak tytułu</span></div>
+      <div class="bal">💰 <span id="shopBal">0</span> PLN*</div>
     </div>
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="crates">Skrzynki</button>
@@ -112,28 +149,22 @@ details.odds td:last-child{text-align:right}
 <div class="modal" id="modal"><div class="box" id="box"></div></div>
 <div class="toast" id="stoast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="common.js"></script>
 <script>
-/* ===== ADAPTER: dopasuj tylko tę sekcję, jeśli Twój common.js nazywa rzeczy inaczej ===== */
+(() => { // całość w funkcji, żeby nie kolidować ze zmiennymi z common.js
 function getClient(){
-  if (window.sb && window.sb.auth) return window.sb;
-  if (window.supabaseClient && window.supabaseClient.auth) return window.supabaseClient;
-  const cfg = window.ASTRA_CONFIG || window.APP_CONFIG || window.CONFIG || window.__CONFIG__ || {};
-  const url = cfg.SUPABASE_URL || cfg.supabaseUrl || cfg.url || window.SUPABASE_URL;
-  const key = cfg.SUPABASE_ANON_KEY || cfg.supabaseAnonKey || cfg.anonKey || window.SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error('Brak konfiguracji Supabase (config.js).');
-  return window.supabase.createClient(url, key);
+  if (typeof sb !== 'undefined' && sb && sb.auth) return sb;
+  throw new Error('Brak połączenia z Supabase (sprawdź config.js i common.js).');
 }
-/* ============================================================================================ */
-
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n || 0).toLocaleString('pl-PL');
 const RAR = {common:'Zwykły', rare:'Rzadki', epic:'Epicki', legendary:'Legendarny'};
 const KIND = {frame:'Ramka', bg:'Tło', title:'Tytuł', crate:'Skrzynka'};
 
-let sb, uid, prof = {}, items = [], drops = [], owned = new Set(), cos = {}, tab = 'crates', busy = false;
+let db, uid, prof = {}, items = [], drops = [], owned = new Set(), cos = {}, tab = 'crates', busy = false, opening = false;
 const byId = id => items.find(i => i.id === id);
 
 function toast(msg, ok){
@@ -141,7 +172,7 @@ function toast(msg, ok){
   clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3200);
 }
 function errMsg(e){ return (e && (e.message || e.error_description)) || 'Coś poszło nie tak.'; }
-function setBal(n){ prof.balance = n; $('#bal').textContent = Math.round(Number(n)||0).toLocaleString('pl-PL'); renderButtons(); }
+function setBal(n){ prof.balance = n; $('#shopBal').textContent = Math.round(Number(n)||0).toLocaleString('pl-PL'); renderButtons(); if (window.AstraNav) AstraNav.update({ balance: Number(n) || 0 }); }
 
 function avatar(c, size){
   const ini = esc((prof.avatar && String(prof.avatar).length <= 4 ? prof.avatar : (prof.username || '?').slice(0,1)).toUpperCase());
@@ -157,13 +188,13 @@ function renderMe(){
 
 async function loadAll(){
   const [p, it, dr, ui, uc] = await Promise.all([
-    sb.from('profiles').select('*').eq('id', uid).maybeSingle(),
-    sb.from('shop_items').select('*').eq('active', true).order('sort'),
-    sb.from('crate_drops').select('*').order('id'),
-    sb.from('user_items').select('item_id'),
-    sb.from('user_cosmetics').select('frame,bg,title').maybeSingle()
+    db.from('profiles').select('*').eq('id', uid).maybeSingle(),
+    db.from('shop_items').select('*').eq('active', true).order('sort'),
+    db.from('crate_drops').select('*').order('id'),
+    db.from('user_items').select('item_id'),
+    db.from('user_cosmetics').select('frame,bg,title').maybeSingle()
   ]);
-  for (const r of [p, it, dr, ui]) if (r.error) throw r.error;
+  for (const r of [p, it, dr, ui, uc]) if (r.error) throw r.error;
   prof = p.data || {}; items = it.data || []; drops = dr.data || [];
   owned = new Set((ui.data || []).map(x => x.item_id));
   cos = (uc && uc.data) || {};
@@ -196,7 +227,7 @@ function render(){
   const v = $('#view');
   if (tab === 'crates'){
     const cs = items.filter(i => i.kind === 'crate');
-    v.innerHTML = `<div class="grid">${cs.map(c => `
+    v.innerHTML = !cs.length ? `<div class="empty">Sklep jest pusty. Uruchom plik sklep.sql w Supabase.</div>` : `<div class="grid crates">${cs.map(c => `
       <div class="${rarityCard(c)}">
         <div class="em">${esc(c.emoji)}</div><h3>${esc(c.name)}</h3><p>${esc(c.descr)}</p>
         ${crateOdds(c)}
@@ -246,7 +277,7 @@ function renderButtons(){
 async function rpc(name, args){
   if (busy) return null; busy = true; renderButtons();
   try{
-    const { data, error } = await sb.rpc(name, args);
+    const { data, error } = await db.rpc(name, args);
     if (error) throw error;
     return data;
   } catch(e){ toast(errMsg(e)); return null; }
@@ -254,7 +285,7 @@ async function rpc(name, args){
 }
 
 async function refreshOwned(){
-  const ui = await sb.from('user_items').select('item_id');
+  const ui = await db.from('user_items').select('item_id');
   if (!ui.error) owned = new Set(ui.data.map(x => x.item_id));
 }
 
@@ -269,16 +300,35 @@ function showModal(html, cls){
   const b = $('#box'); b.className = 'box ' + (cls || ''); b.innerHTML = html; $('#modal').classList.add('show');
   b.querySelector('button')?.focus();
 }
-$('#modal').addEventListener('click', e => { if (e.target.id === 'modal' || e.target.dataset.close) $('#modal').classList.remove('show'); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#modal').classList.remove('show'); });
+$('#modal').addEventListener('click', e => { if (!opening && e.target.id === 'modal' || e.target.dataset.close) $('#modal').classList.remove('show'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !opening) $('#modal').classList.remove('show'); });
+
+function tile(d){
+  if (d.pln) return `<div class="tile">💰<small>${fmt(d.pln)}</small></div>`;
+  const i = byId(d.item_id) || d.item || {};
+  return `<div class="tile ${esc(i.rarity)}">${esc(i.emoji)}<small>${KIND[i.kind] || ''}</small></div>`;
+}
+// Wynik losuje baza; pasek tylko go pokazuje i zatrzymuje się na wygranej.
+async function spinStrip(c, r){
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const pool = drops.filter(d => d.crate_id === c.id), WIN = 34;
+  const list = Array.from({length: 40}, () => pool[Math.random() * pool.length | 0]);
+  list[WIN] = r.kind === 'pln' ? {pln: r.pln} : {item_id: r.item.id, item: r.item};
+  showModal(`<h3>${esc(c.name)}</h3><div class="strip"><div class="track">${list.map(tile).join('')}</div></div><p>Losowanie…</p>`);
+  const strip = $('.strip'), track = $('.track');
+  const x = WIN * 96 + 45 - strip.clientWidth / 2 + (Math.random() * 60 - 30);
+  const anim = track.animate([{transform:'translateX(0)'},{transform:`translateX(${-x}px)`}], {duration: 4200, easing:'cubic-bezier(.1,.7,.1,1)', fill:'forwards'});
+  await anim.finished.catch(() => {});
+  await new Promise(res => setTimeout(res, 450));
+}
 
 async function openCrate(id){
-  const c = byId(id); if (!c || busy) return;
+  const c = byId(id); if (!c || busy || opening) return;
   showModal(`<div class="big shake">${esc(c.emoji)}</div><p>Otwieranie…</p>`);
-  const t0 = Date.now();
+  opening = true;
   const r = await rpc('shop_open_crate', { p_crate: id });
-  if (!r){ $('#modal').classList.remove('show'); return; }
-  const wait = 900 - (Date.now() - t0); if (wait > 0) await new Promise(res => setTimeout(res, wait));
+  if (!r){ opening = false; $('#modal').classList.remove('show'); return; }
+  await spinStrip(c, r);
   setBal(r.balance);
   let html;
   if (r.kind === 'pln'){
@@ -291,6 +341,7 @@ async function openCrate(id){
       <div class="rar ${esc(it.rarity)}">${RAR[it.rarity] || ''} · ${KIND[it.kind] || ''}</div>
       <p>${r.kind === 'dupe' ? `Masz już to. Zwrot: +${fmt(r.pln)} PLN*` : 'Nowy przedmiot w ekwipunku.'}</p>`;
   }
+  opening = false;
   showModal(html + `<button class="btn" data-again="${esc(id)}" data-price="${c.price}" style="margin-top:12px;width:100%">Otwórz kolejną (${fmt(c.price)} PLN*)</button>
     <button class="btn alt" data-close="1" style="margin-top:8px;width:100%">Zamknij</button>`, 'pop');
   renderButtons(); render();
@@ -313,13 +364,14 @@ document.addEventListener('click', e => {
 
 (async function init(){
   try{
-    sb = getClient();
-    const { data } = await sb.auth.getUser();
+    db = getClient();
+    const { data } = await db.auth.getUser();
     if (!data || !data.user){ $('#gate').hidden = false; return; }
     uid = data.user.id;
     $('#app').hidden = false;
     await loadAll();
   } catch(e){ $('#gate').hidden = false; $('#gate').textContent = errMsg(e); }
+})();
 })();
 </script>
 </body>
