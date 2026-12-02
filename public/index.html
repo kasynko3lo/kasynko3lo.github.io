@@ -527,15 +527,75 @@ go.onclick=async()=>{
 };
 info();paint();
 };
-G.slots=()=>{const S=['🍒','🍋','🔔','⭐','💎','7️⃣'],T={'🍒':5,'🍋':8,'🔔':12,'⭐':20,'💎':40,'7️⃣':100};let busy=0,r=[0,1,2],up=[3,4,5],dn=[5,0,1],sp=[0,0,0],wn=0;
-ct().innerHTML=BET+'<button class="go lk" id="go">Zakręć</button>'+MSG+'<label>Liczy się środkowa linia. Trzy takie same: 🍒×5 🍋×8 🔔×12 ⭐×20 💎×40 7️⃣×100. Dwa takie same: ×0,5.</label>';bindBet();
-const paint=()=>st().innerHTML='<div class="row">'+r.map((i,k)=>`<div class="reel ${sp[k]?'sp':''} ${wn?'win':''}"><span class="near">${S[up[k]]}</span><span>${S[i]}</span><span class="near">${S[dn[k]]}</span></div>`).join('')+'</div>';
-$('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);say('');
-const res=[R(6),R(6),R(6)],end=[[R(6),R(6),R(6)],[R(6),R(6),R(6)]];sp=[1,1,1];wn=0;
-const roll=()=>{for(let i=0;i<3;i++){if(sp[i]){up[i]=R(6);r[i]=R(6);dn[i]=R(6)}else{up[i]=end[0][i];r[i]=res[i];dn[i]=end[1][i]}}paint()};
-const t=setInterval(()=>{roll();sfx('tick')},130);off=()=>clearInterval(t);
-for(let i=0;i<3;i++){await sleep(700);sp[i]=0;sfx('stop')}clearInterval(t);roll();
-const [a,c,d]=res,x=a==c&&c==d?T[S[a]]:(a==c||c==d||a==d)?.5:0;wn=x>1;paint();pay(b,x);busy=0;lock(false)};paint()};
+G.slots=()=>{
+const SYM=['🍒','🍋','🍇','🔔','⭐','💎','7️⃣','👑','🎰'],WILD=7,SCAT=8;
+const K=3.2;const PAY=[[.2,.6,2],[.2,.6,2.5],[.3,1,4],[.4,1.5,6],[.6,2.5,10],[1,5,25],[2,12,100]].map(a=>a.map(v=>+(v*K).toFixed(2)));
+const LINES=[[1,1,1,1,1],[0,0,0,0,0],[2,2,2,2,2],[0,1,2,1,0],[2,1,0,1,2],[0,0,1,2,2],[2,2,1,0,0],[1,0,0,0,1],[1,2,2,2,1],[1,0,1,2,1]];
+const WTS={n:[22,19,16,13,10,7,4,3.2,2.6],f:[18,16,14,12,10,8,6,5,2.6],s:[14,13,12,11,10,9,8,12,2.6]};
+const MULT={n:1,f:3,s:5};
+const pickSym=(m,reel)=>{const w=WTS[m].slice();if(reel==0||reel==4)w[WILD]=0;let t=0;for(const x of w)t+=x;let r=rnd()*t;for(let i=0;i<9;i++){if(r<w[i])return i;r-=w[i]}return 0};
+const spinGrid=m=>[0,1,2,3,4].map(r=>[0,1,2].map(()=>pickSym(m,r)));
+const evalGrid=g=>{let win=0;const hits=[];for(let l=0;l<LINES.length;l++){const s=LINES[l].map((row,r)=>g[r][row]);let base=-1;for(const x of s){if(x==SCAT)break;if(x!=WILD){base=x;break}}if(base<0){if(s[0]==WILD&&s[1]==WILD&&s[2]==WILD){base=6}else continue}let n=0;while(n<5&&(s[n]==base||s[n]==WILD))n++;if(n>=3){const p=PAY[base][n-3];win+=p;hits.push({l,n,p})}}
+let sc=0;g.forEach(c=>c.forEach(x=>{if(x==SCAT)sc++}));const sp=sc>=3?[0,0,0,2,10,50].map(v=>v*K)[Math.min(sc,5)]:0;return{win:win+sp,hits,sc,sp}};
+const FSN={3:10,4:15,5:20},PRICE={f:30,s:140},NAME={f:'FREE SPINS',s:'SUPER FREE SPINS'};
+let busy=0,dead=0,turbo=0,pend=0,cols=[],run=[0,0,0,0,0];
+off=()=>{dead=1;if(pend>0){const p=pend;pend=0;walletChange(p).catch(()=>{})}};
+const wait=ms=>sleep(turbo?ms*.3:ms);
+const pt=SYM.slice(0,7).map((s,i)=>'<div>'+s+' <b>×'+PAY[i].join(' · ×')+'</b></div>').join('');
+ct().innerHTML=BET+'<button class="go lk" id="go">Zakręć</button><button class="btn ghost" id="turbo">⚡ Turbo: wył.</button>'+
+ '<div class="sl-buy"><div class="sl-bt">KUP BONUS</div><button class="btn lk sl-b1" id="bf"></button><button class="btn lk sl-b2" id="bs"></button></div>'+MSG+
+ '<details class="sl-pt"><summary>Tabela wypłat</summary><p>5 bębnów · 3 rzędy · 10 linii. Wygrane od lewej, min. 3 symbole. Wypłaty to wielokrotność całej stawki (3 · 4 · 5 symboli).</p>'+pt+'<div>👑 Wild: zastępuje symbole (bębny 2-4)</div><div>🎰 Scatter: 3/4/5 = ×'+[2,10,50].map(v=>+(v*K).toFixed(1)).join('/×')+' i 10/15/20 darmowych spinów (+5 przy kolejnych 3)</div><div>Free Spins: wygrane ×3 · Super: ×5 i więcej Wildów. Maks. wygrana ×5000.</div></details>';
+bindBet();
+const upd=()=>{const b=Math.max(1,Math.floor(+$('#bet').value)||1);$('#bf').innerHTML='🎁 Free Spins ×3<small>10 spinów · '+fmt(b*PRICE.f)+' PLN</small>';$('#bs').innerHTML='💎 Super Free Spins ×5<small>10 spinów · więcej Wildów · '+fmt(b*PRICE.s)+' PLN</small>'};
+$('#bet').oninput=upd;ct().addEventListener('click',()=>setTimeout(upd,0));upd();
+$('#turbo').onclick=e=>{turbo=!turbo;e.target.textContent='⚡ Turbo: '+(turbo?'wł.':'wył.');sfx('click')};
+st().innerHTML='<div class="sl-cab"><div class="sl-top"><i>★</i><span id="slmode">ASTRA SLOTS · 10 LINII</span><i>★</i></div><div class="sl-win" id="slwin">Powodzenia!</div><div class="sl-reels">'+[0,1,2,3,4].map(r=>'<div class="sl-col">'+'<div class="sl-cell"></div>'.repeat(3)+'</div>').join('')+'</div><div class="sl-foot"><span>10 LINII</span><span id="slfs"></span><span>MAX ×5000</span></div></div>';
+cols=[...st().querySelectorAll('.sl-col')];
+const cell=(r,i)=>cols[r].children[i];
+const setC=(r,i,s,x)=>{const c=cell(r,i);c.textContent=SYM[s];c.className='sl-cell s'+s+(x?' '+x:'')};
+const show=g=>g.forEach((c,r)=>c.forEach((s,i)=>setC(r,i,s)));
+const setWin=t=>{const e=$('#slwin');e.textContent=t;e.classList.remove('pl');void e.offsetWidth;e.classList.add('pl')};
+const hud=t=>$('#slfs').textContent=t||'';
+const ban=async(t,s,ms,cls)=>{if(dead)return;const d=document.createElement('div');d.className='sl-ban '+(cls||'');d.innerHTML=t+(s?'<small>'+s+'</small>':'');st().append(d);await wait(ms||1700);d.remove()};
+const animate=async g=>{
+ cols.forEach(c=>c.classList.remove('ant'));run=[1,1,1,1,1];
+ for(let r=0;r<5;r++)for(let i=0;i<3;i++)cell(r,i).classList.add('sp');
+ const t=setInterval(()=>{for(let r=0;r<5;r++)if(run[r])for(let i=0;i<3;i++)setC(r,i,R(9),'sp')},70);
+ try{let sc=0;
+  for(let r=0;r<5&&!dead;r++){
+   const ant=r>=3&&sc>=2;if(ant){cols[r].classList.add('ant');sfx('flip')}
+   await wait(r==0?520:ant?1200:360);
+   run[r]=0;let hs=0;
+   for(let i=0;i<3;i++){setC(r,i,g[r][i],'land');if(g[r][i]==SCAT){sc++;hs=1}}
+   hs?sfx('gem',sc):sfx('stop');cols[r].classList.remove('ant')}
+ }finally{clearInterval(t);run=[0,0,0,0,0]}
+ if(!dead)show(g)};
+const hl=(g,e)=>{e.hits.forEach(h=>{for(let r=0;r<h.n;r++)cell(r,LINES[h.l][r]).classList.add('wn')});if(e.sp)g.forEach((c,r)=>c.forEach((x,i)=>{if(x==SCAT)cell(r,i).classList.add('wn')}))};
+const plan=(m,n)=>{const out=[];let left=n,tot=0;const mu=MULT[m];for(let k=0;left-->0&&k<120;k++){const g=spinGrid(m),e=evalGrid(g),w=Math.max(0,Math.min(e.win*mu,5000-tot));tot+=w;out.push({g,e,w});if(e.sc>=3)left+=5}return{out,tot}};
+const play=async(m,pl,b,base)=>{const cab=st().querySelector('.sl-cab');cab.classList.add('fsm','m'+m);$('#slmode').textContent=NAME[m]+' · ×'+MULT[m];
+ await ban(NAME[m],'wygrane ×'+MULT[m],2000,'gold');let total=0;
+ for(let k=0;k<pl.out.length&&!dead;k++){const s=pl.out[k];hud('Spin '+(k+1)+'/'+pl.out.length+' · '+fmt(b*(base+total))+' PLN');setWin('Spin '+(k+1)+'/'+pl.out.length);
+  await animate(s.g);if(dead)return 0;hl(s.g,s.e);total+=s.w;
+  if(s.w){setWin('+'+fmt(b*s.w)+' PLN');sfx(s.w>=10?'big':'win');await wait(900)}else await wait(350);
+  if(s.e.sc>=3&&k<pl.out.length-1)await ban('+5 DARMOWYCH SPINÓW','',1300,'gold')}
+ if(dead)return 0;hud('');cab.classList.remove('fsm','m'+m);$('#slmode').textContent='ASTRA SLOTS · 10 LINII';return total};
+const finish=async(unit,b,x)=>{if(dead)return;const w=b*x,r=x;
+ if(r>=15){const t=r>=200?'EPIC WIN':r>=50?'MEGA WIN':'BIG WIN';sfx('big');await ban(t,fmt(w)+' PLN',2200,'gold')}
+ await pay(unit,unit?b*x/unit:0);pend=0;busy=0;lock(false)};
+const normal=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);say('');
+ const g=spinGrid('n'),e=evalGrid(g);let x=e.win,pl=null;
+ if(e.sc>=3){pl=plan('f',FSN[Math.min(5,e.sc)]);x+=pl.tot}
+ pend=Math.round(b*x);await animate(g);if(dead)return;hl(g,e);
+ if(e.win){setWin('WYGRANA '+fmt(b*e.win)+' PLN');sfx('win')}else setWin('Spróbuj ponownie');
+ if(pl){await wait(1000);await ban('🎰 BONUS!',pl.out.length+' darmowych spinów',1700,'gold');await play('f',pl,b,e.win)}
+ else if(e.win)await wait(700);
+ await finish(b,b,x)};
+const buy=async m=>{if(busy)return;const b=Math.floor(+$('#bet').value);if(!(b>=1))return toast('Wpisz stawkę od 1 PLN');const cost=b*PRICE[m];if(cost>bal)return toast('Za mało PLN. Koszt bonusu: '+fmt(cost));
+ busy=1;lock(true);if(!await add(-cost)){busy=0;lock(false);return}
+ ST.bet.slots=b;sv();say('');const pl=plan(m,10);pend=Math.round(b*pl.tot);show(spinGrid('n'));
+ await play(m,pl,b,0);if(dead)return;setWin('BONUS: '+fmt(b*pl.tot)+' PLN');await wait(600);await finish(cost,b,pl.tot)};
+$('#go').onclick=normal;$('#bf').onclick=()=>buy('f');$('#bs').onclick=()=>buy('s');
+show(spinGrid('n'))};
 
 G.roulette=()=>{const red=new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]),ORDER=[0,32,15,19,4,21,2,25,17,34,6,27,13,36,11,30,8,23,10,5,24,16,33,1,20,14,31,9,22,18,29,7,28,12,35,3,26];
 let bets={},hist=[],last=null,busy=0,dead=0,rot=0,ball=0;off=()=>{dead=1};
