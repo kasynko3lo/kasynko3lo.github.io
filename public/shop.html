@@ -168,6 +168,7 @@ const TABS = [['crates','📦 Skrzynki'],['frame','🖼️ Ramki'],['bg','🎨 T
 let db, uid, prof = {}, items = [], drops = [], owned = new Set(), cos = {}, daily = null, tab = 'crates', busy = false, opening = false;
 let filt = 'all', sortBy = 'def', preview = {};
 const byId = id => items.find(i => i.id === id);
+const byRar = (a, b) => RO[a.rarity] - RO[b.rarity] || a.sort - b.sort; // zwykły → rzadki → epicki → legendarny
 const today = () => new Date().toLocaleDateString('sv-SE', {timeZone:'Europe/Warsaw'});
 
 function toast(msg, ok){ const t = $('#stoast'); t.textContent = msg; t.className = 'toast' + (ok ? ' ok' : ''); t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3200); }
@@ -232,7 +233,7 @@ async function loadAll(){
 function poolOf(c){ return drops.filter(d => d.crate_id === c); }
 function oddsHtml(cid){
   const rows = poolOf(cid), total = rows.reduce((a, d) => a + d.weight, 0) || 1, pct = w => { const p = w / total * 100; return (p < 1 ? p.toFixed(2) : p.toFixed(1)).replace('.', ',') + '%'; };
-  const pl = rows.filter(d => d.pln).sort((a, b) => a.pln - b.pln), its = rows.filter(d => !d.pln).map(d => ({d, i: byId(d.item_id)})).filter(x => x.i).sort((a, b) => RO[b.i.rarity] - RO[a.i.rarity] || a.d.weight - b.d.weight);
+  const pl = rows.filter(d => d.pln).sort((a, b) => a.pln - b.pln), its = rows.filter(d => !d.pln).map(d => ({d, i: byId(d.item_id)})).filter(x => x.i).sort((a, b) => RO[a.i.rarity] - RO[b.i.rarity] || b.d.weight - a.d.weight);
   return `<table>${pl.map(d => `<tr><td>💰 ${fmt(d.pln)} PLN*</td><td>${pct(d.weight)}</td></tr>`).join('')}${its.map(x => `<tr><td>${esc(x.i.emoji)} ${esc(x.i.name)} <span class="rar ${x.i.rarity}">${RAR[x.i.rarity]}</span></td><td>${pct(x.d.weight)}</td></tr>`).join('')}</table>`;
 }
 function renderTabs(){
@@ -266,9 +267,9 @@ function render(){
     let list = items.filter(i => i.kind === tab);
     if (filt !== 'all') list = list.filter(i => i.rarity === filt);
     const rank = i => [owned.has(i.id) ? 1 : 0, RO[i.rarity]];
-    list = [...list].sort(sortBy === 'rar' ? (a, b) => RO[b.rarity] - RO[a.rarity] : sortBy === 'new' ? (a, b) => owned.has(a.id) - owned.has(b.id) || a.sort - b.sort : sortBy === 'own' ? (a, b) => owned.has(b.id) - owned.has(a.id) || a.sort - b.sort : (a, b) => a.sort - b.sort);
+    list = [...list].sort(sortBy === 'rar' ? (a, b) => -byRar(a, b) : sortBy === 'new' ? (a, b) => owned.has(a.id) - owned.has(b.id) || byRar(a, b) : sortBy === 'own' ? (a, b) => owned.has(b.id) - owned.has(a.id) || byRar(a, b) : byRar);
     v.innerHTML = `<div class="bar">${['all','common','rare','epic','legendary'].map(r => `<button class="chip ${filt === r ? 'on' : ''}" data-r="${r}" data-filt="${r}">${r === 'all' ? 'Wszystkie' : RAR[r]}</button>`).join('')}
-      <select id="srt" aria-label="Sortuj"><option value="def">Domyślnie</option><option value="rar">Rzadkość</option><option value="new">Brakujące najpierw</option><option value="own">Posiadane najpierw</option></select></div>
+      <select id="srt" aria-label="Sortuj"><option value="def">Od zwykłych do rzadkich</option><option value="rar">Od najrzadszych</option><option value="new">Brakujące najpierw</option><option value="own">Posiadane najpierw</option></select></div>
       ${list.length ? `<div class="grid">${list.map(itemCard).join('')}</div>` : '<div class="empty">Brak przedmiotów w tej kategorii.</div>'}`;
     $('#srt').value = sortBy;
   }
