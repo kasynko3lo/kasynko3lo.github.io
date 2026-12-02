@@ -420,8 +420,27 @@ header.site-head .settings-trigger{width:42px;height:42px;padding:0}
 @keyframes slPulse{40%{transform:scale(1.12);color:#ffd76a}}
 @keyframes slAnt{to{box-shadow:0 0 0 2px #fff,0 0 40px #ffd76a}}
 @keyframes slBan{from{opacity:0;transform:scale(.6)}}
+
+/* === Ostatnie wygrane (pasek na żywo) === */
+#winsBar{display:flex;align-items:stretch;margin:0 0 18px;border:1px solid #d9b45a55;border-radius:16px;background:#0a1511;overflow:hidden;min-height:54px}
+#winsBar[hidden]{display:none}
+#winsBar .wl{display:flex;align-items:center;gap:8px;padding:0 16px;background:#12261e;border-right:1px solid #d9b45a55;font-weight:800;font-size:13px;white-space:nowrap;color:#d9b45a}
+#winsBar .wl:before{content:"";width:8px;height:8px;border-radius:50%;background:#4fd08a;box-shadow:0 0 0 0 #4fd08a99;animation:wlp 1.8s infinite}
+@keyframes wlp{70%{box-shadow:0 0 0 9px #4fd08a00}}
+#winsBar .wv{flex:1;overflow:hidden;position:relative;-webkit-mask:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent);mask:linear-gradient(90deg,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
+#winsBar .wt{display:flex;gap:10px;align-items:center;height:100%;padding:8px 12px;width:max-content;animation:wsc var(--wd,40s) linear infinite}
+#winsBar:hover .wt,#winsBar:focus-within .wt{animation-play-state:paused}
+@keyframes wsc{to{transform:translateX(-50%)}}
+#winsBar .wi{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid #2e4d3e;border-radius:999px;background:#0c1a15;white-space:nowrap;font-size:13px}
+#winsBar .wi b{color:#f3f8f3}#winsBar .wi em{font-style:normal;color:#8fa699}
+#winsBar .wi strong{color:#4fd08a;font-weight:800}
+#winsBar .wi.big{border-color:#d9b45a;background:linear-gradient(90deg,#d9b45a22,#0c1a15)}#winsBar .wi.big strong{color:#ffc857}
+#winsBar .wi.new{animation:wpn .6s}@keyframes wpn{0%{transform:scale(.7);opacity:0}}
+@media(prefers-reduced-motion:reduce){#winsBar .wt{animation:none;overflow-x:auto;width:auto}}
+@media(max-width:760px){#winsBar .wl{padding:0 10px;font-size:12px}}
 </style><link rel="stylesheet" href="nav.css"></head><body><script src="nav.js" data-page="index"></script>
 <main>
+<div id="winsBar" role="region" aria-label="Ostatnie wygrane graczy" hidden><div class="wl">Na żywo</div><div class="wv"><div class="wt" id="winsTrack"></div></div></div>
 <section class="hero"><div><h1>Oryginalne gry<br>ASTRA</h1><p>Stoły, automaty i szybkie gry. Grasz wirtualnymi PLN, bez wpłat i wypłat. Zaloguj się i graj na jednym wspólnym koncie. Saldo oraz wyniki są synchronizowane z ASTRA Online.</p><div class="row" style="justify-content:flex-start"><span class="ib" style="border-color:#00e70166;color:#00e701">● Konto online aktywne</span><a class="btn ghost" href="#rankings" style="text-decoration:none">Zobacz rankingi ↓</a></div><p class="vip-info" style="margin-top:14px"><b>✦ VIP na zawsze za 20 PLN</b> — codzienny bonus +250 PLN i wyróżnienie na koncie. Link do płatności (tipply) wkrótce.</p></div><div class="planet"></div></section>
 <h2>Oryginały ASTRA</h2><div class="cat" id="cat"></div>
 <section class="panel" id="panel"><div class="ph" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><div><h3 id="gt"></h3><p id="gd"></p></div><div id="ss" class="ss">Sesja: 0 rund</div></div><div class="pb"><div class="st" id="st"></div><div class="ct" id="ct"></div></div></section>
@@ -1155,8 +1174,43 @@ bootOnline();
  if(document.body.classList.contains('authenticated'))start();
  else{var mo=new MutationObserver(function(){if(document.body.classList.contains('authenticated')){mo.disconnect();start()}});mo.observe(document.body,{attributes:true,attributeFilter:['class']})}
 })();
-</script></body></html>
-
-
-
-
+</script><script>
+(function(){
+ var MIN_SHOW=0, LIMIT=20, started=false, seen={};
+ var GAMES={}; try{if(typeof L!=='undefined')L.forEach(function(g){GAMES[g[0]]=g[1]+' '+g[2]})}catch(e){}
+ var esc=function(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+ var fmt=function(n){return Number(n||0).toLocaleString('pl-PL')};
+ function item(r,isNew){
+  var big=Number(r.profit)>=10000;
+  var game=GAMES[r.game_type]||esc(r.game_type);
+  return '<span class="wi'+(big?' big':'')+(isNew?' new':'')+'"><b>'+esc(r.username)+'</b><em>'+game+'</em><strong>+'+fmt(r.profit)+' PLN</strong></span>';
+ }
+ function render(rows,newId){
+  var bar=document.getElementById('winsBar'),tr=document.getElementById('winsTrack');
+  if(!bar||!tr)return;
+  rows=(rows||[]).filter(function(r){return Number(r.profit)>=MIN_SHOW});
+  if(!rows.length){bar.hidden=true;return}
+  var one=rows.map(function(r){return item(r,r.id===newId)}).join('');
+  /* podwojenie treści daje płynną pętlę (translateX -50%) */
+  tr.innerHTML=one+one;
+  tr.style.setProperty('--wd',Math.max(30,rows.length*5)+'s');
+  bar.hidden=false;
+ }
+ async function load(newId){
+  try{
+   var q=await sb.from('recent_wins').select('id,username,game_type,profit,created_at').order('created_at',{ascending:false}).limit(LIMIT);
+   if(q.error)throw q.error;
+   render(q.data,newId);
+  }catch(e){/* brak widoku lub brak danych: pasek zostaje ukryty */}
+ }
+ function start(){
+  if(started||typeof sb==='undefined'||!sb)return;started=true;
+  load();
+  try{sb.channel('astra-recent-wins').on('postgres_changes',{event:'INSERT',schema:'public',table:'big_wins'},function(p){load(p.new&&p.new.id)}).subscribe()}catch(e){}
+  setInterval(function(){if(!document.hidden)load()},60000);
+ }
+ if(document.body.classList.contains('authenticated'))start();
+ else{var mo=new MutationObserver(function(){if(document.body.classList.contains('authenticated')){mo.disconnect();start()}});mo.observe(document.body,{attributes:true,attributeFilter:['class']})}
+})();
+</script>
+</body></html>
