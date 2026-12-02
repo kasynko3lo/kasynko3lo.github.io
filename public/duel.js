@@ -886,7 +886,7 @@ async function invCard() {
   const host = document.getElementById('invHost'); if (!host) return;
   try { await invLoad(); } catch (x) { if (host.isConnected) host.innerHTML = '<h3>🎒 Ekwipunek</h3><p class="mut">Ekwipunek będzie dostępny po uruchomieniu skryptu sklep.sql w Supabase.</p>'; return; }
   if (!host.isConnected) return;
-  const mine = INV.items.filter(i => INV.owned.has(i.id) && i.kind != 'crate'), total = INV.items.filter(i => i.kind != 'crate').length;
+  const RK = { common: 0, rare: 1, epic: 2, legendary: 3 }, mine = INV.items.filter(i => INV.owned.has(i.id) && i.kind != 'crate').sort((a, b) => RK[a.rarity] - RK[b.rarity] || a.sort - b.sort), total = INV.items.filter(i => i.kind != 'crate').length;
   const tt = INV.items.find(i => i.id == INV.cos.title);
   const sec = (k, label) => {
     const L = mine.filter(i => i.kind == k);
