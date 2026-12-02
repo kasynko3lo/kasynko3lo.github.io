@@ -386,6 +386,40 @@ header.site-head .settings-trigger{width:42px;height:42px;padding:0}
 .rtable .rc.hit{box-shadow:0 0 16px 3px #ffd76a,0 5px 0 var(--edge,#0000)}
 .rtable .rc{display:flex;flex-direction:row;align-items:center;justify-content:center;width:auto;height:auto;margin:0;line-height:1}
 .rtable .rc.dz{margin-top:4px}
+/* === ASTRA SLOTS: automat 5x3 z bonusami === */
+#st[data-g=slots]{background:radial-gradient(ellipse at 50% 0,#4a1380,#14062e 70%);padding:12px}
+.sl-cab{container-type:inline-size;position:relative;width:min(100%,540px);padding:12px 12px 10px;border-radius:24px;border:3px solid #e8b94a;background:linear-gradient(#2a0f4d,#12062a);box-shadow:0 0 0 5px #5a3a0e,0 0 50px #a64dff77,0 20px 40px #000c,inset 0 0 40px #000a}
+.sl-cab.fsm{border-color:#ff5a8a;box-shadow:0 0 0 5px #5a0e2a,0 0 60px #ff3b7a99,0 20px 40px #000c,inset 0 0 40px #000a}
+.sl-cab.fsm.ms{border-color:#46e6ff;box-shadow:0 0 0 5px #0e3a5a,0 0 60px #2bd0ff99,0 20px 40px #000c,inset 0 0 40px #000a}
+.sl-top{display:flex;justify-content:center;align-items:center;gap:12px;font:800 clamp(11px,3.4cqw,15px) Figtree,sans-serif;letter-spacing:.16em;color:#ffd76a;text-shadow:0 0 14px #ffb700}
+.sl-top i{font-style:normal;color:#ff4d6d}
+.sl-win{margin:8px auto 10px;min-height:34px;max-width:78%;display:grid;place-items:center;border-radius:99px;background:#000b;border:1px solid #ffd76a66;font:800 clamp(13px,4cqw,18px) Figtree,sans-serif;color:#fff;padding:4px 14px;box-shadow:inset 0 0 14px #000}
+.sl-win.pl{animation:slPulse .45s}
+.sl-reels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:8px;border-radius:16px;background:#050210;border:2px solid #7a5a1c;box-shadow:inset 0 0 30px #000}
+.sl-col{display:grid;gap:6px;border-radius:10px;position:relative}
+.sl-col.ant{box-shadow:0 0 0 2px #ffd76a,0 0 26px #ffd76a;animation:slAnt .35s infinite alternate}
+.sl-cell{aspect-ratio:1;display:grid;place-items:center;border-radius:12px;font-size:clamp(24px,11cqw,56px);line-height:1;background:linear-gradient(#fffdf4,#e9e2cc 55%,#cfc8b4);box-shadow:inset 0 -6px 12px #0003,inset 0 3px 0 #fff;position:relative;user-select:none}
+.sl-cell.s7{background:linear-gradient(#ffe27a,#e8b84a 60%,#9a6a14);box-shadow:inset 0 0 16px #fff9,0 0 14px #ffd76a}
+.sl-cell.s8{background:linear-gradient(#ffb0f0,#c43cff 60%,#5a1496);box-shadow:inset 0 0 14px #fff8,0 0 12px #c43cff}
+.sl-cell.sp{filter:blur(2.5px);animation:slSpin .07s linear infinite;opacity:.85}
+.sl-cell.land{animation:slLand .3s cubic-bezier(.2,1.4,.4,1)}
+.sl-cell.wn{z-index:1;animation:slWin .6s ease-in-out infinite alternate;box-shadow:0 0 0 3px #ffd76a,0 0 24px #ffd76a}
+.sl-foot{display:flex;justify-content:space-between;margin-top:9px;padding:0 6px;font:800 clamp(9px,2.6cqw,11px) Figtree,sans-serif;letter-spacing:.12em;color:#9a8ab8}
+.sl-foot #slfs{color:#ff9bb8}
+.sl-ban{position:absolute;inset:0;z-index:6;display:grid;place-content:center;gap:6px;text-align:center;background:radial-gradient(circle,#000c,#000e);border-radius:22px;font:800 clamp(24px,9cqw,46px)/1.05 Figtree,sans-serif;color:#00e701;text-shadow:0 0 30px currentColor;animation:slBan .45s cubic-bezier(.2,1.3,.4,1)}
+.sl-ban.gold{color:#ffd76a}.sl-ban small{font-size:clamp(12px,4cqw,18px);color:#fff;text-shadow:none}
+.sl-buy{display:grid;gap:8px;margin-top:4px}.sl-bt{font:800 10px Figtree,sans-serif;letter-spacing:.16em;color:#b1bad3}
+.sl-buy .btn{display:grid;gap:2px;text-align:center;line-height:1.2;padding:11px 8px}.sl-buy small{font-weight:700;font-size:11px;opacity:.85}
+.sl-buy .sl-b1{background:linear-gradient(135deg,#ffe27a,#e8a22a);color:#2a1800}
+.sl-buy .sl-b2{background:linear-gradient(135deg,#7af0ff,#8b5cf6);color:#0a0630}
+.sl-buy .btn:disabled{opacity:.45}
+.sl-pt{font-size:12px;color:#b1bad3}.sl-pt summary{cursor:pointer;font-weight:800;color:#ffd76a}.sl-pt div,.sl-pt p{margin:4px 0}.sl-pt b{color:#fff}
+@keyframes slSpin{from{transform:translateY(-12%)}to{transform:translateY(12%)}}
+@keyframes slLand{from{transform:translateY(-45%);opacity:.4}}
+@keyframes slWin{to{transform:scale(1.07)}}
+@keyframes slPulse{40%{transform:scale(1.12);color:#ffd76a}}
+@keyframes slAnt{to{box-shadow:0 0 0 2px #fff,0 0 40px #ffd76a}}
+@keyframes slBan{from{opacity:0;transform:scale(.6)}}
 </style><link rel="stylesheet" href="nav.css"></head><body><script src="nav.js" data-page="index"></script>
 <main>
 <section class="hero"><div><h1>Oryginalne gry<br>ASTRA</h1><p>Stoły, automaty i szybkie gry. Grasz wirtualnymi PLN, bez wpłat i wypłat. Zaloguj się i graj na jednym wspólnym koncie. Saldo oraz wyniki są synchronizowane z ASTRA Online.</p><div class="row" style="justify-content:flex-start"><span class="ib" style="border-color:#00e70166;color:#00e701">● Konto online aktywne</span><a class="btn ghost" href="#rankings" style="text-decoration:none">Zobacz rankingi ↓</a></div><p class="vip-info" style="margin-top:14px"><b>✦ VIP na zawsze za 20 PLN</b> — codzienny bonus +250 PLN i wyróżnienie na koncie. Link do płatności (tipply) wkrótce.</p></div><div class="planet"></div></section>
