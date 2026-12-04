@@ -178,9 +178,6 @@ html body .metric-card,html body .admin-panel-card,html body .visit-metric,html 
 html body .visit-filters button.active{background:#8fe8ff !important;border-color:#8fe8ff !important;color:#04202e !important}
 html body .type-track i,html body .visit-bar-unique{background:linear-gradient(90deg,#5fc8ee,#8fe8ff) !important}
 
-@media(max-width:560px){html body .ai-brand:after{display:none}}
-@media(prefers-reduced-motion:reduce){
-  html body .ai-top:after,html body header.top:after,html body .ai-brand:after{animation:none !important}
 html body .hero .row,html body .hero .chip,html body .hero .pl{background:transparent !important}
 html body .hero:after{content:"🎄" !important;opacity:.55 !important;z-index:0}
 html body .hero>*{position:relative;z-index:1}
@@ -188,4 +185,9 @@ html body .hero>*{position:relative;z-index:1}
 html body #winterSnow{
   background:transparent !important;border:0 !important;border-radius:0 !important;
   box-shadow:none !important;filter:none !important;mix-blend-mode:normal !important;
+}
+
+@media(max-width:560px){html body .ai-brand:after{display:none}}
+@media(prefers-reduced-motion:reduce){
+  html body .ai-top:after,html body header.top:after,html body .ai-brand:after{animation:none !important}
 }
