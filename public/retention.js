@@ -3,6 +3,7 @@
    Wymaga SQL 014_retention.sql. API do gier: AstraRetention.event('play'|'win'|'battle_win') */
 (() => {
 'use strict';
+const SELF = (document.currentScript && document.currentScript.src) || '';
 const KEY = 'astra_news_seen';          // id ostatniej obejrzanej nowości
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -90,6 +91,7 @@ const CSS = `
 .rt-news .e{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:14px;background:#0a1927;font-size:26px;box-shadow:inset 0 0 0 1px #27435d;animation:rtFloat 3s ease-in-out infinite;animation-delay:calc(var(--i) * -.6s)}
 .rt-news b{display:block;font-size:15px;margin-bottom:2px}.rt-news span{color:#a3b9cf;font-size:13px}
 
+.rt-new{font-style:normal;font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;background:linear-gradient(135deg,#ff5a72,#ff9d2e);color:#fff;margin-left:6px;vertical-align:middle;animation:rtPulse 1.6s ease-in-out infinite}
 /* ---- toast + cząsteczki ---- */
 #rtToast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:950;background:#12301f;color:#c9ffe0;border:1px solid #2c7a4a;padding:11px 18px;border-radius:12px;display:none;max-width:90vw;font-weight:700;box-shadow:0 10px 30px #0008}
 #rtToast.bad{background:#2a1620;color:#ffd0da;border-color:#7a2a40}
@@ -116,7 +118,7 @@ const CSS = `
   .rt-bar i{width:var(--w)!important}
 }`;
 
-let st = null, ms = [], view = 'streak', booted = false, onClose = null, busy = false, previewing = false, saved = null;
+let st = null, ms = [], view = 'streak', booted = false, onClose = null, busy = false, previewing = false, saved = null, newsList = [];
 
 function toast(m, bad){
   const t = $('#rtToast'); if (!t) return;
@@ -213,20 +215,29 @@ function missionsHtml(){
 }
 function openPanel(v){
   if (v) view = v;
-  openBox(`<div class="rt-tabs"><button data-view="streak" class="${view === 'streak' ? 'on' : ''}">🔥 Seria</button><button data-view="missions" class="${view === 'missions' ? 'on' : ''}">🎯 Misje</button></div>`
-    + (view === 'streak' ? streakHtml() : missionsHtml()) + '<button class="rt-go alt" data-act="close">Zamknij</button>');
+  const tab = (k, l) => `<button data-view="${k}" class="${view === k ? 'on' : ''}">${l}</button>`;
+  if (view === 'news' && !previewing && newsList.length) markSeen(newsList);
+  openBox(`<div class="rt-tabs">${tab('streak', '🔥 Seria')}${tab('missions', '🎯 Misje')}${tab('news', '✨ Nowości')}</div>`
+    + (view === 'streak' ? streakHtml() : view === 'news' ? newsHtml() : missionsHtml()) + '<button class="rt-go alt" data-act="close">Zamknij</button>');
 }
 async function loadNews(){
-  try { const { data } = await db().from('news').select('id,emoji,title,body').order('id', {ascending: false}).limit(5); return data || []; }
+  try { const { data } = await db().from('news').select('id,emoji,title,body').order('id', {ascending: false}).limit(20); return data || []; }
   catch (_) { return []; }
 }
-function showNews(list, then, preview){
+function markSeen(list){ try { localStorage.setItem(KEY, String(Math.max(...list.map(n => n.id)))); } catch (_) {} }
+function newsCards(list, seen){
+  return list.map((n, i) => `<div class="rt-news" style="--i:${Math.min(i, 6)}"><div class="e">${esc(n.emoji || '✨')}</div><div><b>${esc(n.title)}${seen != null && n.id > seen ? ' <em class="rt-new">NOWE</em>' : ''}</b><span>${esc(n.body)}</span></div></div>`).join('');
+}
+function newsHtml(){
+  return '<div class="rt-newshead"><span class="sp">✨</span><h3 style="margin:0">Co nowego</h3></div><p>Wszystkie aktualne nowości</p>'
+    + (newsList.length ? newsCards(newsList, null) : '<p>Na razie brak nowości.</p>');
+}
+function showNews(list, then, preview, seen){
   if (!list || !list.length){ if (then) then(); return; }
   onClose = then || null;
-  openBox('<div class="rt-newshead"><span class="sp">✨</span><h3 style="margin:0">Co nowego</h3></div><p>Najnowsze zmiany na stronie</p>'
-    + list.map((n, i) => `<div class="rt-news" style="--i:${i}"><div class="e">${esc(n.emoji || '✨')}</div><div><b>${esc(n.title)}</b><span>${esc(n.body)}</span></div></div>`).join('')
-    + '<button class="rt-go" data-act="close">Super, zamknij</button>');
-  if (!preview) { try { localStorage.setItem(KEY, String(Math.max(...list.map(n => n.id)))); } catch (_) {} }
+  openBox('<div class="rt-newshead"><span class="sp">✨</span><h3 style="margin:0">Co nowego</h3></div><p>Wszystkie aktualne nowości</p>'
+    + newsCards(list, seen) + '<button class="rt-go" data-act="close">Super, zamknij</button>');
+  if (!preview) markSeen(list);
 }
 /* ---- podgląd dla panelu admina (nic nie zapisuje, nagród nie odbiera) ---- */
 function previewNews(list){
@@ -262,15 +273,17 @@ async function boot(){
   ensureUi(); await refresh();
   const all = await loadNews();
   let seen = null; try { seen = localStorage.getItem(KEY); } catch (_) {}
-  const fresh = seen === null ? all.slice(0, 3) : all.filter(n => n.id > Number(seen));
+  const seenN = seen === null ? null : Number(seen);
+  newsList = all;
+  const fresh = all.length && (seenN === null || all.some(n => n.id > seenN)) ? all.slice(0, 10) : [];
   const streakPopup = () => { if (st && st.can_claim && !sessionStorage.getItem('astra_rt_shown')) { try { sessionStorage.setItem('astra_rt_shown', '1'); } catch (_) {} openPanel('streak'); } };
-  setTimeout(() => showNews(fresh, streakPopup), 1500);
+  setTimeout(() => showNews(fresh, streakPopup, false, seenN), 1500);
 }
 function teardown(){ booted = false; st = null; ms = []; fab(false); close(); }
 
 window.AstraRetention = {
   event: async n => { try { await rpc('mission_event', {p_event: n}); if (booted) refresh(); } catch (_) {} },
-  open: openPanel, news: async () => showNews(await loadNews()), refresh,
+  open: openPanel, news: async () => { newsList = await loadNews(); openPanel('news'); }, refresh,
   preview: {news: previewNews, missions: previewMissions}
 };
 
@@ -278,6 +291,11 @@ function start(){
   const c = db(); if (!c || !c.auth) return;
   c.auth.getUser().then(({data}) => { if (data && data.user) boot(); }).catch(() => {});
   c.auth.onAuthStateChange((ev, s) => { if (s && s.user) boot(); else if (ev === 'SIGNED_OUT') teardown(); });
+}
+if (/admin/i.test(location.pathname) && !window.__astraAC && !document.querySelector('script[src*="admin-content"]')){
+  window.ASTRA_RT_PREVIEW_ONLY = true;                       // na stronie admina: tylko podgląd
+  const sc = document.createElement('script'); sc.src = SELF.replace(/[^\/]*$/, '') + 'admin-content.js'; sc.defer = true;
+  document.head.appendChild(sc);
 }
 if (!window.ASTRA_RT_PREVIEW_ONLY){ if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start(); }
 })();
