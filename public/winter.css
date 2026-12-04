@@ -1,0 +1,184 @@
+/* =====================================================================
+   ASTRA · MOTYW ZIMOWO-ŚWIĄTECZNY
+   Ładuj PO style.css, nav.css i stylach strony (nakładka, niczego nie usuwa).
+   Paleta: lodowy błękit, świąteczna czerwień, złoto, śnieg.
+   ===================================================================== */
+
+html:root{
+  --bg:#07111c;--p:#0e1c2b;--p2:#142b40;--ln:#27435d;
+  --ac:#8fe8ff;--vi:#8fe8ff;--ok:#5dffa0;--no:#ff6b7d;--mu:#a3b9cf;--tx:#f4fbff;
+  --w-red:#e8344e;--w-red2:#b81f3a;--w-gold:#ffd76a;--w-ice:#8fe8ff;
+}
+
+/* ---------- tło strony ---------- */
+html body{
+  background:
+    radial-gradient(900px 560px at 12% -8%,#2a6c9a66,transparent 62%),
+    radial-gradient(800px 600px at 98% 6%,#b81f3a33,transparent 60%),
+    radial-gradient(900px 600px at 50% 115%,#1f8a5433,transparent 60%),
+    linear-gradient(#0b1b2d,#07111c) fixed !important;
+}
+html body:after{background:#8fe8ff22 !important}
+
+/* ---------- górny pasek + lampki choinkowe ---------- */
+html body .ai-top,html body header.top{background:linear-gradient(180deg,#14304a,#0e2236) !important;border-bottom:1px solid #ffffff12 !important}
+html body .ai-top:after,html body header.top:after{
+  content:"";position:absolute;left:0;right:0;top:100%;height:18px;pointer-events:none;z-index:1;
+  background:
+    radial-gradient(circle at 12px 10px,#ff6b7d 0 3.5px,#ff6b7d55 4px,transparent 9px) 0 0/96px 18px,
+    radial-gradient(circle at 36px 12px,#ffd76a 0 3.5px,#ffd76a55 4px,transparent 9px) 0 0/96px 18px,
+    radial-gradient(circle at 60px 10px,#5dffa0 0 3.5px,#5dffa055 4px,transparent 9px) 0 0/96px 18px,
+    radial-gradient(circle at 84px 12px,#8fe8ff 0 3.5px,#8fe8ff55 4px,transparent 9px) 0 0/96px 18px,
+    linear-gradient(#4a5d70,#4a5d70) 0 4px/100% 2px no-repeat;
+  animation:wTwinkle 2.4s ease-in-out infinite alternate;
+}
+@keyframes wTwinkle{from{opacity:.55}to{opacity:1}}
+
+html body .ai-brand i,html body.page-duel header.top a.brand i,html body .brand i{color:#ff5a72 !important;text-shadow:0 0 18px #ff5a7266 !important}
+html body .ai-brand:after{content:"❄";margin-left:7px;font-style:normal;font-size:16px;color:#bfefff;text-shadow:0 0 10px #8fe8ff;animation:wSpin 9s linear infinite}
+@keyframes wSpin{to{transform:rotate(360deg)}}
+
+html body .ai-bal{background:#08141f !important;border-color:#2d4d6b !important}
+html body .ai-coin{background:linear-gradient(135deg,#ffe08a,#ffb62e) !important;color:#3a2600 !important;box-shadow:0 0 12px #ffd76a66 !important}
+html body .ai-me{background:#08141f !important;border-color:#2d4d6b !important}
+html body .ai-me:hover,html body .ai-me[aria-expanded=true]{border-color:#8fe8ff !important;box-shadow:0 0 0 3px #8fe8ff22 !important}
+html body .online-avatar{background:#142b40 !important;border-color:#8fe8ff66 !important}
+html body .online-user{background:#0c2033 !important;border-color:#2d4d6b !important}
+html body .ai-menu{background:#10263a !important;border-color:#2d4d6b !important}
+html body .ai-mhead small{color:#8fe8ff !important}
+html body .ai-item:hover{background:#1a3a56 !important}
+
+/* ---------- sidebar i dolny pasek ---------- */
+html body .ai-side{background:linear-gradient(180deg,#0f2438,#0a1726) !important;border-right-color:#ffffff12 !important}
+html body .ai-seg{background:#07121c !important}
+html body .ai-seg a.on{background:linear-gradient(180deg,#2f5a7c,#244763) !important}
+html body .ai-seg a.on svg{color:#8fe8ff !important}
+html body .ai-li.on{background:linear-gradient(90deg,#8fe8ff24,#8fe8ff08 70%,transparent) !important}
+html body .ai-li.on svg{color:#8fe8ff !important;filter:drop-shadow(0 0 6px #8fe8ff88) !important}
+html body .ai-li.on:before{background:#8fe8ff !important;box-shadow:0 0 12px #8fe8ffaa !important}
+html body .ai-bottom{background-color:rgba(14,34,54,.94) !important}
+html body .ai-bottom .on svg{color:#8fe8ff !important;filter:drop-shadow(0 0 7px #8fe8ffaa) !important}
+html body .ai-bottom .on:after{background:#8fe8ff !important;box-shadow:0 0 12px #8fe8ff !important}
+html body .ai-bottom .on:before{background:#8fe8ff20 !important}
+html body .ai-promo{background:radial-gradient(130% 130% at 100% 0,#c9223c88 0,transparent 62%),linear-gradient(150deg,#13324f,#0b1c2e) !important;border-color:#ff6b7d66 !important}
+html body .ai-promo:after{content:"🎁" !important;color:inherit !important;font-size:40px !important;opacity:.35}
+html body .ai-promo small,html body .ai-promo .ai-price{color:#ffd76a !important}
+html body .ai-promo .ai-perks li:before{background:#ffd76a26 !important;color:#ffd76a !important}
+html body .ai-claim{border-color:#ffd76a !important}
+
+/* ---------- okno osiągnięć ---------- */
+html body .ai-modal{background:linear-gradient(160deg,#143049,#0b1a2a) !important;border-color:#2d4d6b !important}
+html body .ai-ach.done{border-color:#8fe8ff55 !important;background:linear-gradient(90deg,#8fe8ff14,#0b1822 70%) !important}
+html body .ai-ach.done .e{background:#8fe8ff24 !important}
+html body .ai-ach .st,html body .ai-mh h3 small{color:#8fe8ff !important}
+html body .pr i{background:linear-gradient(90deg,#5fc8ee,#8fe8ff) !important}
+
+/* ---------- przyciski ---------- */
+html body .go,html body .btn:not(.ghost),
+html body #panel .ct .go,html body #panel .ct .btn:not(.ghost),
+html body .auth-form .btn,html body .ai-ach-cta{
+  background:linear-gradient(135deg,#ff5a72,#c9223c) !important;color:#fff !important;
+  box-shadow:0 8px 24px #e8344e33 !important;text-shadow:0 1px 0 #0003;
+}
+html body .go:hover,html body .btn:not(.ghost):hover{filter:brightness(1.1) !important}
+html body .go:disabled,html body #panel .ct .go:disabled{background:#27435d !important;color:#7d93a8 !important;box-shadow:none !important;text-shadow:none}
+html body .btn.ghost,html body #panel .ct .btn.ghost{background:#142b40 !important;color:#e8f4ff !important;border:1px solid #2d4d6b !important;box-shadow:none !important}
+html body.ai-page-index .hero .btn.ghost{background:#8fe8ff !important;border-color:#8fe8ff !important;color:#04202e !important;box-shadow:0 6px 20px #8fe8ff33 !important;text-shadow:none}
+html body.ai-page-index .hero .ib,html body .hero .ib{background:#8fe8ff14 !important;border-color:#8fe8ff66 !important;color:#8fe8ff !important}
+
+/* przyciski zaznaczone / aktywne */
+html body .q button.on,html body #panel .ct .q button.on,html body #panel .ct .lk.on,html body .tower-modes .lk.on{
+  background:#0c2236 !important;color:#8fe8ff !important;border-color:#8fe8ff !important;box-shadow:inset 0 0 0 2px #8fe8ff !important;
+}
+html body .flt button{background:#17324a !important}
+html body .flt .on,html body .flt button.on{background:#8fe8ff !important;color:#04202e !important}
+html body .rank-tabs button,html body .auth-tabs button,html body .tabs button{background:#0f2234 !important;border-color:#27435d !important}
+html body .rank-tabs button.on,html body .auth-tabs button.on,html body .tabs button.on{border-color:#8fe8ff !important;color:#8fe8ff !important;background:#0c2236 !important}
+html body #panel .ct .q button,html body #panel .ct .bq,html body #panel .ct .lk:not(.go){background:#142b40 !important;border-color:#2d4d6b !important;color:#e8f4ff !important}
+html body .dpad button:active{background:#8fe8ff !important;color:#04202e !important}
+html body .msg.w{color:#5dffa0 !important}
+
+/* ---------- pola formularzy ---------- */
+html body #panel .ct input,html body #panel .ct select,html body .auth-form input,html body input,html body select,html body textarea{background:#09141f !important;border-color:#2d4d6b !important}
+html body input:focus,html body select:focus,html body .auth-form input:focus{border-color:#8fe8ff !important;box-shadow:0 0 0 3px #8fe8ff22 !important}
+
+/* ---------- strona główna kasyna ---------- */
+html body .hero{
+  background:radial-gradient(circle at 88% 22%,#8fe8ff40,transparent 45%),radial-gradient(circle at 60% 125%,#e8344e40,transparent 55%),linear-gradient(120deg,#103a5a,#0f2438 70%) !important;
+  border-color:#ffffff1a !important;
+}
+html body .hero:after{content:"🎄" !important}
+html body .hero h1{
+  background:linear-gradient(90deg,#fff 15%,#9fe9ff 45%,#ffb3be 60%,#fff 85%) !important;background-size:200% 100% !important;
+  -webkit-background-clip:text !important;background-clip:text !important;color:transparent !important;
+}
+html body .tile{background:linear-gradient(145deg,#12293f,#0b1724) !important;border-color:#27435d !important}
+html body .tile:hover,html body .tile.on{background:linear-gradient(145deg,#1a3f5f,#102338) !important;border-color:#8fe8ff !important}
+html body .tile.on{box-shadow:0 0 0 1px #8fe8ff,0 10px 28px #8fe8ff26 !important}
+html body .tile em{background:#ffd76a !important;color:#3a2600 !important}
+html body .tile[data-g]:before{background:#ff5a72 !important;color:#fff !important}
+
+html body #panel{background:linear-gradient(145deg,#0f2234,#0a1522) !important;border-color:#27435d !important}
+html body #panel .ph{background:linear-gradient(100deg,#143049,#0f2234) !important;border-bottom-color:#27435d !important}
+html body #panel .st,html body #panel #st[data-g]{background:radial-gradient(ellipse at 50% 35%,#17476b,#08121d 76%) !important;border-color:#27435d !important}
+html body #panel .ct{background:linear-gradient(160deg,#0f2234,#0a1522) !important;border-color:#27435d !important}
+html body .pb:before{background:conic-gradient(from var(--a),#8fe8ffaa,transparent 30%,#ff6b7daa 55%,transparent 80%,#8fe8ffaa)}
+
+html body #rankings{background:linear-gradient(145deg,#0f2234,#0a1522) !important;border-color:#27435d !important}
+html body .rank-row{background:#0b1a29 !important;border-color:#1f3a52 !important}
+html body .rank-row:nth-child(1){background:linear-gradient(90deg,#ffd76a22,#0b1a29 60%) !important;border-color:#ffd76a66 !important}
+html body .rank-row:nth-child(2){background:linear-gradient(90deg,#dbe9f522,#0b1a29 60%) !important}
+html body .rank-row:nth-child(3){background:linear-gradient(90deg,#d89a6824,#0b1a29 60%) !important}
+html body .rank-row.me{border-color:#8fe8ff !important;background:#0f2a40 !important;box-shadow:inset 0 0 0 1px #8fe8ff33 !important}
+html body .rank-row .you{color:#8fe8ff !important}
+html body .rank-value{color:#ffd76a !important}
+
+html body #winsBar{background:#0a1826 !important;border-color:#27435d !important}
+html body #winsBar .wl{background:#142b40 !important;color:#ffd76a !important;border-right-color:#27435d !important}
+html body #winsBar .wl:before{background:#8fe8ff !important}
+html body #winsBar .wi{background:#0d2033 !important;border-color:#27435d !important}
+html body #winsBar .wi strong{color:#5dffa0 !important}
+
+html body .auth-card{background:linear-gradient(145deg,#12283d,#0a1522) !important;border-color:#2d4d6b !important}
+html body #authGate{background:radial-gradient(ellipse at 15% 15%,#1b4a6e 0,transparent 45%),#07111c !important}
+html body #toast{border-color:#8fe8ff !important}
+
+/* śnieżne czapy na dużych kartach */
+html body #panel,html body #rankings{position:relative}
+html body .hero:before,html body #panel:before,html body #rankings:before{
+  content:"";position:absolute;left:14px;right:14px;top:0;height:9px;pointer-events:none;z-index:3;opacity:.92;
+  background:radial-gradient(circle at 9px 0,#f4fbff 0 8px,transparent 9px) 0 0/20px 9px repeat-x;
+  filter:drop-shadow(0 2px 3px #0006);
+}
+
+/* ---------- Bitwy (duel.html) i panel admina ---------- */
+html body.page-duel .card,html body:has(#app) .card{background:linear-gradient(145deg,#0f2234,#0a1522) !important;border-color:#27435d !important}
+html body .mode-card{background:linear-gradient(145deg,#12293f,#0e1c2e) !important;border-color:#27435d !important}
+html body .mode-card.featured{background:radial-gradient(circle at 90% 5%,#ff5a7226,transparent 42%),linear-gradient(145deg,#173a57,#0f2236) !important;border-color:#ff6b7d66 !important}
+html body .mode-card>b,html body .eyebrow,html body .live-count{color:#8fe8ff !important}
+html body .live-count{background:#8fe8ff15 !important}
+html body .duel-hero{background:radial-gradient(circle at 85% 50%,#8fe8ff1c,transparent 27%),linear-gradient(115deg,#143a58,#10253b 70%,#2a1830) !important;border-color:#8fe8ff33 !important}
+html body .duel-emblem{background:linear-gradient(145deg,#8fe8ff30,#ff6b7d20) !important;border-color:#8fe8ff40 !important}
+html body .mode-status.live,html body .mode-status.bot{color:#bff3ff !important;background:#8fe8ff1a !important}
+html body .lobby-row,html body .pl,html body .chip,html body .row{background:#102a40 !important}
+html body .chip b{color:#8fe8ff !important}
+html body .choice{background:linear-gradient(145deg,#173a57,#0e2236) !important;border-color:#2d4d6b !important;color:#eaf6ff !important}
+html body .choice:hover:not(:disabled),html body .choice.on{border-color:#8fe8ff !important;box-shadow:0 10px 26px #8fe8ff28 !important}
+html body .ar-tag{color:#8fe8ff !important;background:#8fe8ff15 !important;border-color:#8fe8ff33 !important}
+html body .ar-lobby{background:radial-gradient(circle at 50% -20%,#2a6c9a99,transparent 55%),linear-gradient(145deg,#0f2234,#0a1420) !important;border-color:#8fe8ff30 !important}
+html body .ar-side{background:linear-gradient(145deg,#0f2234,#0a1522) !important;border-color:#27435d !important}
+html body .ar-stage{background:radial-gradient(ellipse at 50% 0,#2a6c9a55,transparent 60%),linear-gradient(160deg,#0f2234,#08111b) !important;border-color:#27435d !important}
+html body .ar-result-card{background:linear-gradient(150deg,#143049,#08121d) !important;border-color:#2d4d6b !important}
+html body .rk-row{background:#0f2a40 !important}
+html body .rk-row.me{border-color:#8fe8ff !important}
+html body .admin-hero{background:linear-gradient(115deg,#12304a,#0c1c2d 65%,#1b2a44) !important;border-color:#8fe8ff30 !important}
+html body .admin-tabs{background:#0c1c2d !important}
+html body .admin-tabs button.on{color:#bff3ff !important;border-color:#8fe8ff45 !important;background:linear-gradient(145deg,#1a3f5f,#102338) !important}
+html body .metric-card,html body .admin-panel-card,html body .visit-metric,html body .visit-chart-card,html body .visit-details{background:linear-gradient(145deg,#12293f,#0b1724) !important;border-color:#27435d !important}
+html body .visit-filters button.active{background:#8fe8ff !important;border-color:#8fe8ff !important;color:#04202e !important}
+html body .type-track i,html body .visit-bar-unique{background:linear-gradient(90deg,#5fc8ee,#8fe8ff) !important}
+
+@media(max-width:560px){html body .ai-brand:after{display:none}}
+@media(prefers-reduced-motion:reduce){
+  html body .ai-top:after,html body header.top:after,html body .ai-brand:after{animation:none !important}
+}
