@@ -15,7 +15,7 @@ async function boot() {
   AstraAuth.watch(me.id);
   if (!p || p.role !== 'admin' || p.banned) { app.innerHTML = '<div class="card narrow center"><h2>Brak dostępu</h2><p class="mut">To konto nie ma uprawnień administratora.</p></div>'; return; }
   app.innerHTML = '<section class="admin-hero"><div class="admin-hero-copy"><span class="admin-kicker">ASTRA CONTROL CENTER</span><h1>Panel administratora</h1><p>Centrum zarządzania społecznością, grami i bezpieczeństwem.</p></div><div class="admin-hero-actions"><span class="admin-live"><i></i> SYSTEM ONLINE</span><button class="btn ghost sm" id="adminRefresh">↻ Odśwież widok</button></div></section><nav class="tabs admin-tabs" id="tb" aria-label="Nawigacja administratora"></nav><div id="view" class="admin-view"></div>';
-  const T = [['stats', '◈', 'Przegląd'], ['visits', '⌁', 'Ruch strony'], ['users', '♙', 'Użytkownicy'], ['games', '⚔', 'Gry'], ['reports', '✉', 'Zgłoszenia'], ['logs', '⌁', 'Dziennik'], ['maintenance', '⚙', 'Przerwa']];
+  const T = [['stats', '◈', 'Przegląd'], ['visits', '⌁', 'Ruch strony'], ['users', '♙', 'Użytkownicy'], ['games', '⚔', 'Gry'], ['reports', '✉', 'Zgłoszenia'], ['logs', '⌁', 'Dziennik'],['news', '✨', 'Nowości'],['maintenance', '⚙', 'Przerwa']];
   $('#tb').innerHTML = T.map(t => '<button data-t="' + t[0] + '"><span class="admin-tab-icon">' + t[1] + '</span><span>' + t[2] + '</span></button>').join('');
   $('#tb').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
   $('#adminRefresh').onclick = () => go(tab);
@@ -30,7 +30,7 @@ function go(t) {
   view.classList.add('admin-view-enter');
   const refresh = $('#adminRefresh');
   if (refresh) { refresh.disabled = true; refresh.textContent = '↻ Odświeżanie…'; }
-  Promise.resolve(({ stats, visits, users, games, reports, logs, maintenance })[t]())
+  Promise.resolve(({ stats, visits, users, games, reports, logs, maintenance, news })[t]())
     .catch(x => toast(errMsg(x), 1))
     .finally(() => { if (refresh) { refresh.disabled = false; refresh.textContent = '↻ Odśwież widok'; } });
 }
@@ -455,6 +455,35 @@ async function maintenance() {
     };
   };
   draw();
+}
+  async function news() {
+  const { data, error } = await sb.from('news').select('*').order('id', { ascending: false }).limit(50);
+  if (error) throw error;
+  $('#view').innerHTML =
+    '<section class="card admin-panel-card narrow"><div class="panel-heading"><div><span class="admin-kicker">AKTUALIZACJE</span><h3>Dodaj nowość</h3></div><span class="panel-icon">✨</span></div>' +
+    '<p class="mut">Gracze zobaczą ją raz w oknie „Co nowego” po wejściu na stronę.</p>' +
+    '<label>Emoji<input id="nEmoji" value="✨" maxlength="4"></label>' +
+    '<label>Tytuł<input id="nTitle" maxlength="80" placeholder="np. Nowa gra: Plinko"></label>' +
+    '<label>Opis<textarea id="nBody" maxlength="400" placeholder="Co się zmieniło?"></textarea></label>' +
+    '<button class="btn" id="nAdd">Opublikuj</button></section>' +
+    '<div class="card tw"><table><tr><th>Data</th><th>Wpis</th><th></th></tr>' + data.map(n =>
+      '<tr><td>' + fdate(n.created_at) + '</td><td>' + esc(n.emoji) + ' <b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small></td><td><button class="btn sm danger" data-del="' + n.id + '">Usuń</button></td></tr>'
+    ).join('') + '</table></div>';
+  $('#nAdd').onclick = async e => {
+    const b = e.currentTarget, title = $('#nTitle').value.trim();
+    if (title.length < 2) return toast('Podaj tytuł.', 1);
+    b.disabled = true;
+    try {
+      await rpc('admin_news_add', { p_emoji: $('#nEmoji').value.trim(), p_title: title, p_body: $('#nBody').value.trim() });
+      toast('Nowość opublikowana.'); await news();
+    } catch (x) { b.disabled = false; toast(errMsg(x), 1); }
+  };
+  $('#view').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Usunąć ten wpis?')) return;
+    b.disabled = true;
+    try { await rpc('admin_news_delete', { p_id: +b.dataset.del }); toast('Usunięto.'); await news(); }
+    catch (x) { b.disabled = false; toast(errMsg(x), 1); }
+  });
 }
   
 async function logs() {
