@@ -111,6 +111,15 @@ const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', re
 const app = $('#app');
 // FIX: curGame = id aktualnie otwartego pokoju, showSeq = licznik odpowiedzi (odrzucamy spóźnione).
 let gk = '', lastG = null, live = {}, arenaFor = null, curGame = null, showSeq = 0, failCnt = 0;
+// misje: każda zakończona bitwa PvP liczy się raz (pamięć także po odświeżeniu strony)
+function countOnce(id, won) {
+  if (!window.AstraRetention) return;
+  let seen = []; try { seen = JSON.parse(localStorage.getItem('astra_counted') || '[]'); } catch (_) {}
+  if (seen.includes(id)) return;
+  seen.push(id); try { localStorage.setItem('astra_counted', JSON.stringify(seen.slice(-40))); } catch (_) {}
+  AstraRetention.event('play');
+  if (won) { AstraRetention.event('win'); AstraRetention.event('battle_win'); }
+}
 const submitted = new Set();
 let seenNo = 0, pauseUntil = 0, roundIv = null;
 // Popup „Nowa runda” z odliczaniem (używany między grami w serii best of N).
@@ -196,7 +205,10 @@ function arenaCtx() {
     user: { name: prof ? prof.username : 'Ty', avatar: prof ? prof.avatar : '🦊', html: prof ? avH(prof) : '🦊' },
     getBalance: () => prof ? prof.balance : 0,
     wallet: d => (walletQ = walletQ.catch(() => {}).then(async () => { await rpc('casino_wallet_change', { p_delta: d }); await loadProf(); })),
-    record: (id, won, profit) => Promise.resolve(rpc('casino_record_round', { p_game_type: 'duel_' + id, p_won: won, p_profit: profit })).catch(x => toast(errMsg(x), 1)),
+    record: (id, won, profit) => {
+  if (!curGame && window.AstraRetention) { AstraRetention.event('play'); if (won) AstraRetention.event('win'); }
+  return Promise.resolve(rpc('casino_record_round', { p_game_type: 'duel_' + id, p_won: won, p_profit: profit })).catch(x => toast(errMsg(x), 1));
+},
     toast, sfx,
     exit: () => go('play')
   };
@@ -666,6 +678,7 @@ async function showGame(id) {
     const winners = g.players.filter(p => p.result == 'win').length;
     showResult(g.stake, meP.result == 'win' ? Math.floor(g.pot / winners) : 0);
   }
+  if (g.status == 'finished' && meP.result) countOnce(id, meP.result == 'win');
   if (g.status == 'cancelled') h += '<p>Pokój zamknięty, stawki zwrócone.</p><button class="btn" id="bk">Wróć</button>';
   v.innerHTML = h + '</div>' + (g.status == 'waiting' ? '<div id="invBox" class="card"><h3>👥 Zaproś znajomych</h3><p class="mut">Ładowanie znajomych…</p></div>' : '');
   if (g.status == 'waiting') inviteBox(g);
