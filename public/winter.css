@@ -185,7 +185,7 @@ html body .hero>*{position:relative;z-index:1}
 html body #winterSnow{
   background:transparent !important;border:0 !important;border-radius:0 !important;
   box-shadow:none !important;filter:none !important;mix-blend-mode:normal !important;
-}
+
 html body.shop .btn.alt{background:#142b40 !important;color:#e8f4ff !important;border:1px solid #2d4d6b !important;box-shadow:none !important;text-shadow:none}
 html body.shop .btn.ok{background:#12351f !important;color:#9dff7a !important;box-shadow:none !important;text-shadow:none}
 html body.shop .chip{background:var(--panel) !important}
@@ -198,4 +198,37 @@ html body.shop .tile.pln{border-color:#00e701 !important}
 @media(max-width:560px){html body .ai-brand:after{display:none}}
 @media(prefers-reduced-motion:reduce){
   html body .ai-top:after,html body header.top:after,html body .ai-brand:after{animation:none !important}
+
+/* ---------- ekran logowania (auth.js) ---------- */
+html body #astraGate{
+  background:
+    radial-gradient(ellipse at 15% 15%,#1b4a6e 0,transparent 45%),
+    radial-gradient(ellipse at 90% 85%,#b81f3a44 0,transparent 45%),
+    #07111c !important;
+}
+html body #astraGate .ax-card{
+  position:relative;
+  background:linear-gradient(145deg,#12283d,#0a1522) !important;
+  border-color:#2d4d6b !important;
+}
+/* śnieżna czapa na karcie */
+html body #astraGate .ax-card:before{
+  content:"";position:absolute;left:14px;right:14px;top:0;height:9px;pointer-events:none;
+  background:radial-gradient(circle at 9px 0,#f4fbff 0 8px,transparent 9px) 0 0/20px 9px repeat-x;
+  filter:drop-shadow(0 2px 3px #0006);
+}
+html body #astraGate .ax-brand b{color:#ff5a72 !important;text-shadow:0 0 18px #ff5a7266}
+html body #astraGate .ax-brand:after{content:"❄";margin-left:8px;color:#bfefff;text-shadow:0 0 10px #8fe8ff}
+html body #astraGate .ax-sub,
+html body #astraGate .ax-note{color:#a3b9cf !important}
+html body #astraGate .ax-tabs button{background:#0f2234 !important;border-color:#27435d !important;color:#c9dcee !important}
+html body #astraGate .ax-tabs button.on{background:#0c2236 !important;border-color:#8fe8ff !important;color:#8fe8ff !important}
+html body #astraGate input{background:#09141f !important;border-color:#2d4d6b !important;color:#f4fbff !important}
+html body #astraGate input:focus{border-color:#8fe8ff !important;box-shadow:0 0 0 3px #8fe8ff22 !important}
+html body #astraGate .ax-btn:not(.ghost){
+  background:linear-gradient(135deg,#ff5a72,#c9223c) !important;color:#fff !important;
+  box-shadow:0 8px 24px #e8344e33;
+}
+html body #astraGate .ax-btn.ghost{background:#142b40 !important;border-color:#2d4d6b !important;color:#e8f4ff !important}
+html body #astraGate .ax-msg.ok{color:#5dffa0 !important}
 }
