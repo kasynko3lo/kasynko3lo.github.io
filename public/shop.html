@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Figtree:wght@500;600;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="nav.css">
-<link rel="stylesheet" href="winter.css"><link rel="stylesheet" href="winter-shop.css">
+
 
 <style>
 :root{--night:#0a1410;--panel:#12222c;--panel2:#1a2c38;--line:#2f4553;--text:#eef3f0;--mute:#8fa3b0;--brass:#e8b84a;--ice:#7ee03a;--g1:#9dff7a;--g2:#3fcf55;
@@ -377,6 +377,5 @@ $('#sndBtn').textContent = muted ? '🔇' : '🔊';
     if (!data || !data.user){ $('#gate').hidden = false; return; }
     uid = data.user.id; $('#app').hidden = false; await loadAll();
   } catch(e){ $('#gate').hidden = false; $('#gate').textContent = errMsg(e); }
-<script src="winter.js" defer></script>
 </body>
 </html>
