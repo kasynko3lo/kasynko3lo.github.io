@@ -53,7 +53,10 @@
       cv = document.createElement('canvas');
       cv.id = 'winterSnow';
       cv.setAttribute('aria-hidden', 'true');
-      cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:30';
+      cv.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:30;'
+  + 'background:transparent!important;border:0!important;border-radius:0!important;'
+  + 'box-shadow:none!important;margin:0!important;padding:0!important;'
+  + 'filter:none!important;opacity:1!important;outline:0!important';
       document.body.appendChild(cv);
       cx = cv.getContext('2d');
       addEventListener('resize', size);
