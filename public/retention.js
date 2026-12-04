@@ -214,11 +214,10 @@ function missionsHtml(){
     <div class="rt-sec">☀️ Dzienne</div>${d.map(m => one(m, '🎲')).join('') || '<p>Brak misji.</p>'}<div class="rt-sec">📅 Tygodniowe</div>${w.map(m => one(m, '⭐')).join('') || '<p>Brak misji.</p>'}`;
 }
 function openPanel(v){
-  if (v) view = v;
+  if (v) view = v === 'missions' ? 'missions' : 'streak';
   const tab = (k, l) => `<button data-view="${k}" class="${view === k ? 'on' : ''}">${l}</button>`;
-  if (view === 'news' && !previewing && newsList.length) markSeen(newsList);
-  openBox(`<div class="rt-tabs">${tab('streak', '🔥 Seria')}${tab('missions', '🎯 Misje')}${tab('news', '✨ Nowości')}</div>`
-    + (view === 'streak' ? streakHtml() : view === 'news' ? newsHtml() : missionsHtml()) + '<button class="rt-go alt" data-act="close">Zamknij</button>');
+  openBox(`<div class="rt-tabs">${tab('streak', '🔥 Seria')}${tab('missions', '🎯 Misje')}</div>`
+    + (view === 'streak' ? streakHtml() : missionsHtml()) + '<button class="rt-go alt" data-act="close">Zamknij</button>');
 }
 async function loadNews(){
   try { const { data } = await db().from('news').select('id,emoji,title,body').order('id', {ascending: false}).limit(20); return data || []; }
@@ -227,10 +226,6 @@ async function loadNews(){
 function markSeen(list){ try { localStorage.setItem(KEY, String(Math.max(...list.map(n => n.id)))); } catch (_) {} }
 function newsCards(list, seen){
   return list.map((n, i) => `<div class="rt-news" style="--i:${Math.min(i, 6)}"><div class="e">${esc(n.emoji || '✨')}</div><div><b>${esc(n.title)}${seen != null && n.id > seen ? ' <em class="rt-new">NOWE</em>' : ''}</b><span>${esc(n.body)}</span></div></div>`).join('');
-}
-function newsHtml(){
-  return '<div class="rt-newshead"><span class="sp">✨</span><h3 style="margin:0">Co nowego</h3></div><p>Wszystkie aktualne nowości</p>'
-    + (newsList.length ? newsCards(newsList, null) : '<p>Na razie brak nowości.</p>');
 }
 function showNews(list, then, preview, seen){
   if (!list || !list.length){ if (then) then(); return; }
@@ -283,7 +278,7 @@ function teardown(){ booted = false; st = null; ms = []; fab(false); close(); }
 
 window.AstraRetention = {
   event: async n => { try { await rpc('mission_event', {p_event: n}); if (booted) refresh(); } catch (_) {} },
-  open: openPanel, news: async () => { newsList = await loadNews(); openPanel('news'); }, refresh,
+  open: openPanel, news: async () => { newsList = await loadNews(); if (!newsList.length) return toast('Na razie brak nowości.'); showNews(newsList, null, false, null); }, refresh,
   preview: {news: previewNews, missions: previewMissions}
 };
 
