@@ -237,3 +237,6 @@ html body #astraGate .ax-card{
   -webkit-backdrop-filter:none !important;
   background:#0e1f31 !important;
 }
+@media (max-width:700px){
+  html body .ai-top:after,html body header.top:after{animation:none !important;opacity:1}
+}
