@@ -372,6 +372,12 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { if (e.target.id === 'srt'){ sortBy = e.target.value; render(); } });
 $('#sndBtn').textContent = muted ? '🔇' : '🔊';
 
+document.addEventListener('change', e => { if (e.target.id === 'srt'){ sortBy = e.target.value; render(); } });
+$('#sndBtn').textContent = muted ? '🔇' : '🔊';
+
+addEventListener('astra:balance', e => setBal(e.detail));   // <-- TU
+
+(async function init(){
 (async function init(){
   try {
     db = getClient(); const { data } = await db.auth.getUser();
