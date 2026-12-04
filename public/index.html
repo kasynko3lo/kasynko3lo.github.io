@@ -438,7 +438,7 @@ header.site-head .settings-trigger{width:42px;height:42px;padding:0}
 #winsBar .wi.new{animation:wpn .6s}@keyframes wpn{0%{transform:scale(.7);opacity:0}}
 @media(prefers-reduced-motion:reduce){#winsBar .wt{animation:none;overflow-x:auto;width:auto}}
 @media(max-width:760px){#winsBar .wl{padding:0 10px;font-size:12px}}
-</style><link rel="stylesheet" href="nav.css" href="winter.css"></head><body><script src="nav.js" data-page="index"></script>
+</style><link rel="stylesheet" href="nav.css"><link rel="stylesheet" href="winter.css"></head><body><script src="nav.js" data-page="index"></script>
 <main>
 <div id="winsBar" role="region" aria-label="Ostatnie wygrane graczy" hidden><div class="wl">Na żywo</div><div class="wv"><div class="wt" id="winsTrack"></div></div></div>
 <section class="hero"><div><h1>Oryginalne gry<br>ASTRA</h1><p>Stoły, automaty i szybkie gry. Grasz wirtualnymi PLN, bez wpłat i wypłat. Zaloguj się i graj na jednym wspólnym koncie. Saldo oraz wyniki są synchronizowane z ASTRA Online.</p><div class="row" style="justify-content:flex-start"><span class="ib" style="border-color:#00e70166;color:#00e701">● Konto online aktywne</span><a class="btn ghost" href="#rankings" style="text-decoration:none">Zobacz rankingi ↓</a></div><p class="vip-info" style="margin-top:14px"><b>✦ VIP na zawsze za 20 PLN</b> — codzienny bonus +250 PLN i wyróżnienie na koncie. Link do płatności (tipply) wkrótce.</p></div><div class="planet"></div></section>
@@ -1212,5 +1212,6 @@ bootOnline();
  if(document.body.classList.contains('authenticated'))start();
  else{var mo=new MutationObserver(function(){if(document.body.classList.contains('authenticated')){mo.disconnect();start()}});mo.observe(document.body,{attributes:true,attributeFilter:['class']})}
 })();
+</script>
 <script src="winter.js" defer></script>
 </body></html>
