@@ -47,9 +47,9 @@ const CSS = `
 .rt-day.done{border-color:#3fd283;background:linear-gradient(180deg,#0f3a2a,#0b2a1f)}
 .rt-day.done .ic{color:#5dffa0;font-weight:900}
 .rt-day.cur{border-color:#8fe8ff;background:linear-gradient(180deg,#123450,#0c2236);animation:rtGlow 1.8s ease-in-out infinite}
-.rt-day.big{grid-column:span 2;border-color:#ffd76a66;background:linear-gradient(135deg,#2c2410,#16202c)}
-.rt-day.big .ic{font-size:26px}
-.rt-day.big.cur{border-color:#ffd76a}
+.rt-day.rt-b7{grid-column:span 2;border-color:#ffd76a66;background:linear-gradient(135deg,#2c2410,#16202c)}
+.rt-day.rt-b7 .ic{font-size:26px}
+.rt-day.rt-b7.cur{border-color:#ffd76a}
 .rt-first .rt-day{animation:rtUp .45s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--i) * 70ms + 150ms)}
 .rt-first .rt-day.cur{animation:rtUp .45s cubic-bezier(.2,.9,.3,1) both,rtGlow 1.8s ease-in-out 1s infinite;animation-delay:calc(var(--i) * 70ms + 150ms),1s}
 .rt-first .rt-day.done .ic{animation:rtCheck .5s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc(var(--i) * 70ms + 450ms)}
@@ -60,7 +60,7 @@ const CSS = `
 .rt-go:not(:disabled):not(.alt):after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,#ffffff55,transparent);transform:skewX(-20deg);animation:rtShine 2.6s ease-in-out infinite}
 .rt-go:disabled{background:#27435d;color:#7d93a8;cursor:default}
 .rt-go.alt{background:#142b40;border:1px solid #2d4d6b}
-.rt-go.claim{background:linear-gradient(135deg,#ffd76a,#ff9d2e);color:#3a2300;animation:rtPulse 1.6s ease-in-out infinite}
+.rt-go.rt-claim{background:linear-gradient(135deg,#ffd76a,#ff9d2e);color:#3a2300;animation:rtPulse 1.6s ease-in-out infinite}
 
 /* ---- misje ---- */
 .rt-sec{display:flex;align-items:center;gap:8px;margin:16px 0 8px;color:#8fe8ff;font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
@@ -93,9 +93,9 @@ const CSS = `
 
 .rt-new{font-style:normal;font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;background:linear-gradient(135deg,#ff5a72,#ff9d2e);color:#fff;margin-left:6px;vertical-align:middle;animation:rtPulse 1.6s ease-in-out infinite}
 /* ---- toast + cząsteczki ---- */
-#rtToast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:950;background:#12301f;color:#c9ffe0;border:1px solid #2c7a4a;padding:11px 18px;border-radius:12px;display:none;max-width:90vw;font-weight:700;box-shadow:0 10px 30px #0008}
+#rtToast{position:fixed;left:50%;bottom:90px;top:auto;right:auto;width:auto;height:auto;min-height:0;font-size:14px;line-height:1.35;text-align:center;transform:translateX(-50%);z-index:950;background:#12301f;color:#c9ffe0;border:1px solid #2c7a4a;padding:11px 18px;border-radius:12px;display:none;max-width:90vw;font-weight:700;box-shadow:0 10px 30px #0008}
 #rtToast.bad{background:#2a1620;color:#ffd0da;border-color:#7a2a40}
-#rtToast.pop{animation:rtToast .45s cubic-bezier(.2,1.4,.4,1) both}
+#rtToast.rt-tin{animation:rtToast .45s cubic-bezier(.2,1.4,.4,1) both}
 .rt-p{position:fixed;z-index:960;pointer-events:none;font-size:20px;will-change:transform,opacity}
 
 @keyframes rtFade{from{opacity:0}to{opacity:1}}
@@ -122,7 +122,7 @@ let st = null, ms = [], view = 'streak', booted = false, onClose = null, busy = 
 
 function toast(m, bad){
   const t = $('#rtToast'); if (!t) return;
-  t.textContent = m; t.className = (bad ? 'bad ' : '') + 'pop'; t.style.display = 'block';
+  t.textContent = m; t.className = (bad ? 'bad ' : '') + 'rt-tin'; t.style.display = 'block';
   clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3200);
 }
 function burst(x, y, n){
@@ -194,12 +194,12 @@ function streakHtml(){
   const nextDay = cur % 7, got = st.can_claim ? nextDay : (cur > 0 ? ((cur - 1) % 7) + 1 : 0);
   const days = rw.map((p, i) => {
     const done = i < got, isCur = st.can_claim && i === nextDay, last = i === 6;
-    return `<div class="rt-day ${done ? 'done' : ''} ${isCur ? 'cur' : ''} ${last ? 'big' : ''}" style="--i:${i}"><b>${last ? 'Dzień 7 · super' : 'Dzień ' + (i + 1)}</b><span class="ic">${done ? '✓' : last ? '🎁' : '💰'}</span><span class="v">${fmt(p)}</span></div>`;
+    return `<div class="rt-day ${done ? 'done' : ''} ${isCur ? 'cur' : ''} ${last ? 'rt-b7' : ''}" style="--i:${i}"><b>${last ? 'Dzień 7 · super' : 'Dzień ' + (i + 1)}</b><span class="ic">${done ? '✓' : last ? '🎁' : '💰'}</span><span class="v">${fmt(p)}</span></div>`;
   }).join('');
   return `<div class="rt-hero ${cur > 0 ? '' : 'cold'}"><div class="rt-flame">🔥</div><div><div class="rt-big" data-count="${cur}">${cur}</div><div class="rt-sub">${cur === 1 ? 'dzień' : 'dni'} z rzędu · rekord ${st.best}</div></div></div>
     <p>Opuszczony dzień zeruje serię. Dzień 7 daje największą nagrodę.</p>
     <div class="rt-days">${days}</div>
-    <button class="rt-go ${st.can_claim ? 'claim' : ''}" data-act="streak" ${st.can_claim ? '' : 'disabled'}>${st.can_claim ? '🎁 Odbierz nagrodę dnia ' + (nextDay + 1) : 'Odebrano. Wróć jutro!'}</button>`;
+    <button class="rt-go ${st.can_claim ? 'rt-claim' : ''}" data-act="streak" ${st.can_claim ? '' : 'disabled'}>${st.can_claim ? '🎁 Odbierz nagrodę dnia ' + (nextDay + 1) : 'Odebrano. Wróć jutro!'}</button>`;
 }
 function missionsHtml(){
   let idx = 0;
@@ -207,7 +207,7 @@ function missionsHtml(){
     const p = Math.min(m.progress, m.target), ok = p >= m.target, pct = Math.round(p / m.target * 100), i = idx++;
     return `<div class="rt-m ${m.claimed ? 'got' : ok ? 'ready' : ''}" style="--i:${i}"><div class="t"><span><i class="mi">${m.claimed ? '✅' : ok ? '🏆' : icon}</i>${esc(m.title)}</span><em>+${fmt(m.reward)} PLN*</em></div>
       <div class="rt-bar" style="--w:${pct}%"><i data-w="${pct}"></i></div><small>${p} / ${m.target}${ok && !m.claimed ? ' · gotowe!' : ''}</small>
-      ${m.claimed ? '<button class="rt-go alt" disabled>Odebrano ✓</button>' : ok ? `<button class="rt-go claim" data-act="mission" data-id="${esc(m.id)}">🎁 Odbierz nagrodę</button>` : ''}</div>`;
+      ${m.claimed ? '<button class="rt-go alt" disabled>Odebrano ✓</button>' : ok ? `<button class="rt-go rt-claim" data-act="mission" data-id="${esc(m.id)}">🎁 Odbierz nagrodę</button>` : ''}</div>`;
   };
   const d = ms.filter(m => m.kind === 'daily'), w = ms.filter(m => m.kind === 'weekly');
   return `<h3>🎯 Misje</h3><p>Dzienne resetują się o północy, tygodniowe w poniedziałek.</p>
