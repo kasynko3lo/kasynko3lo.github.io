@@ -784,3 +784,8 @@ header.top a.brand,.ai-brand,.ax-brand,.auth-brand{align-items:center}
   .visit-bar-column { min-width: 28px; }
   .visit-bar-track { height: 150px; }
 }
+#view label.chk { display: flex !important; align-items: center; gap: 10px; }
+#view .card label.chk input[type="checkbox"] {
+  width: 22px !important; max-width: 22px !important; min-width: 22px;
+  height: 22px; margin: 0; flex: none; accent-color: #00c853;
+}
