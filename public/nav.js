@@ -38,7 +38,8 @@
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.4a2.7 2.7 0 1 1 3.7 2.5c-.7.3-1.1.9-1.1 1.7M12 17.2h.01"/>',
     medal: '<circle cx="12" cy="14.5" r="5.5"/><path d="M8.6 10L6 3h4.2l1.8 4.2M15.4 10L18 3h-4.2L12 7.2"/><path d="M12 12l1 2 2.2.3-1.6 1.5.4 2.2-2-1.1-2 1.1.4-2.2L8.8 14.3 11 14z"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-    bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'
+    bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>'; }
 
@@ -69,6 +70,7 @@
     tab('users', 'Znajomi', 'friends', true) +
     '<p class="ai-cap"><span>Konto</span></p>' +
     li('medal', 'Osiągnięcia', '#', 'data-ach="1"') +
+    li('target', 'Seria i misje', '#', 'data-rt="1"', true) +
     (IDX ? li('trophy', 'Rankingi', '#rankings', 'data-sec="rank"') : tab('trophy', 'Rankingi', 'rank')) +
     tab('clock', 'Historia bitew', 'hist') +
     tab('user', 'Profil', 'prof') +
@@ -93,6 +95,7 @@
             '<span id="menuName" hidden></span><span id="menuRole" hidden></span></div>' +
           '<div class="lv" id="lv"><b>Poziom 1</b><i><u></u></i></div>' +
           '<button class="ai-item" id="achBtn" type="button">🏆 Osiągnięcia</button>' +
+          '<button class="ai-item" id="rtBtnMenu" type="button">🎯 Seria i misje</button>' +
           '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo</button>' +
           '<button class="ai-item gold" id="vipBonus" type="button" hidden>✦ Bonus VIP +250</button>' +
           '<a class="ai-item" id="adminLink" href="admin.html" hidden>⚙ Panel administratora</a>' +
@@ -480,6 +483,18 @@
   side.addEventListener('click', function (e) {
     if (e.target.closest('[data-ach]')) { e.preventDefault(); openAch(); }
   });
+
+  // ----- Seria logowań i misje (okno z retention.js) -----
+  function openRt() {
+    setOpen(false);
+    var m = $('settingsMenu'), tg = $('settingsToggle');
+    if (m) { m.hidden = true; if (tg) tg.setAttribute('aria-expanded', 'false'); }
+    if (window.AstraRetention) window.AstraRetention.open('streak');
+  }
+  side.addEventListener('click', function (e) {
+    if (e.target.closest('[data-rt]')) { e.preventDefault(); openRt(); }
+  });
+  $('rtBtnMenu').onclick = openRt;
 
   // pasek poziomu w menu profilu (na Kasynie dodatkowo odświeża go skrypt gry)
   function paintLevel() {
