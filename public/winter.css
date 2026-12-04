@@ -186,7 +186,15 @@ html body #winterSnow{
   background:transparent !important;border:0 !important;border-radius:0 !important;
   box-shadow:none !important;filter:none !important;mix-blend-mode:normal !important;
 }
-
+html body.shop .btn.alt{background:#142b40 !important;color:#e8f4ff !important;border:1px solid #2d4d6b !important;box-shadow:none !important;text-shadow:none}
+html body.shop .btn.ok{background:#12351f !important;color:#9dff7a !important;box-shadow:none !important;text-shadow:none}
+html body.shop .chip{background:var(--panel) !important}
+html body.shop .chip.on{background:color-mix(in srgb,var(--c,#fff) 22%,var(--panel)) !important;border-color:var(--c,#fff) !important}
+html body.shop .tile{background:#1a2c38 !important}
+html body.shop .tile.rare{border-color:var(--rare) !important}
+html body.shop .tile.epic{border-color:var(--epic) !important}
+html body.shop .tile.legendary{border-color:var(--legendary) !important}
+html body.shop .tile.pln{border-color:#00e701 !important}
 @media(max-width:560px){html body .ai-brand:after{display:none}}
 @media(prefers-reduced-motion:reduce){
   html body .ai-top:after,html body header.top:after,html body .ai-brand:after{animation:none !important}
