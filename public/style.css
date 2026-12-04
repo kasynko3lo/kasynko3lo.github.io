@@ -784,8 +784,11 @@ header.top a.brand,.ai-brand,.ax-brand,.auth-brand{align-items:center}
   .visit-bar-column { min-width: 28px; }
   .visit-bar-track { height: 150px; }
 }
-#view label.chk { display: flex !important; align-items: center; gap: 10px; }
-#view .card label.chk input[type="checkbox"] {
-  width: 22px !important; max-width: 22px !important; min-width: 22px;
-  height: 22px; margin: 0; flex: none; accent-color: #00c853;
-}
+#view label.sw-row{display:flex!important;align-items:center;justify-content:space-between;gap:14px;margin:12px 0;padding:10px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);cursor:pointer}
+#view label.sw-row:has(input:checked){border-color:rgba(126,224,58,.6);background:rgba(126,224,58,.08)}
+.sw-row .sw-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sw-row .sw-txt small{color:#9aa8b8;font-size:12px;font-weight:500}
+#view .card input.sw{appearance:none!important;-webkit-appearance:none!important;flex:none!important;display:block!important;position:relative;box-sizing:border-box!important;width:44px!important;min-width:44px!important;max-width:44px!important;height:24px!important;min-height:24px!important;max-height:24px!important;margin:0!important;padding:0!important;border:0!important;border-radius:99px!important;background:#2f4553!important;cursor:pointer;box-shadow:none!important;line-height:0;transition:background .2s}
+#view .card input.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0006;transition:transform .2s}
+#view .card input.sw:checked{background:#00c853!important}
+#view .card input.sw:checked::after{transform:translateX(20px)}
