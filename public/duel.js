@@ -189,9 +189,6 @@ function go(t) {
 window.addEventListener('astra:balance', () => { if (me) loadProf(); }); // bonus VIP / reset salda z menu
 window.AstraGo = go; // udostępnia przełączanie zakładek menu z nav.js
 
-function modeCards() {
-  return (window.Arena ? Arena.GAMES : []).map((g, i) => '<article class="mode-card' + (g.pvp ? ' featured' : '') + '" data-mode="' + g.id + '" tabindex="0" role="button" style="--i:' + i + '" aria-label="' + esc(g.name) + '"><span class="mode-icon">' + g.icon + '</span><span class="mode-status ' + (g.pvp ? 'live' : 'bot') + '">' + (g.pvp ? 'ONLINE 1v1' : 'VS BOT') + '</span><h3>' + esc(g.name) + '</h3><p>' + esc(g.desc) + '</p><b>' + (g.pvp ? 'Utwórz pokój' : 'Graj teraz') + ' <span>→</span></b></article>').join('');
-}
 // FIX: zmiany portfela idą w kolejce (nie nakładają się), a błąd zapisu rundy nie blokuje gry z botem.
 let walletQ = Promise.resolve();
 function arenaCtx() {
@@ -221,20 +218,10 @@ async function playView() {
   let pub = []; try { pub = (await rpc('open_rooms')) || []; await loadAv(pub.map(r => r.host)); } catch (_) {}
   const { data: open } = await sb.from('games').select('id,room_code,status,stake').in('status', ['waiting', 'active']).order('created_at', { ascending: false });
   v.innerHTML = '<section class="duel-hero"><div><span class="eyebrow">ASTRA MULTIPLAYER</span><h2>Wybierz przeciwnika.<br><i>Zdobądź zwycięstwo.</i></h2><p>Twórz prywatne pokoje, zapraszaj znajomych i walcz o wirtualne PLN.</p><small class="virtual-note">* PLN to wyłącznie wirtualne punkty w grze — bez wpłat i wypłat.</small></div><div class="duel-emblem">⚔</div></section>' +
-    '<p class="mode-count">Wszystkie gry: ' + (window.Arena ? Arena.GAMES.length : 0) + ' (przewiń w dół)</p><div class="mode-grid">' + modeCards() + '</div>' +
     '<div class="lobby-grid"><div class="card create-card"><span class="eyebrow">NOWA ROZGRYWKA</span><h3>Stwórz bitwę</h3><p class="mut">Wybierz stawkę i sposób wyboru trybu, a potem wyślij kod pokoju znajomemu.</p><label class="chk"><input type="checkbox" id="pb"> Pokój publiczny (widoczny na liście dla wszystkich)</label><label>Maks. liczba graczy<select id="mp"><option value="2">2 graczy</option><option value="3">3 graczy</option><option value="4">4 graczy</option></select></label><label>Wybór trybu gry<select id="mt"><option value="vote">Głosowanie: obaj musicie zgodzić się na tryb</option><option value="draft">Draft: na zmianę usuwacie tryby, ostatni zostaje</option></select></label><label>Liczba gier w serii<select id="ng"><option value="1">1 gra</option><option value="3">Best of 3 (do 2 wygranych)</option><option value="5">Best of 5 (do 3 wygranych)</option><option value="7">Best of 7 (do 4 wygranych)</option></select></label><label>Stawka w PLN* (jednorazowo, pula dla zwycięzcy serii)<input id="st" type="number" min="0" max="100000" value="50"></label><div class="stake-presets"><button type="button" data-stake="0">0</button><button type="button" data-stake="25">25</button><button type="button" data-stake="50">50</button><button type="button" data-stake="100">100</button><button type="button" data-stake="250">250</button></div><button class="btn" id="cg">＋ Utwórz pokój</button></div>' +
     '<div class="card join-card"><span class="eyebrow">MASZ KOD ZAPROSZENIA?</span><h3>Dołącz do bitwy</h3><p class="mut">Wpisz kod otrzymany od drugiego gracza.</p><label>Kod pokoju<input id="jc" maxlength="5" autocapitalize="characters" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.18em;font-weight:900;font-size:20px"></label><button class="btn ghost" id="jg">Dołącz do pokoju →</button></div></div>' +
     '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '" data-ps="' + (+r.stake || 0) + '"' + (prof && r.stake > prof.balance ? ' disabled title="Za mało salda">Brak środków' : '>Dołącz →') + '</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
     '<div class="card open-card"><div class="section-head"><div><span class="eyebrow">TWOJE ROZGRYWKI</span><h3>Aktywne bitwy</h3></div><span class="live-count">' + (open ? open.length : 0) + ' aktywne</span></div>' + (open && open.length ? open.map(g => '<div class="row lobby-row"><span><b>🎲 ' + esc(g.room_code) + '</b><small>' + g.stake + ' PLN* · ' + (g.status == 'waiting' ? 'oczekuje na gracza' : 'bitwa w toku') + '</small></span><button class="btn sm" data-g="' + g.id + '">Otwórz →</button></div>').join('') : '<p class="mut empty-state">Nie masz aktywnych bitew. Stwórz pokój i zaproś znajomego!</p>') + '</div>';
-  v.querySelectorAll('[data-mode]').forEach(card => {
-    const run = () => {
-      const id = card.dataset.mode; sfx('open');
-      if (id === 'dice') { const t = $('.create-card'); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } return; }
-      if (window.Arena) { window.scrollTo({ top: 0, behavior: 'smooth' }); Arena.open(v, id, arenaCtx()); }
-    };
-    card.onclick = run;
-    card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); run(); } };
-  });
   v.querySelectorAll('[data-stake]').forEach(b => b.onclick = () => { $('#st').value = b.dataset.stake; });
   const codeInput = $('#jc');
   codeInput.addEventListener('input', () => { codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); });
@@ -538,6 +525,9 @@ document.addEventListener('click', e => {
   leaveRoom(curGame);
 }, true);
 
+// Pokój, do którego nikt nie dołączył, zamyka się po 5 minutach (stawka wraca na saldo).
+const WAIT_LIMIT = 5 * 60 * 1000, waitSince = {};
+
 async function showGame(id) {
   if (curGame !== id) return;
   const seq = ++showSeq;
@@ -563,6 +553,16 @@ async function showGame(id) {
   const mine = g.me, S = g.state || {}, rolled = S.rolled || {}, final = S.final || {}, score = S.score || {};
   const meP = g.players.find(p => p.id == mine) || {}, alive = g.players.filter(p => !p.left), n = alive.length;
   const playing = g.status == 'active' && S.phase == 'play', arenaId = ARENA_OF[g.type];
+  // Auto-zamknięcie: host czeka w poczekalni sam dłużej niż 5 minut.
+  if (g.status == 'waiting' && n < 2 && g.host == mine) {
+    const t0 = waitSince[id] || (waitSince[id] = Date.now());
+    if (Date.now() - t0 >= WAIT_LIMIT) {
+      delete waitSince[id];
+      toast('Pokój zamknięty: nikt nie dołączył w ciągu 5 minut. Stawka wróciła na saldo.', 1);
+      leaveRoom(id);
+      return;
+    }
+  } else delete waitSince[id];
   const tok = id + ':' + (g.game_no || 1) + ':' + g.type; // każda gra w serii = osobna arena
   // Seria (best of N): przy starcie kolejnej gry 3 s przerwy i popup „Nowa runda”.
   const gno = +g.game_no || 1;
@@ -619,7 +619,7 @@ async function showGame(id) {
   let h = '<div class="card center"><div class="mut">' + title + ' · pula ' + g.pot + ' PLN* · ' + n + '/' + g.max + ' graczy' + seriesTxt + '</div><div class="code">' + esc(g.code) + '</div>' +
     '<div class="vs" style="flex-wrap:wrap">' + g.players.map(p => '<div class="pl"><div class="av big' + cosCls(p.username) + '">' + avH(p) + '</div><b>' + admTag(p.username) + esc(p.username) + (p.id == mine ? ' (Ty)' : '') + (p.id == g.host ? ' 👑 Dowódca' : '') + (p.left ? ' · wyszedł' : '') + '</b><div>' + cosTag(p.username) + '</div><div class="dice">' + sub(p) + '</div>' + (g.host == mine && p.id != mine && (g.status == 'waiting' || selecting) ? '<div style="display:block;position:static;clear:both;margin-top:8px"><button type="button" class="btn ghost sm" data-kick="' + esc(p.id) + '" data-name="' + esc(p.username) + '">✖ Wyrzuć</button></div>' : '') + '</div>').join('') + '</div>';
   if (g.status == 'waiting') {
-    h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '.</p>' +
+    h += '<p class="mut">Podaj znajomym kod. Max ' + g.max + ' graczy. Tryb wybierzecie ' + (S.method == 'draft' ? 'w drafcie (na zmianę usuwacie tryby, ostatni zostaje)' : 'głosowaniem (wszyscy muszą wskazać ten sam tryb)') + '. Pokój zamknie się automatycznie po 5 minutach bez graczy.</p>' +
       (g.host == mine ? (n >= 2 ? '<button class="btn" id="st">▶ Rozpocznij (' + n + '/' + g.max + ')</button> ' : '<p>Czekam na co najmniej 1 gracza…</p>') : '<p>Czekam, aż host rozpocznie grę…</p>') + '<button class="btn ghost" id="cp">🔗 Skopiuj link zaproszenia</button> <button class="btn ghost" id="lv" data-leave>Opuść pokój (zwrot stawki)</button>';
   } else if (selecting) {
     const pool = poolFor(n), rem = S.method == 'draft' ? (S.remaining || pool) : pool, myTurn = S.turn == mine;
