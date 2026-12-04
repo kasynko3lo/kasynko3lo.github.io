@@ -50,15 +50,15 @@ function ensureUi(){
 function close(){ const m = $('#rtModal'); if (!m || !m.classList.contains('show')) return; m.classList.remove('show'); const f = onClose; onClose = null; if (f) f(); }
 function openBox(html){ ensureUi(); $('#rtBox').innerHTML = html; $('#rtModal').classList.add('show'); }
 function fab(on){
-  let b = $('#rtBtn');
-  if (!on){ if (b) b.remove(); return; }
-  ensureUi();
-  if (!b){ b = document.createElement('button'); b.id = 'rtBtn'; b.type = 'button'; b.setAttribute('aria-label', 'Seria i misje'); b.textContent = '🎯'; b.onclick = () => openPanel(); document.body.appendChild(b); }
-  b.classList.toggle('dot', !!((st && st.can_claim) || ms.some(m => m.progress >= m.target && !m.claimed)));
+  const n = !!(on && ((st && st.can_claim) || ms.some(m => m.progress >= m.target && !m.claimed)));
+  document.querySelectorAll('[data-rt] .ai-badge').forEach(b => { b.hidden = !n; b.textContent = n ? '!' : ''; });
+  const bt = document.getElementById('rtBtnMenu'); if (bt) bt.textContent = n ? '🎯 Seria i misje •' : '🎯 Seria i misje';
 }
+let lastErr = '';
 async function refresh(){
-  try { [st, ms] = await Promise.all([rpc('streak_status'), rpc('mission_list')]); }
-  catch (e) { st = st || null; }
+  lastErr = '';
+  try { st = await rpc('streak_status'); } catch (e) { lastErr = errMsg(e); }
+  try { ms = await rpc('mission_list'); } catch (e) { lastErr = lastErr || errMsg(e); ms = []; }
   fab(true);
 }
 function gainBalance(b){
@@ -67,7 +67,7 @@ function gainBalance(b){
 }
 
 function streakHtml(){
-  if (!st) return '<p>Nie udało się wczytać serii. Odśwież stronę (czy uruchomiono 014_retention.sql?).</p>';
+  if (!st) return '<h3>🔥 Seria</h3><p>Nie udało się wczytać serii.</p><p style="color:#ff8795">' + esc(lastErr || 'Brak odpowiedzi serwera.') + '</p>';
   const rw = st.rewards || [], cur = st.streak;
   const nextDay = cur % 7, got = st.can_claim ? nextDay : (cur > 0 ? ((cur - 1) % 7) + 1 : 0);
   const days = rw.map((p, i) => {
