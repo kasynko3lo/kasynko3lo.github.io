@@ -377,5 +377,6 @@ $('#sndBtn').textContent = muted ? '🔇' : '🔊';
     if (!data || !data.user){ $('#gate').hidden = false; return; }
     uid = data.user.id; $('#app').hidden = false; await loadAll();
   } catch(e){ $('#gate').hidden = false; $('#gate').textContent = errMsg(e); }
+  })();
 </body>
 </html>
