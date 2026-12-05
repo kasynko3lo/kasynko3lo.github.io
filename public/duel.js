@@ -190,6 +190,10 @@ async function main() {
   if (!opened) { let g = ''; try { g = sessionStorage.getItem('astra_goto') || ''; sessionStorage.removeItem('astra_goto'); } catch (_) {} if (['play', 'friends', 'hist', 'mp', 'rank', 'prof', 'rep'].includes(g)) tab = g; go(tab); }
   loadProf(); friendsInit().then(updateBadge);
 }
+function mpView() {
+  if (!window.AstraMP) { $('#view').innerHTML = '<div class="card">Moduł ASTRA Live nie został załadowany.</div>'; return; }
+  AstraMP.mount($('#view'), { me, rpc, sb, esc, toast, errMsg, sfx, avH, balance: () => prof ? prof.balance : 0, refresh: loadProf });
+}
 function go(t) {
   tab = t; if (window.AstraNav) AstraNav.tab(t); stop(); navShow(true); try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {} setPresence(); resetAv();
   $('#tb').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == t));
