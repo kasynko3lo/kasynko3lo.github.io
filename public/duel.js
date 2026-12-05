@@ -141,7 +141,7 @@ function roundPopup(title, sub, ms, done) {
     else { const c = document.getElementById('roundCnt'); if (c) c.textContent = left; sfx('tick'); }
   }, 1000);
 }
-const stop = () => { if (window.AstraMP) AstraMP.unmount(); hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
+const stop = () => { if (window.AstraMP) AstraMP.unmount(); const rl = document.getElementById('roomLive'); if (rl) rl.remove(); hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
 
 function authView(mode = 'login') {
   stop(); friendsStop(); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show(mode);
@@ -559,6 +559,17 @@ document.addEventListener('click', e => {
 // Pokój, do którego nikt nie dołączył, zamyka się po 5 minutach (stawka wraca na saldo).
 const WAIT_LIMIT = 5 * 60 * 1000, waitSince = {};
 
+// Wspólne stoły ASTRA Live (Crash, Ruletka, Jackpot) widoczne w pokoju przed startem bitwy.
+function roomLive(on) {
+  let box = document.getElementById('roomLive');
+  if (!on) { if (box) { if (window.AstraMP) AstraMP.unmount(); box.remove(); } return; }
+  if (box || !window.AstraMP || !$('#view')) return;
+  box = document.createElement('div'); box.id = 'roomLive'; box.className = 'card';
+  box.innerHTML = '<h3>🎰 Zagrajcie razem na żywo</h3><p class="mut">Crash, Ruletka i Jackpot. Zakłady idą z Twojego salda, osobno od puli pokoju.</p><div></div>';
+  $('#view').insertAdjacentElement('afterend', box);
+  AstraMP.mount(box.lastElementChild, { me, rpc, sb, esc, toast, errMsg, sfx, avH, balance: () => prof ? prof.balance : 0, refresh: loadProf });
+}
+
 async function showGame(id) {
   if (curGame !== id) return;
   const seq = ++showSeq;
@@ -595,6 +606,7 @@ async function showGame(id) {
     }
   } else delete waitSince[id];
   const tok = id + ':' + (g.game_no || 1) + ':' + g.type; // każda gra w serii = osobna arena
+  roomLive(g.status == 'waiting' || (g.status == 'active' && S.phase == 'select'));
   // Seria (best of N): przy starcie kolejnej gry 3 s przerwy i popup „Nowa runda”.
   const gno = +g.game_no || 1;
   if (gno > seenNo) {
@@ -687,7 +699,7 @@ async function showGame(id) {
   v.innerHTML = h + '</div>' + (g.status == 'waiting' ? '<div id="invBox" class="card"><h3>👥 Zaproś znajomych</h3><p class="mut">Ładowanie znajomych…</p></div>' : '');
   if (g.status == 'waiting') inviteBox(g);
   const act = (fn, a) => async () => { try { await rpc(fn, a); } catch (x) { toast(errMsg(x), 1); } await loadProf(); gk = ''; showGame(id); };
-  if ($('#st')) $('#st').onclick = act('start_room', { p_game: id });
+  if (v.querySelector('#st')) v.querySelector('#st').onclick = act('start_room', { p_game: id });
   v.querySelectorAll('[data-kick]').forEach(b => b.onclick = async () => {
     if (!confirm('Wyrzucić gracza ' + b.dataset.name + '? Jego stawka wróci na saldo, a on nie wróci do tego pokoju.')) return;
     await act('kick_player', { p_game: id, p_user: b.dataset.kick })();
