@@ -141,7 +141,7 @@ function roundPopup(title, sub, ms, done) {
     else { const c = document.getElementById('roundCnt'); if (c) c.textContent = left; sfx('tick'); }
   }, 1000);
 }
-const stop = () => { hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
+const stop = () => { if (window.AstraMP) AstraMP.unmount(); hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
 
 function authView(mode = 'login') {
   stop(); friendsStop(); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show(mode);
@@ -175,7 +175,7 @@ async function main() {
     (prof.banned ? '<div class="card lose">Twoje konto jest zablokowane.</div>' : '') +
     '<nav class="tabs" id="tb"></nav><div id="view"></div>';
   $('#lo').onclick = () => sb.auth.signOut();
-  const T = [['play', '⚔ Bitwy'], ['friends', '👥 Znajomi'], ['hist', 'Historia'], ['rank', 'Rankingi'], ['prof', 'Profil'], ['rep', 'Pomoc']];
+  const T = [['play', '⚔ Bitwy'], ['friends', '👥 Znajomi'], ['mp', '🎰 Live'], ['hist', 'Historia'], ['rank', 'Rankingi'], ['prof', 'Profil'], ['rep', 'Pomoc']];
   $('#tb').innerHTML = T.map(t => '<button data-t="' + t[0] + '">' + t[1] + '</button>').join('');
   $('#tb').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
   let opened = false;
@@ -187,13 +187,13 @@ async function main() {
     let saved = ''; try { saved = sessionStorage.getItem(OPEN_KEY) || ''; } catch (_) {}
     if (saved) { try { const g = await rpc('game_view', { p_game: saved }); if (g && (g.status == 'waiting' || g.status == 'active')) { openGame(saved); opened = true; } } catch (_) {} try { if (!opened) sessionStorage.removeItem(OPEN_KEY); } catch (_) {} }
   }
-  if (!opened) { let g = ''; try { g = sessionStorage.getItem('astra_goto') || ''; sessionStorage.removeItem('astra_goto'); } catch (_) {} if (['play', 'friends', 'hist', 'rank', 'prof', 'rep'].includes(g)) tab = g; go(tab); }
+  if (!opened) { let g = ''; try { g = sessionStorage.getItem('astra_goto') || ''; sessionStorage.removeItem('astra_goto'); } catch (_) {} if (['play', 'friends', 'hist', 'mp', "rank', 'prof', 'rep'].includes(g)) tab = g; go(tab); }
   loadProf(); friendsInit().then(updateBadge);
 }
 function go(t) {
   tab = t; if (window.AstraNav) AstraNav.tab(t); stop(); navShow(true); try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {} setPresence(); resetAv();
   $('#tb').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == t));
-  ({ play: playView, friends: friendsView, hist: histView, rank: rankView, prof: profView, rep: repView })[t]();
+  ({ play: playView, mp: mpView, friends: friendsView, hist: histView, rank: rankView, prof: profView, rep: repView })[t]();
 }
 window.addEventListener('astra:balance', () => { if (me) loadProf(); }); // bonus VIP / reset salda z menu
 window.AstraGo = go; // udostępnia przełączanie zakładek menu z nav.js
