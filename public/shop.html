@@ -375,16 +375,15 @@ $('#sndBtn').textContent = muted ? '🔇' : '🔊';
 document.addEventListener('change', e => { if (e.target.id === 'srt'){ sortBy = e.target.value; render(); } });
 $('#sndBtn').textContent = muted ? '🔇' : '🔊';
 
-addEventListener('astra:balance', e => setBal(e.detail));   // <-- TU
+addEventListener('astra:balance', e => { const n = Number(e.detail); if (e.detail != null && Number.isFinite(n)) setBal(n); });
 
-(async function init(){
 (async function init(){
   try {
     db = getClient(); const { data } = await db.auth.getUser();
     if (!data || !data.user){ $('#gate').hidden = false; return; }
     uid = data.user.id; $('#app').hidden = false; await loadAll();
   } catch(e){ $('#gate').hidden = false; $('#gate').textContent = errMsg(e); }
-  })();
+})();
 })();
 </script>
 <script src="winter.js" defer></script>
