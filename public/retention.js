@@ -92,6 +92,11 @@ const CSS = `
 .rt-news b{display:block;font-size:15px;margin-bottom:2px}.rt-news span{color:#a3b9cf;font-size:13px}
 
 .rt-new{font-style:normal;font-size:10px;font-weight:900;padding:2px 6px;border-radius:6px;background:linear-gradient(135deg,#ff5a72,#ff9d2e);color:#fff;margin-left:6px;vertical-align:middle;animation:rtPulse 1.6s ease-in-out infinite}
+.rt-lv{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.rt-lvb{display:grid;place-items:center;flex:none;width:76px;height:76px;border-radius:22px;font-size:36px;font-weight:900;color:#fff;
+  background:linear-gradient(145deg,#8b5cf6,#2f6bff);box-shadow:0 8px 24px #5b4bd666,inset 0 1px 0 #ffffff55;text-shadow:0 2px 6px #0006}
+.rt-lvt{font-weight:800;font-size:18px}.rt-lvs{color:#a3b9cf;font-size:12px;margin-top:2px}
+.rt-xp{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}.rt-xp span{padding:4px 9px;border-radius:99px;background:#0a1927;border:1px solid #27435d;color:#c9dcee;font-size:11px;font-weight:700}
 /* ---- toast + cząsteczki ---- */
 #rtToast{position:fixed;left:50%;bottom:90px;top:auto;right:auto;width:auto;height:auto;min-height:0;font-size:14px;line-height:1.35;text-align:center;transform:translateX(-50%);z-index:950;background:#12301f;color:#c9ffe0;border:1px solid #2c7a4a;padding:11px 18px;border-radius:12px;display:none;max-width:90vw;font-weight:700;box-shadow:0 10px 30px #0008}
 #rtToast.bad{background:#2a1620;color:#ffd0da;border-color:#7a2a40}
@@ -118,7 +123,7 @@ const CSS = `
   .rt-bar i{width:var(--w)!important}
 }`;
 
-let st = null, ms = [], view = 'streak', booted = false, onClose = null, busy = false, previewing = false, saved = null, newsList = [];
+let st = null, ms = [], view = 'streak', booted = false, onClose = null, busy = false, previewing = false, saved = null, newsList = [], lv = null;
 
 function toast(m, bad){
   const t = $('#rtToast'); if (!t) return;
@@ -172,7 +177,7 @@ function openBox(html){
   }));
 }
 function fab(on){
-  const n = !!(on && ((st && st.can_claim) || ms.some(m => m.progress >= m.target && !m.claimed)));
+  const n = !!(on && ((st && st.can_claim) || ms.some(m => m.progress >= m.target && !m.claimed) || (lv && lv.pending_pln > 0)));
   document.querySelectorAll('[data-rt] .ai-badge').forEach(b => { b.hidden = !n; b.textContent = n ? '!' : ''; });
   const bt = document.getElementById('rtBtnMenu'); if (bt) bt.textContent = n ? '🎯 Seria i misje •' : '🎯 Seria i misje';
 }
@@ -181,6 +186,7 @@ async function refresh(){
   lastErr = '';
   try { st = await rpc('streak_status'); } catch (e) { lastErr = errMsg(e); }
   try { ms = await rpc('mission_list'); } catch (e) { lastErr = lastErr || errMsg(e); ms = []; }
+  try { lv = await rpc('level_status'); } catch (_) { lv = null; }
   fab(true);
 }
 function gainBalance(b){
@@ -213,11 +219,21 @@ function missionsHtml(){
   return `<h3>🎯 Misje</h3><p>Dzienne resetują się o północy, tygodniowe w poniedziałek.</p>
     <div class="rt-sec">☀️ Dzienne</div>${d.map(m => one(m, '🎲')).join('') || '<p>Brak misji.</p>'}<div class="rt-sec">📅 Tygodniowe</div>${w.map(m => one(m, '⭐')).join('') || '<p>Brak misji.</p>'}`;
 }
+function levelHtml(){
+  if (!lv) return '<h3>⭐ Poziom</h3><p>Poziomy będą dostępne po uruchomieniu pliku 017_levels.sql w Supabase.</p>';
+  const span = Math.max(1, lv.next_at - lv.cur_from), got = Math.max(0, lv.xp - lv.cur_from), pct = Math.min(100, Math.round(got / span * 100));
+  const rows = (lv.rewards || []).map((r, i) => `<div class="rt-m ${r.ready ? 'ready' : ''}" style="--i:${i}"><div class="t"><span><i class="mi">${r.ready ? '🎁' : '🔒'}</i>Poziom ${r.level}</span><em>+${fmt(r.pln)} PLN*</em></div></div>`).join('');
+  return `<div class="rt-lv"><div class="rt-lvb" data-count="${lv.level}">${lv.level}</div><div><div class="rt-lvt">Poziom ${lv.level}</div><div class="rt-lvs">${fmt(got)} / ${fmt(span)} XP do poziomu ${lv.level + 1}</div></div></div>
+    <div class="rt-bar" style="--w:${pct}%"><i data-w="${pct}"></i></div>
+    <div class="rt-xp"><span>+5 XP za rundę</span><span>+3 XP za wygraną</span><span>+20 XP za wygraną w Bitwie</span></div>
+    ${lv.pending_pln > 0 ? `<button class="rt-go rt-claim" data-act="level">🎁 Odbierz nagrody (+${fmt(lv.pending_pln)} PLN*)</button>` : ''}
+    <div class="rt-sec">⭐ Następne nagrody</div>${rows || '<p>Wszystkie nagrody odebrane.</p>'}`;
+}
 function openPanel(v){
-  if (v) view = v === 'missions' ? 'missions' : 'streak';
+  if (v) view = v === 'missions' || v === 'level' ? v : 'streak';
   const tab = (k, l) => `<button data-view="${k}" class="${view === k ? 'on' : ''}">${l}</button>`;
-  openBox(`<div class="rt-tabs">${tab('streak', '🔥 Seria')}${tab('missions', '🎯 Misje')}</div>`
-    + (view === 'streak' ? streakHtml() : missionsHtml()) + '<button class="rt-go alt" data-act="close">Zamknij</button>');
+  openBox(`<div class="rt-tabs">${tab('streak', '🔥 Seria')}${tab('missions', '🎯 Misje')}${tab('level', '⭐ Poziom')}</div>`
+    + (view === 'streak' ? streakHtml() : view === 'level' ? levelHtml() : missionsHtml()) + '<button class="rt-go alt" data-act="close">Zamknij</button>');
 }
 async function loadNews(){
   try { const { data } = await db().from('news').select('id,emoji,title,body').order('id', {ascending: false}).limit(20); return data || []; }
@@ -234,6 +250,38 @@ function showNews(list, then, preview, seen){
     + newsCards(list, seen) + '<button class="rt-go" data-act="close">Super, zamknij</button>');
   if (!preview) markSeen(list);
 }
+/* ---- zdarzenia z gier: misje i XP ---- */
+async function sendEvents(ev){
+  try {
+    const done0 = new Set(ms.filter(m => m.progress >= m.target && !m.claimed).map(m => m.id)), l0 = lv ? lv.level : 0;
+    await rpc('mission_events', {p_events: ev});
+    if (!booted || previewing) return;
+    await refresh();
+    const fin = ms.find(m => m.progress >= m.target && !m.claimed && !done0.has(m.id));
+    if (fin) toast('🎯 Misja ukończona: ' + fin.title);
+    else if (lv && l0 && lv.level > l0) toast('⭐ Poziom ' + lv.level + '! Odbierz nagrodę w 🎯 Seria i misje');
+  } catch (_) {}
+}
+// każda zapisana runda (casino_record_round) sama zalicza misje i XP, bez zmian w kodzie gier
+function hookRounds(c){
+  if (!c || c.__rtHook || typeof c.rpc !== 'function') return; c.__rtHook = true;
+  const orig = c.rpc.bind(c);
+  c.rpc = function(name, args){
+    const p = orig.apply(null, arguments);
+    if (name !== 'casino_record_round') return p;
+    return Promise.resolve(p).then(r => {
+      if (r && !r.error){
+        const a = args || {}, g = String(a.p_game_type || '').toLowerCase().replace(/[^a-z_]/g, '').slice(0, 20), ev = ['play'];
+        if (g) ev.push('play_' + g);
+        if (a.p_won){ ev.push('win'); if (g) ev.push('win_' + g); }
+        if (Number(a.p_profit) >= 1000) ev.push('big_win');
+        sendEvents(ev);
+      }
+      return r;
+    });
+  };
+}
+
 /* ---- podgląd dla panelu admina (nic nie zapisuje, nagród nie odbiera) ---- */
 function previewNews(list){
   previewing = true; showNews(list, null, true);
@@ -252,12 +300,13 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('#rtBox button'); if (!t) return;
   if (t.dataset.view){ openPanel(t.dataset.view); return; }
   if (t.dataset.act === 'close'){ close(); return; }
-  if (previewing && (t.dataset.act === 'streak' || t.dataset.act === 'mission')){ toast('To tylko podgląd, nagroda nie zostanie odebrana.'); return; }
+  if (previewing && (t.dataset.act === 'streak' || t.dataset.act === 'mission' || t.dataset.act === 'level')){ toast('To tylko podgląd, nagroda nie zostanie odebrana.'); return; }
   if (busy) return; busy = true; t.disabled = true;
   const rc = t.getBoundingClientRect(), cx = rc.left + rc.width / 2, cy = rc.top + rc.height / 2;
   try {
     if (t.dataset.act === 'streak'){ const r = await rpc('streak_claim'); gainBalance(r.balance); burst(cx, cy, 26); toast(`+${fmt(r.pln)} PLN*  ·  seria ${r.streak} 🔥`); }
     else if (t.dataset.act === 'mission'){ const r = await rpc('mission_claim', {p_id: t.dataset.id}); gainBalance(r.balance); burst(cx, cy, 20); toast(`+${fmt(r.pln)} PLN* 🎉`); }
+    else if (t.dataset.act === 'level'){ const r = await rpc('level_claim'); gainBalance(r.balance); burst(cx, cy, 34); toast(`+${fmt(r.pln)} PLN* · poziom ${r.level} ⭐`); }
     await refresh(); openPanel();
   } catch (x) { toast(errMsg(x), true); t.disabled = false; }
   busy = false;
@@ -277,13 +326,14 @@ async function boot(){
 function teardown(){ booted = false; st = null; ms = []; fab(false); close(); }
 
 window.AstraRetention = {
-  event: async n => { try { await rpc('mission_event', {p_event: n}); if (booted) refresh(); } catch (_) {} },
+  event: n => sendEvents([n]),
   open: openPanel, news: async () => { newsList = await loadNews(); if (!newsList.length) return toast('Na razie brak nowości.'); showNews(newsList, null, false, null); }, refresh,
   preview: {news: previewNews, missions: previewMissions}
 };
 
 function start(){
   const c = db(); if (!c || !c.auth) return;
+  hookRounds(c);
   c.auth.getUser().then(({data}) => { if (data && data.user) boot(); }).catch(() => {});
   c.auth.onAuthStateChange((ev, s) => { if (s && s.user) boot(); else if (ev === 'SIGNED_OUT') teardown(); });
 }
