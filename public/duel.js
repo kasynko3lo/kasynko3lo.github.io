@@ -187,7 +187,7 @@ async function main() {
     let saved = ''; try { saved = sessionStorage.getItem(OPEN_KEY) || ''; } catch (_) {}
     if (saved) { try { const g = await rpc('game_view', { p_game: saved }); if (g && (g.status == 'waiting' || g.status == 'active')) { openGame(saved); opened = true; } } catch (_) {} try { if (!opened) sessionStorage.removeItem(OPEN_KEY); } catch (_) {} }
   }
-  if (!opened) { let g = ''; try { g = sessionStorage.getItem('astra_goto') || ''; sessionStorage.removeItem('astra_goto'); } catch (_) {} if (['play', 'friends', 'hist', 'mp', "rank', 'prof', 'rep'].includes(g)) tab = g; go(tab); }
+  if (!opened) { let g = ''; try { g = sessionStorage.getItem('astra_goto') || ''; sessionStorage.removeItem('astra_goto'); } catch (_) {} if (['play', 'friends', 'hist', 'mp', 'rank', 'prof', 'rep'].includes(g)) tab = g; go(tab); }
   loadProf(); friendsInit().then(updateBadge);
 }
 function go(t) {
