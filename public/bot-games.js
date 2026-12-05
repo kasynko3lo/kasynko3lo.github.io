@@ -100,7 +100,7 @@ function open(root, id, ctx) {
       stage,
       pvp: !!pvp,
       msg(t, cls) { if (pvp && /Bot/.test(t)) return; msgEl.textContent = t; msgEl.className = 'ar-msg' + (cls ? ' ' + cls : ''); msgEl.classList.remove('pop'); void msgEl.offsetWidth; msgEl.classList.add('pop'); },
-      score(p, b) { if (pvp && p !== undefined) { myScore = Number(p) || 0; ctx.pvp.progress(myScore); } if (p !== undefined) setScore(body.querySelector('#arP'), p); if (b !== undefined && !pvp) setScore(body.querySelector('#arB'), b); },
+      score(p, b) { if (pvp && p !== undefined) { myScore = parseFloat(p) || 0; ctx.pvp.progress(myScore); } if (p !== undefined) setScore(body.querySelector('#arP'), p); if (b !== undefined && !pvp) setScore(body.querySelector('#arB'), b); },
       sleep(ms) { return new Promise(res => { const t = setTimeout(() => { inst.timers.delete(t); if (inst.alive) res(); }, reduceMotion() ? Math.min(ms, 60) : ms); inst.timers.add(t); }); },
       wait(el, ev) { return new Promise(res => { const f = e => { el.removeEventListener(ev || 'click', f); res(e); }; el.addEventListener(ev || 'click', f); inst.listeners.push([el, ev || 'click', f]); }); },
       on: track,
@@ -362,7 +362,7 @@ ENGINE.memory = async api => {
       await api.sleep(1300); return api.finish(draw ? 'draw' : 'lose', 'Odpadasz na poziomie ' + L + ' · Bot: ' + (draw ? 'też ' + L : 'dalej niż Ty'));
     }
     api.score(L, Math.min(botFail - 1, L)); api.sfx('success');
-    if (botFail <= L) { api.msg('Bot się pomylił na poziomie ' + botFail + '! Wygrywasz 🎉', 'ok'); await api.sleep(1200); return api.finish('win', 'Przeszedłeś poziom ' + L + ', bot odpadł na ' + botFail); }
+    if (!api.pvp && botFail <= L) { api.msg('Bot się pomylił na poziomie ' + botFail + '! Wygrywasz 🎉', 'ok'); await api.sleep(1200); return api.finish('win', 'Przeszedłeś poziom ' + L + ', bot odpadł na ' + botFail); }
     api.msg('Poziom ' + L + ' zaliczony! Bot też daje radę…', 'ok'); await api.sleep(950);
   }
   api.finish('win', 'Maksymalny poziom ukończony!');
