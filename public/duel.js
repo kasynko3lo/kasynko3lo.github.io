@@ -141,7 +141,7 @@ function roundPopup(title, sub, ms, done) {
     else { const c = document.getElementById('roundCnt'); if (c) c.textContent = left; sfx('tick'); }
   }, 1000);
 }
-const stop = () => { if (window.AstraMP) AstraMP.unmount(); const rl = document.getElementById('roomLive'); if (rl) rl.remove(); hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
+const stop = () => { if (window.AstraMP) AstraMP.unmount(); hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
 
 function authView(mode = 'login') {
   stop(); friendsStop(); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show(mode);
@@ -191,8 +191,9 @@ async function main() {
   loadProf(); friendsInit().then(updateBadge);
 }
 function mpView() {
-  if (!window.AstraMP) { $('#view').innerHTML = '<div class="card">Moduł ASTRA Live nie został załadowany.</div>'; return; }
-  AstraMP.mount($('#view'), { me, rpc, sb, esc, toast, errMsg, sfx, avH, balance: () => prof ? prof.balance : 0, refresh: loadProf });
+  $('#view').innerHTML = battleSwitch('mp') + '<div id="liveBox"></div>';
+  if (!window.AstraMP) { $('#liveBox').innerHTML = '<div class="card">Moduł ASTRA Live nie został załadowany.</div>'; return; }
+  AstraMP.mount($('#liveBox'), { me, rpc, sb, esc, toast, errMsg, sfx, avH, balance: () => prof ? prof.balance : 0, refresh: loadProf });
 }
 function go(t) {
   tab = t; if (window.AstraNav) AstraNav.tab(t); stop(); navShow(true); try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {} setPresence(); resetAv();
@@ -244,11 +245,31 @@ async function hasFunds(stake) {
 #view .card input.sw:focus-visible{outline:2px solid #7ee03a;outline-offset:3px}
 `; document.head.appendChild(s); })();
 
+// Przełącznik w Bitwach: pojedynki w pokojach / gry na żywo.
+function battleSwitch(on) {
+  if (!document.getElementById('bswCss')) {
+    const st = document.createElement('style'); st.id = 'bswCss';
+    st.textContent = '.bsw{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;margin:0 0 14px;border-radius:20px;background:#08141f;border:1px solid #2d4d6b}'
+      + '.bsw button{display:grid;gap:2px;justify-items:center;padding:12px 8px;border:0;border-radius:15px;background:transparent;color:#b1bad3;font-family:inherit;font-weight:900;font-size:16px;cursor:pointer;transition:.2s}'
+      + '.bsw small{font-weight:600;font-size:11px;opacity:.8}'
+      + '.bsw button.on{background:linear-gradient(180deg,#b6ff9b,#3fcf55);color:#06210f;box-shadow:0 8px 22px -8px #00e701aa}'
+      + '.bsw i{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#ff4560;animation:bswDot 1.4s infinite}'
+      + '@keyframes bswDot{50%{opacity:.25}}';
+    document.head.appendChild(st);
+  }
+  const b = (t, title, sub) => '<button type="button" data-bsw="' + t + '"' + (on == t ? ' class="on"' : '') + '><span>' + title + '</span><small>' + sub + '</small></button>';
+  return '<div class="bsw">' + b('play', '⚔️ Pojedynki', 'Pokoje ze znajomymi') + b('mp', '<i></i>Na żywo', 'Crash · Ruletka · Jackpot') + '</div>';
+}
+document.addEventListener('click', e => {
+  const b = e.target && e.target.closest && e.target.closest('[data-bsw]');
+  if (b && b.dataset.bsw !== tab) go(b.dataset.bsw);
+});
+
 async function playView() {
   const v = $('#view');
   let pub = []; try { pub = (await rpc('open_rooms')) || []; await loadAv(pub.map(r => r.host)); } catch (_) {}
   const { data: open } = await sb.from('games').select('id,room_code,status,stake').in('status', ['waiting', 'active']).order('created_at', { ascending: false });
-  v.innerHTML = '<section class="duel-hero"><div><span class="eyebrow">ASTRA MULTIPLAYER</span><h2>Wybierz przeciwnika.<br><i>Zdobądź zwycięstwo.</i></h2><p>Twórz prywatne pokoje, zapraszaj znajomych i walcz o wirtualne PLN.</p><small class="virtual-note">* PLN to wyłącznie wirtualne punkty w grze — bez wpłat i wypłat.</small></div><div class="duel-emblem">⚔</div></section>' +
+  v.innerHTML = battleSwitch('play') + '<section class="duel-hero"><div><span class="eyebrow">ASTRA MULTIPLAYER</span><h2>Wybierz przeciwnika.<br><i>Zdobądź zwycięstwo.</i></h2><p>Twórz prywatne pokoje, zapraszaj znajomych i walcz o wirtualne PLN.</p><small class="virtual-note">* PLN to wyłącznie wirtualne punkty w grze — bez wpłat i wypłat.</small></div><div class="duel-emblem">⚔</div></section>' +
     '<div class="lobby-grid"><div class="card create-card"><span class="eyebrow">NOWA ROZGRYWKA</span><h3>Stwórz bitwę</h3><p class="mut">Wybierz stawkę i sposób wyboru trybu, a potem wyślij kod pokoju znajomemu.</p><label class="sw-row"><span class="sw-txt"><b>Pokój publiczny</b><small>Widoczny na liście dla wszystkich</small></span><input type="checkbox" id="pb" class="sw"></label><label>Maks. liczba graczy<select id="mp"><option value="2">2 graczy</option><option value="3">3 graczy</option><option value="4">4 graczy</option></select></label><label>Wybór trybu gry<select id="mt"><option value="vote">Głosowanie: obaj musicie zgodzić się na tryb</option><option value="draft">Draft: na zmianę usuwacie tryby, ostatni zostaje</option></select></label><label>Liczba gier w serii<select id="ng"><option value="1">1 gra</option><option value="3">Best of 3 (do 2 wygranych)</option><option value="5">Best of 5 (do 3 wygranych)</option><option value="7">Best of 7 (do 4 wygranych)</option></select></label><label>Stawka w PLN* (jednorazowo, pula dla zwycięzcy serii)<input id="st" type="number" min="0" max="100000" value="50"></label><div class="stake-presets"><button type="button" data-stake="0">0</button><button type="button" data-stake="25">25</button><button type="button" data-stake="50">50</button><button type="button" data-stake="100">100</button><button type="button" data-stake="250">250</button></div><button class="btn" id="cg">＋ Utwórz pokój</button></div>' +
     '<div class="card join-card"><span class="eyebrow">MASZ KOD ZAPROSZENIA?</span><h3>Dołącz do bitwy</h3><p class="mut">Wpisz kod otrzymany od drugiego gracza.</p><label>Kod pokoju<input id="jc" maxlength="5" autocapitalize="characters" placeholder="ABCDE" style="text-transform:uppercase;letter-spacing:.18em;font-weight:900;font-size:20px"></label><button class="btn ghost" id="jg">Dołącz do pokoju →</button></div></div>' +
     '<div class="card"><div class="section-head"><div><span class="eyebrow">PUBLICZNE POKOJE</span><h3>Dołącz do gry</h3></div><button class="btn ghost sm" id="pr">↻ Odśwież</button></div>' + (pub.length ? pub.map(r => '<div class="row lobby-row"><span><b>' + '<span class="av xs">' + avH({ username: r.host, avatar: r.avatar }) + '</span> ' + esc(r.host) + '</b><small>' + r.stake + ' PLN* · ' + r.joined + '/' + r.max + ' graczy · ' + (r.method == 'draft' ? 'draft' : 'głosowanie') + '</small></span><button class="btn sm" data-pj="' + esc(r.code) + '" data-ps="' + (+r.stake || 0) + '"' + (prof && r.stake > prof.balance ? ' disabled title="Za mało salda">Brak środków' : '>Dołącz →') + '</button></div>').join('') : '<p class="mut empty-state">Brak publicznych pokoi. Utwórz własny i zaznacz „Pokój publiczny”.</p>') + '</div>' +
@@ -559,17 +580,6 @@ document.addEventListener('click', e => {
 // Pokój, do którego nikt nie dołączył, zamyka się po 5 minutach (stawka wraca na saldo).
 const WAIT_LIMIT = 5 * 60 * 1000, waitSince = {};
 
-// Wspólne stoły ASTRA Live (Crash, Ruletka, Jackpot) widoczne w pokoju przed startem bitwy.
-function roomLive(on) {
-  let box = document.getElementById('roomLive');
-  if (!on) { if (box) { if (window.AstraMP) AstraMP.unmount(); box.remove(); } return; }
-  if (box || !window.AstraMP || !$('#view')) return;
-  box = document.createElement('div'); box.id = 'roomLive'; box.className = 'card';
-  box.innerHTML = '<h3>🎰 Zagrajcie razem na żywo</h3><p class="mut">Crash, Ruletka i Jackpot. Zakłady idą z Twojego salda, osobno od puli pokoju.</p><div></div>';
-  $('#view').insertAdjacentElement('afterend', box);
-  AstraMP.mount(box.lastElementChild, { me, rpc, sb, esc, toast, errMsg, sfx, avH, balance: () => prof ? prof.balance : 0, refresh: loadProf });
-}
-
 async function showGame(id) {
   if (curGame !== id) return;
   const seq = ++showSeq;
@@ -606,7 +616,6 @@ async function showGame(id) {
     }
   } else delete waitSince[id];
   const tok = id + ':' + (g.game_no || 1) + ':' + g.type; // każda gra w serii = osobna arena
-  roomLive(g.status == 'waiting' || (g.status == 'active' && S.phase == 'select'));
   // Seria (best of N): przy starcie kolejnej gry 3 s przerwy i popup „Nowa runda”.
   const gno = +g.game_no || 1;
   if (gno > seenNo) {
