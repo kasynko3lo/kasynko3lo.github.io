@@ -641,7 +641,9 @@ async function showGame(id) {
       if (!window.AstraMP) { v.innerHTML = '<div class="card">Moduł ASTRA Live nie został załadowany.</div>'; return; }
       liveMounted = id;
       v.innerHTML = '<div class="card center"><div class="mut">🧊 Pękająca kra · prywatny stół pokoju ' + esc(g.code) + ' · stawki ustawiasz przy stole</div><button class="btn ghost sm" id="lv" data-leave>Opuść pokój</button></div><div id="liveBox"></div>';
-      AstraMP.mount($('#liveBox'), liveCtx(), { game: 'floe', room: id });
+      let ls = 0; try { ls = +(await rpc('mp_room_stake', { p_room: id })) || 0; } catch (_) {}
+      if (curGame !== id) return;
+      AstraMP.mount($('#liveBox'), liveCtx(), { game: 'floe', room: id, stake: ls });
     }
     return;
   }
