@@ -147,8 +147,7 @@ const GAMES = [
   { id: 'roulette', ico: '🎡', name: 'Ruletka Live', cls: 'g-roulette', tag: 'Jeden wspólny stół, jedno losowanie dla wszystkich. Europejska, 37 pól.' },
   { id: 'jackpot', ico: '💎', name: 'Jackpot Royale', cls: 'g-jackpot', tag: 'Wszyscy wrzucają do jednej puli. Im większy wkład, tym większa szansa.' },
   { id: 'stocks', ico: '📈', name: 'Giełda', cls: 'g-stocks', tag: 'Kupuj i sprzedawaj w trakcie sesji, ile razy chcesz. Wykres świecowy na żywo.' },
-  { id: 'russian', ico: '🔫', name: 'Rosyjska ruletka', cls: 'g-rr', tag: 'Rewolwer ma 6 komór i jedną kulę. Gracze naciskają spust po kolei, kto przeżyje, dzieli pulę.' },
-  { id: 'bomb', ico: '💣', name: 'Bomba', cls: 'g-bomb', tag: 'Gorąca bomba krąży między graczami i wybucha w losowej chwili. Podaj ją dalej, ostatni żywy bierze pulę.' }
+  { id: 'russian', ico: '🔫', name: 'Rosyjska ruletka', cls: 'g-rr', tag: 'Rewolwer ma 6 komór i jedną kulę. Gracze naciskają spust po kolei, kto przeżyje, dzieli pulę.' }
 ];
 const BET_SECS = { crash: 8, roulette: 20, jackpot: 25, stocks: 10, russian: 20 };
 const SPIN_MS = { roulette: 8000, jackpot: 7000 };
