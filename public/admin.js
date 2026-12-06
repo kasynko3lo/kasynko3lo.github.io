@@ -231,11 +231,17 @@ async function center() {
       '<section class="ap-sec"><h3>Aktywni gracze dziennie</h3><p class="mut">Unikalni gracze w grach</p>' + bars(o.daily || [], r => r.players, r => r.d.slice(5)) + '</section>' +
     '</div>';
   wireJumps($('#view'));
-  $('#cAuto').onchange = e => {
-    centerAuto = e.target.checked; clearInterval(centerTimer);
-    if (centerAuto) centerTimer = setInterval(() => { if (tab !== 'center') return clearInterval(centerTimer); center().catch(() => {}); }, 30000);
+  // Odświeżaj tylko, gdy Centrum jest faktycznie na ekranie (admin-content.js może podmienić widok bez wywołania go()).
+  const startAuto = () => {
+    clearInterval(centerTimer);
+    if (!centerAuto) return;
+    centerTimer = setInterval(() => {
+      if (tab !== 'center' || !document.getElementById('cAuto')) return clearInterval(centerTimer);
+      center().catch(() => {});
+    }, 30000);
   };
-  if (centerAuto) { clearInterval(centerTimer); centerTimer = setInterval(() => { if (tab !== 'center') return clearInterval(centerTimer); center().catch(() => {}); }, 30000); }
+  $('#cAuto').onchange = e => { centerAuto = e.target.checked; startAuto(); };
+  startAuto();
 }
 
 // ---------- PRZEGLĄD ----------
