@@ -295,7 +295,20 @@ function wireQuick(box, input) {
 }
 const QUICK = '<div class="mp-quick"><button type="button" data-q="half">½</button><button type="button" data-q="dbl">2×</button><button type="button" data-a="10">+10</button><button type="button" data-a="100">+100</button><button type="button" data-q="max">MAX</button></div>';
 const avatar = b => C.avH({ username: b.u, avatar: b.a });
-
+/* Nie przerysowuj elementów, gdy treść się nie zmieniła (koniec z miganiem list i historii) */
+const GUARD = ['hs', 'pl', 'sx', 'fd', 'od_', 'tg'];
+function guardHtml(t) {
+  if (t._guarded) return; t._guarded = true;
+  const d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  GUARD.forEach(k => {
+    const el = t[k]; if (!el || el.__g) return; el.__g = true;
+    Object.defineProperty(el, 'innerHTML', {
+      configurable: true,
+      get() { return d.get.call(this); },
+      set(v) { if (this.__h === v) return; this.__h = v; d.set.call(this, v); }
+    });
+  });
+}
 /* ---------- baza stołu ---------- */
 class Table {
   constructor(id) { this.id = id; this.s = null; this.dead = false; this.busy = false; this.pend = false; this.lastCd = 0; this.anim = this.anim.bind(this); }
@@ -324,6 +337,7 @@ class Table {
     } finally { this.busy = false; if (this.pend && !this.dead) { this.pend = false; this.refresh(); } }
   }
   onState(s) {
+    guardHtml(this);
     const p = this.s; this.s = s; const r = s.round, same = p && p.round.id === r.id;
     if (p && !same) { this.lastCd = 0; this.newRound(r); C.refresh().then(syncBal); }
     if (p && (!same || p.round.phase !== r.phase)) this.phase(same ? p.round.phase : 'x', r.phase, p);
