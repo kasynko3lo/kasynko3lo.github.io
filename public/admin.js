@@ -1,16 +1,15 @@
-// ASTRA Casino – Panel administratora (wersja premium).
-// UWAGA: ten plik tylko wyświetla dane i wywołuje funkcje bazy. O dostępie decyduje baza
-// (RLS + funkcje admin_*), więc zwykły użytkownik, nawet z DevTools, nie pobierze cudzych danych
-// ani niczego nie zmieni. Ukrywanie przycisków NIE jest zabezpieczeniem.
-// Plik jest samodzielny: wszystkie style są wstrzykiwane z JS i ograniczone do prefiksu .ax-
-// (nie zmienia wyglądu reszty strony). Wymaga globalnych helperów: $, sb, need, rpc, esc, fdate, toast, errMsg, AstraAuth.
+// ASTRA Casino – Panel administratora v3 (telefon + komputer).
+// Ten plik tylko wyświetla dane i wywołuje funkcje bazy. O dostępie decyduje baza
+// (RLS + funkcje admin_*). Ukrywanie przycisków NIE jest zabezpieczeniem.
+// Samodzielny: style wstrzykiwane z JS, ograniczone do prefiksu .ax-
+// Wymaga globalnych helperów: $, sb, need, rpc, esc, fdate, toast, errMsg, AstraAuth.
+// Sekcja "Treści" (nowości + misje) jest wbudowana – admin-content.js NIE jest już potrzebny.
 (() => {
 'use strict';
+const RTBASE = ((document.currentScript && document.currentScript.src) || '').replace(/[^\/]*$/, '');
 
 /* ======================= KONFIGURACJA ======================= */
-// Nazwy tabel opcjonalnych sekcji. Ustaw null, aby wyłączyć sondowanie danej tabeli.
-// Jeśli tabela nie istnieje albo RLS jej nie udostępnia, sekcja pokazuje "wymaga konfiguracji".
-const CFG = { wallet: 'wallet_transactions' }; // opcjonalna globalna tabela transakcji (jeśli istnieje)
+const CFG = { wallet: 'wallet_transactions' }; // opcjonalna globalna tabela transakcji (null = wyłącz)
 const USER_LIMIT = 300;
 const TZ = 'Europe/Warsaw';
 
@@ -23,8 +22,10 @@ const fmtN = n => Number(n || 0).toLocaleString('pl-PL');
 const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', rejected: 'ODRZUCONE' };
 const WREASON = { signup_bonus: 'Bonus startowy', stake: 'Stawka', win: 'Wygrana', refund: 'Zwrot', bonus: 'Kasyno / bonus', admin_adjustment: 'Korekta admina' };
 const MIGR = 'Brak nowych funkcji w bazie. Uruchom w Supabase plik supabase/migrations/012_admin_users.sql.';
+const MIG16 = 'Brak funkcji w bazie. Uruchom w Supabase plik 016_admin_content.sql.';
 const isMissingFn = x => !!x && (x.code === 'PGRST202' || /could not find the function/i.test(x.message || ''));
 const dbErr = x => isMissingFn(x) ? MIGR : errMsg(x);
+const cErr = x => isMissingFn(x) ? MIG16 : errMsg(x);
 const parseInt0 = v => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); if (!/^[+-]?\d+$/.test(s)) return NaN; return parseInt(s, 10); };
 const short = (v, n = 80) => { let s = v == null ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); return s.length > n ? s.slice(0, n) + '…' : s; };
 const dayKey = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: TZ });
@@ -34,24 +35,30 @@ const ddmm = k => k.slice(8, 10) + '.' + k.slice(5, 7);
 const IC = {
   dash: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
   traffic: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
-  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.800c2 .6 3.200 2.400 3.500 5.200"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
   games: '<path d="M14 4l6-1-1 6L9 19l-4-4z"/><path d="M5 15l-2 2 4 4 2-2"/>',
   rank: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
   report: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
-  mod: '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>',
-  econ: '<circle cx="12" cy="12" r="9"/><path d="M15 9.500c-.5-1-1.600-1.500-3-1.500-1.700 0-3 .8-3 2s1.300 1.700 3 2 3 .8 3 2-1.300 2-3 2c-1.400 0-2.500-.5-3-1.500M12 6v2M12 16v2"/>',
-  vip: '<path d="M12 3l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.800l-5.400 2.900 1.100-6.100L3.200 9.400l6.100-.8z"/>',
+  mod: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  econ: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.5-1-1.6-1.5-3-1.5-1.7 0-3 .8-3 2s1.3 1.7 3 2 3 .8 3 2-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5M12 6v2M12 16v2"/>',
+  vip: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/>',
   shop: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   inv: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
-  badge: '<circle cx="12" cy="9" r="6"/><path d="M8.500 14L7 21l5-3 5 3-1.500-7"/>',
+  badge: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 21l5-3 5 3-1.5-7"/>',
   bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
-  cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900L7 7M17 17l2.100 2.100M4.900 19.100L7 17M17 7l2.100-2.100"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
   log: '<path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6"/>',
-  online: '<circle cx="12" cy="12" r="3"/><path d="M5.600 5.600a9 9 0 0 0 0 12.800M18.400 5.600a9 9 0 0 1 0 12.800"/>',
+  online: '<circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   wallet: '<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l12-3v3M17 14h2"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+  content: '<path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+  out: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v5h-5"/>'
 };
 const ICON = n => '<svg class="ax-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
 
@@ -60,10 +67,12 @@ function injectCss() {
   if (qs('#axStyle')) return;
   const st = document.createElement('style'); st.id = 'axStyle';
   st.textContent = `
-.ax,.ax-modal-bg{--bg:#060a13;--p1:#0b1220;--p2:#101a2e;--p3:#16223b;--bd:rgba(148,163,184,.13);--bd2:rgba(148,163,184,.24);--tx:#e7edf8;--mut:#8996ad;--ac:#2de38e;--ac2:#38bdf8;--ac-soft:rgba(45,227,142,.12);--dg:#ff5d73;--wr:#f5b942;--r:14px;--ease:cubic-bezier(.22,.8,.3,1);color:var(--tx);font-family:inherit}
+body.ax-on{overflow:hidden}
+body.ax-on .top{display:none}
+body.ax-on #toast{z-index:100000}
+.ax,.ax-modal-bg{--bg:#060a11;--p1:#0b1220;--p2:#0f192b;--p3:#15213a;--bd:rgba(148,163,184,.2);--bd2:rgba(148,163,184,.32);--tx:#f3f6fc;--mut:#a9b5cb;--ac:#22e57f;--ac2:#38bdf8;--ac-soft:rgba(34,229,127,.11);--dg:#ff5d73;--wr:#f5b942;--r:16px;--ease:cubic-bezier(.22,.8,.3,1);--px:clamp(14px,3vw,40px);color:var(--tx);font-family:inherit;font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 .ax *,.ax-modal-bg *{box-sizing:border-box}
-.ax{display:flex;gap:18px;align-items:flex-start;width:100%;max-width:1600px;margin:0 auto;padding:14px;min-width:0;overflow-x:clip;animation:axIn .5s var(--ease) both}
-.ax button,.ax input,.ax select,.ax textarea,.ax-modal-bg button,.ax-modal-bg input,.ax-modal-bg select,.ax-modal-bg textarea{font:inherit;color:inherit}
+.ax button,.ax input,.ax select,.ax textarea,.ax-modal-bg button,.ax-modal-bg input,.ax-modal-bg select,.ax-modal-bg textarea{font:inherit;color:inherit;touch-action:manipulation}
 .ax :focus-visible,.ax-modal-bg :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .ax .mut,.ax-modal-bg .mut{color:var(--mut)}
 .ax-i{width:18px;height:18px;flex:none}
@@ -72,48 +81,54 @@ function injectCss() {
 @keyframes axFade{from{opacity:0}to{opacity:1}}
 @keyframes axSh{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @keyframes axSpin{to{transform:rotate(360deg)}}
-@keyframes axPulse{0%,100%{box-shadow:0 0 0 0 rgba(45,227,142,.5)}50%{box-shadow:0 0 0 6px rgba(45,227,142,0)}}
+@keyframes axPulse{0%,100%{box-shadow:0 0 0 0 rgba(34,229,127,.5)}50%{box-shadow:0 0 0 6px rgba(34,229,127,0)}}
 @keyframes axDash{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @keyframes axGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes axGrowY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
-/* sidebar */
-.ax-side{position:sticky;top:14px;width:250px;flex:none;height:calc(100vh - 28px);max-height:900px;display:flex;flex-direction:column;background:linear-gradient(180deg,var(--p1),#080e1b);border:1px solid var(--bd);border-radius:18px;padding:14px 10px;transition:width .25s var(--ease);z-index:30;overflow:hidden}
+/* ---------- powłoka ---------- */
+.ax{position:fixed;inset:0;z-index:20;display:flex;overflow:hidden;background:radial-gradient(1100px 480px at 72% -8%,rgba(34,229,127,.08),transparent 60%),var(--bg);animation:axFade .35s ease both}
+@supports (height:100dvh){.ax{height:100dvh;bottom:auto}}
+.ax>.ax-denied{align-self:flex-start}
+.ax-side{width:264px;flex:none;height:100%;display:flex;flex-direction:column;background:#080d17;border-right:1px solid var(--bd);padding:16px 12px;z-index:40;transition:width .25s var(--ease),transform .28s var(--ease)}
 .ax-brand{display:flex;align-items:center;gap:11px;padding:4px 8px 14px;border-bottom:1px solid var(--bd);margin-bottom:8px}
-.ax-logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:800;color:#04110a;background:linear-gradient(135deg,var(--ac),#17b7a0);box-shadow:0 0 18px rgba(45,227,142,.35);flex:none}
+.ax-logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:800;color:#04110a;background:linear-gradient(135deg,var(--ac),#17b7a0);box-shadow:0 0 18px rgba(34,229,127,.35);flex:none}
 .ax-brand-t b{display:block;letter-spacing:.14em;font-size:15px}.ax-brand-t small{color:var(--mut);font-size:11px;letter-spacing:.08em}
-.ax-nav{flex:1;overflow-y:auto;overflow-x:hidden;padding-right:2px;scrollbar-width:thin}
+.ax-nav{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;overscroll-behavior:contain}
 .ax-grp{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);padding:14px 10px 6px;white-space:nowrap}
-.ax-nav button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;margin:1px 0;border:0;border-radius:10px;background:none;color:var(--mut);cursor:pointer;text-align:left;white-space:nowrap;position:relative;transition:background .18s,color .18s,transform .18s}
+.ax-nav button{display:flex;align-items:center;gap:11px;width:100%;padding:10px 12px;margin:1px 0;border:0;border-radius:11px;background:none;color:var(--mut);cursor:pointer;text-align:left;white-space:nowrap;position:relative;font-size:14.5px;transition:background .18s,color .18s,transform .18s}
 .ax-nav button:hover{background:rgba(148,163,184,.08);color:var(--tx)}
 .ax-nav button:active{transform:scale(.98)}
 .ax-nav button.on{background:var(--ac-soft);color:var(--ac)}
-.ax-nav button.on::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--ac);box-shadow:0 0 10px var(--ac)}
-.ax-side-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--bd);padding:12px 6px 2px;margin-top:8px}
-.ax-me{display:flex;align-items:center;gap:9px;min-width:0;flex:1}.ax-me b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ax-me small{color:var(--mut);font-size:11px}
-.ax-me>div{min-width:0}
-.ax-av{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--p3);border:1px solid var(--bd2);font-weight:700;flex:none}
-.ax-collapsed .ax-side{width:72px}
+.ax-nav button.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--ac);box-shadow:0 0 10px var(--ac)}
+.ax-side-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--bd);padding:12px 4px calc(2px + env(safe-area-inset-bottom,0px));margin-top:8px}
+.ax-me{display:flex;align-items:center;gap:9px;min-width:0;flex:1}.ax-me>div{min-width:0}
+.ax-me b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ax-me small{color:var(--mut);font-size:11px}
+.ax-av{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--p3);border:1px solid var(--bd2);font-weight:700;flex:none}
+.ax-collapsed .ax-side{width:74px}
 .ax-collapsed .ax-nav button span,.ax-collapsed .ax-brand-t,.ax-collapsed .ax-me>div,.ax-collapsed .ax-grp{display:none}
-.ax-collapsed .ax-nav button{justify-content:center}.ax-collapsed .ax-brand{justify-content:center}
+.ax-collapsed .ax-nav button,.ax-collapsed .ax-brand{justify-content:center}
 .ax-collapsed .ax-side-foot{flex-direction:column}
 .ax-collapsed #axCollapse{transform:rotate(180deg)}
 .ax-backdrop{display:none}
-.ax-main{flex:1;min-width:0}
-.ax-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
-.ax-title{flex:1;min-width:160px}.ax-title h1{margin:2px 0 0;font-size:clamp(20px,2.6vw,28px);line-height:1.15;letter-spacing:-.01em}
+.ax-main{flex:1;min-width:0;height:100%;overflow-y:auto;overflow-x:hidden;padding:0 var(--px) 48px;scrollbar-width:thin;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ax-top{position:sticky;top:0;z-index:25;margin:0 calc(var(--px) * -1) 22px;padding:16px var(--px) 14px;background:rgba(6,10,17,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid transparent}
+.ax-top-in{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1480px;margin:0 auto}
+.ax-title{flex:1;min-width:0}
+.ax-title h1{margin:2px 0 0;font-size:clamp(21px,2.6vw,31px);font-weight:750;line-height:1.15;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ax-kicker{font-size:10.5px;letter-spacing:.16em;color:var(--ac);text-transform:uppercase;font-weight:700}
-.ax-top-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ax-top-r{display:flex;align-items:center;gap:10px}
 .ax-gsearch{display:flex;align-items:center;gap:8px;background:var(--p1);border:1px solid var(--bd);border-radius:11px;padding:0 12px;color:var(--mut);transition:border-color .2s}
 .ax-gsearch:focus-within{border-color:var(--ac)}
-.ax-gsearch input{background:none;border:0;outline:0;padding:9px 0;width:170px;min-width:0}
-.ax-live{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.1em;color:var(--ac);border:1px solid rgba(45,227,142,.25);background:var(--ac-soft);padding:7px 11px;border-radius:999px;white-space:nowrap}
+.ax-gsearch input{background:none;border:0;outline:0;padding:9px 0;width:190px;min-width:0}
+.ax-live{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.1em;color:var(--ac);border:1px solid rgba(34,229,127,.25);background:var(--ac-soft);padding:7px 11px;border-radius:999px;white-space:nowrap}
 .ax-live i{width:7px;height:7px;border-radius:50%;background:var(--ac);animation:axPulse 2s infinite}
-.ax-burger{display:none}
-.ax-view{min-width:0}
+.ax-only-m{display:none}
+.ax-view{max-width:1480px;margin:0 auto;width:100%;min-width:0}
 .ax-enter{animation:axIn .38s var(--ease) both}
-/* przyciski */
-.ax-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:10px;padding:10px 16px;min-height:40px;font-weight:600;cursor:pointer;color:#04110a;background:linear-gradient(135deg,var(--ac),#1fc9a0);transition:transform .15s,box-shadow .2s,filter .2s,background .2s;position:relative;overflow:hidden}
-.ax-btn:hover:not(:disabled){box-shadow:0 6px 20px -6px rgba(45,227,142,.55);filter:brightness(1.06);transform:translateY(-1px)}
+.ax-bnav{display:none}
+/* ---------- przyciski ---------- */
+.ax-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:11px;padding:10px 16px;min-height:42px;font-weight:600;cursor:pointer;color:#04110a;background:linear-gradient(135deg,var(--ac),#1fc9a0);transition:transform .15s,box-shadow .2s,filter .2s,background .2s;position:relative;overflow:hidden}
+.ax-btn:hover:not(:disabled){box-shadow:0 6px 20px -6px rgba(34,229,127,.55);filter:brightness(1.06);transform:translateY(-1px)}
 .ax-btn:active:not(:disabled){transform:scale(.97)}
 .ax-btn:disabled{opacity:.5;cursor:not-allowed}
 .ax-btn.busy{pointer-events:none}.ax-btn.busy::after{content:"";width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:axSpin .6s linear infinite}
@@ -121,90 +136,93 @@ function injectCss() {
 .ax-btn.ghost:hover:not(:disabled){background:rgba(148,163,184,.14);box-shadow:none}
 .ax-btn.danger{background:linear-gradient(135deg,#ff5d73,#e23d62);color:#fff}
 .ax-btn.danger:hover:not(:disabled){box-shadow:0 6px 20px -6px rgba(255,93,115,.6)}
-.ax-btn.sm{padding:6px 11px;min-height:34px;font-size:13px}
-.ax-ico-btn{width:36px;height:36px;border-radius:10px;border:1px solid var(--bd);background:rgba(148,163,184,.06);cursor:pointer;color:var(--tx);display:grid;place-items:center;transition:background .2s,transform .15s;flex:none}
+.ax-btn.sm{padding:6px 12px;min-height:36px;font-size:13.5px}
+.ax-ico-btn{width:40px;height:40px;border-radius:11px;border:1px solid var(--bd);background:rgba(148,163,184,.06);cursor:pointer;display:grid;place-items:center;transition:background .2s,transform .15s;flex:none;text-decoration:none;color:var(--tx)}
 .ax-ico-btn:hover{background:rgba(148,163,184,.15)}.ax-ico-btn:active{transform:scale(.92)}
-/* karty */
-.ax-card{background:linear-gradient(180deg,var(--p1),#0a111f);border:1px solid var(--bd);border-radius:var(--r);padding:18px;min-width:0;box-shadow:0 10px 30px -18px rgba(0,0,0,.8);transition:border-color .2s}
-.ax-card.hov:hover{border-color:var(--bd2)}
-.ax-card h3{margin:2px 0 0;font-size:16px}
+/* ---------- karty ---------- */
+.ax-card{background:var(--p1);border:1px solid var(--bd);border-radius:var(--r);padding:20px;min-width:0}
+.ax-card.hov{transition:border-color .2s}.ax-card.hov:hover{border-color:var(--bd2)}
+.ax-card h3{margin:2px 0 0;font-size:17px}
 .ax-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
 .ax-ch p{margin:3px 0 0;font-size:13px}
 .ax-ci{color:var(--ac);opacity:.9}
-.ax-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin-bottom:16px}
-.ax-grid.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
+.ax-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin-bottom:16px}
+.ax-grid.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
 .ax-grid.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
-.ax-stat{position:relative;background:linear-gradient(160deg,var(--p2),var(--p1));border:1px solid var(--bd);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:4px;min-width:0;overflow:hidden;animation:axPop .5s var(--ease) both;animation-delay:calc(var(--i,0)*45ms);transition:transform .2s var(--ease),border-color .2s,box-shadow .2s;text-align:left;color:var(--tx);font:inherit}
+.ax-grid.ax-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ax-stat{position:relative;background:var(--p1);border:1px solid var(--bd);border-radius:var(--r);padding:18px 18px 16px;display:flex;flex-direction:column;gap:4px;min-width:0;overflow:hidden;animation:axPop .5s var(--ease) both;animation-delay:calc(var(--i,0) * 45ms);transition:transform .2s var(--ease),border-color .2s,box-shadow .2s;text-align:left;color:var(--tx)}
 button.ax-stat{cursor:pointer}
-.ax-stat:hover{transform:translateY(-3px);border-color:rgba(45,227,142,.35);box-shadow:0 14px 30px -18px rgba(45,227,142,.5)}
-.ax-stat::after{content:"";position:absolute;right:-30px;top:-30px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,rgba(45,227,142,.14),transparent 70%);pointer-events:none}
-.ax-stat-top{display:flex;align-items:center;gap:10px}
-.ax-stat-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--ac);background:var(--ac-soft);border:1px solid rgba(45,227,142,.2)}
-.ax-stat-l{color:var(--mut);font-size:13px}
-.ax-stat strong{font-size:clamp(22px,2.4vw,28px);letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.ax-stat small{color:var(--mut);font-size:12px}
-/* formularze */
+.ax-stat:hover{transform:translateY(-3px);border-color:rgba(34,229,127,.35);box-shadow:0 14px 30px -18px rgba(34,229,127,.5)}
+.ax-stat-top{display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:flex-start;gap:10px}
+.ax-stat-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--ac);background:var(--ac-soft);border:1px solid rgba(34,229,127,.2);flex:none}
+.ax-stat-l{color:#b4bfd3;font-size:13.5px}
+.ax-stat strong{font-size:clamp(25px,3vw,33px);letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.15}
+.ax-stat small{color:var(--mut);font-size:12.5px}
+/* ---------- formularze ---------- */
 .ax-toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
-.ax-f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut);min-width:140px}
+.ax-f{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut);min-width:140px}
 .ax-f.grow{flex:1;min-width:200px}
-.ax-f input,.ax-f select,.ax-f textarea,.ax-modal input,.ax-modal select,.ax-modal textarea{background:var(--bg);border:1px solid var(--bd2);border-radius:10px;padding:10px 12px;min-height:40px;color:var(--tx);width:100%;transition:border-color .2s,box-shadow .2s}
-.ax-f input:focus,.ax-f select:focus,.ax-f textarea:focus,.ax-modal input:focus,.ax-modal select:focus,.ax-modal textarea:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px rgba(45,227,142,.15)}
-.ax textarea,.ax-modal textarea{min-height:84px;resize:vertical}
+.ax-f input,.ax-f select,.ax-f textarea,.ax-modal input,.ax-modal select,.ax-modal textarea{background:var(--bg);border:1px solid var(--bd2);border-radius:11px;padding:10px 12px;min-height:44px;color:var(--tx);width:100%;transition:border-color .2s,box-shadow .2s}
+.ax-f input:focus,.ax-f select:focus,.ax-f textarea:focus,.ax-modal input:focus,.ax-modal select:focus,.ax-modal textarea:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px rgba(34,229,127,.15)}
+.ax textarea,.ax-modal textarea{min-height:90px;resize:vertical}
 .ax-tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .ax-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
 .ax-chip{background:var(--p1);border:1px solid var(--bd);border-radius:999px;padding:6px 13px;font-size:13px;color:var(--mut)}.ax-chip b{color:var(--tx)}
-.ax-chip-btn{background:rgba(148,163,184,.07);border:1px solid var(--bd2);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px;transition:background .2s,transform .15s}
-.ax-chip-btn:hover{background:var(--ac-soft);border-color:rgba(45,227,142,.4)}.ax-chip-btn:active{transform:scale(.95)}
-/* tabele */
+.ax-chip-btn{background:rgba(148,163,184,.07);border:1px solid var(--bd2);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:13px;transition:background .2s,transform .15s}
+.ax-chip-btn:hover{background:var(--ac-soft);border-color:rgba(34,229,127,.4)}.ax-chip-btn:active{transform:scale(.95)}
+.ax-seg{display:inline-flex;background:var(--p1);border:1px solid var(--bd);border-radius:12px;padding:3px;gap:2px;margin-bottom:16px;max-width:100%;overflow-x:auto}
+.ax-seg button{border:0;background:none;color:var(--mut);padding:8px 16px;min-height:38px;border-radius:9px;cursor:pointer;white-space:nowrap;transition:background .2s}.ax-seg button.active{background:var(--ac-soft);color:var(--ac)}
+.ax-form2{display:grid;gap:12px;grid-template-columns:1fr 1fr}.ax-form2 .full{grid-column:1/-1}
+.ax-chk{display:flex;flex-direction:row;align-items:center;gap:9px;color:var(--tx);font-size:14.5px}
+.ax-f input[type=checkbox],.ax-modal input[type=checkbox]{width:20px;height:20px;min-height:0;padding:0;accent-color:var(--ac);flex:none}
+/* ---------- tabele ---------- */
 .ax-tw{overflow-x:auto;max-width:100%}
-.ax-table{width:100%;border-collapse:collapse;font-size:13.5px}
-.ax-table th{text-align:left;color:var(--mut);font-weight:600;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:10px 12px;border-bottom:1px solid var(--bd);white-space:nowrap}
-.ax-table td{padding:12px;border-bottom:1px solid rgba(148,163,184,.07);vertical-align:middle}
+.ax-table{width:100%;border-collapse:collapse;font-size:14.5px}
+.ax-table th{text-align:left;color:#b4bfd3;font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding:10px 12px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.ax-table td{padding:12px;border-bottom:1px solid rgba(148,163,184,.08);vertical-align:middle}
 .ax-table tbody tr{transition:background .15s}.ax-table tbody tr:hover{background:rgba(148,163,184,.05)}
 .ax-table tbody tr:last-child td{border-bottom:0}
 .ax-sort{background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;padding:0}.ax-sort:hover{color:var(--tx)}.ax-sort.on{color:var(--ac)}
 .ax-act{display:flex;gap:6px;flex-wrap:wrap}
-.ax-ucell{display:flex;align-items:center;gap:10px;min-width:0}.ax-ucell small{display:block;color:var(--mut);font-size:12px;overflow-wrap:anywhere}
+.ax-ucell{display:flex;align-items:center;gap:10px;min-width:0}.ax-ucell>div{min-width:0}.ax-ucell b{overflow-wrap:anywhere}.ax-ucell small{display:block;color:var(--mut);font-size:12px;overflow-wrap:anywhere}
 .ax-uav{width:34px;height:34px;border-radius:10px;background:var(--p3);display:grid;place-items:center;font-size:18px;flex:none}.ax-uav.big{width:48px;height:48px;font-size:26px;border-radius:14px}
 .ax-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:14px;font-size:13px}.ax-pager>div{display:flex;align-items:center;gap:10px}
 .ax-badge{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.07em;padding:3px 8px;border-radius:999px;border:1px solid var(--bd2);color:var(--mut);white-space:nowrap}
-.ax-badge.adm{color:var(--ac2);border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.1)}
-.ax-badge.vip{color:var(--wr);border-color:rgba(245,185,66,.4);background:rgba(245,185,66,.1)}
+.ax-badge.adm,.ax-badge.s-new{color:var(--ac2);border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.1)}
+.ax-badge.vip,.ax-badge.s-in_progress,.ax-badge.cfg{color:var(--wr);border-color:rgba(245,185,66,.4);background:rgba(245,185,66,.1)}
 .ax-badge.ban,.ax-badge.s-rejected{color:var(--dg);border-color:rgba(255,93,115,.4);background:rgba(255,93,115,.1)}
-.ax-badge.s-new{color:var(--ac2);border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.1)}
-.ax-badge.s-in_progress{color:var(--wr);border-color:rgba(245,185,66,.4);background:rgba(245,185,66,.1)}
-.ax-badge.s-resolved,.ax-badge.ok{color:var(--ac);border-color:rgba(45,227,142,.4);background:var(--ac-soft)}
-.ax-badge.cfg{color:var(--wr);border-color:rgba(245,185,66,.4);background:rgba(245,185,66,.08)}
+.ax-badge.s-resolved,.ax-badge.ok{color:var(--ac);border-color:rgba(34,229,127,.4);background:var(--ac-soft)}
 .win{color:var(--ac)}.lose{color:var(--dg)}
-/* wykresy */
+/* ---------- wykresy ---------- */
 .ax-svg{width:100%;height:auto;display:block;overflow:visible}
 .ax-svg text{fill:var(--mut);font-size:11px}
 .ax-line{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0;animation:axDash 1.1s var(--ease) both}
 .ax-area{animation:axFade 1.2s ease both}
 .ax-dot{opacity:0;animation:axFade .3s ease 1s forwards}
-.ax-hb{display:flex;flex-direction:column;gap:11px}
-.ax-hb-row>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:5px}
+.ax-hb{display:flex;flex-direction:column;gap:12px}
+.ax-hb-row>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;margin-bottom:5px}
 .ax-hb-t{height:8px;border-radius:99px;background:rgba(148,163,184,.1);overflow:hidden}
 .ax-hb-t i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#17b7a0,var(--ac));transform-origin:left;animation:axGrow .8s var(--ease) both}
 .ax-bars{display:flex;align-items:flex-end;gap:6px;height:190px;overflow-x:auto;padding-bottom:2px}
-.ax-bcol{flex:1;min-width:26px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.ax-bcol{flex:1;min-width:28px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
 .ax-bcol .t{width:100%;flex:1;display:flex;align-items:flex-end;justify-content:center;gap:3px}
 .ax-bcol .t i{flex:1;max-width:18px;border-radius:5px 5px 0 0;transform-origin:bottom;animation:axGrowY .7s var(--ease) both}
 .ax-bcol .u{background:linear-gradient(0deg,#17b7a0,var(--ac))}.ax-bcol .n{background:linear-gradient(0deg,#1d6fa5,var(--ac2))}
 .ax-bcol small{font-size:10px;color:var(--mut);white-space:nowrap}.ax-bcol b{font-size:11px}
-.ax-legend{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-bottom:10px}.ax-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
-/* listy */
+.ax-legend{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-bottom:10px;flex-wrap:wrap}.ax-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+/* ---------- listy ---------- */
 .ax-list{display:flex;flex-direction:column}
-.ax-li{display:flex;align-items:center;gap:11px;padding:10px 4px;border-bottom:1px solid rgba(148,163,184,.07);min-width:0}.ax-li:last-child{border-bottom:0}
+.ax-li{display:flex;align-items:center;gap:11px;padding:11px 4px;border-bottom:1px solid rgba(148,163,184,.08);min-width:0}.ax-li:last-child{border-bottom:0}
 .ax-li>div{min-width:0;flex:1}.ax-li b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ax-li small{color:var(--mut);font-size:12px}
-.ax-li .r{flex:none;text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
-.ax-rank{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--p3);flex:none}.ax-rank.r1{background:rgba(245,185,66,.18);color:var(--wr)}.ax-rank.r2{background:rgba(203,213,225,.15)}.ax-rank.r3{background:rgba(205,127,50,.18);color:#d9925a}
+.ax-li .r{flex:none;text-align:right;font-variant-numeric:tabular-nums;font-size:13.5px}
+.ax-li.wrap b,.ax-li.wrap small{white-space:normal;overflow-wrap:anywhere}
+.ax-rank{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--p3);flex:none}.ax-rank.r1{background:rgba(245,185,66,.18);color:var(--wr)}.ax-rank.r2{background:rgba(203,213,225,.15)}.ax-rank.r3{background:rgba(205,127,50,.18);color:#d9925a}
 .ax-quick{display:flex;flex-direction:column;gap:8px}
 .ax-quick button{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;border:1px solid var(--bd);background:rgba(148,163,184,.04);cursor:pointer;text-align:left;color:var(--tx);transition:transform .18s var(--ease),border-color .2s,background .2s}
-.ax-quick button:hover{transform:translateX(3px);border-color:rgba(45,227,142,.4);background:var(--ac-soft)}
-.ax-quick span.t{flex:1;min-width:0}.ax-quick b{display:block;font-size:14px}.ax-quick small{color:var(--mut);font-size:12px}.ax-quick .ax-stat-ic{flex:none}
-/* stany */
-.ax-warn,.ax-err,.ax-cfgbox{border-radius:12px;padding:12px 14px;font-size:13.5px;margin-bottom:14px;border:1px solid rgba(245,185,66,.35);background:rgba(245,185,66,.08);color:#f6d58c}
+.ax-quick button:hover{transform:translateX(3px);border-color:rgba(34,229,127,.4);background:var(--ac-soft)}
+.ax-quick span.t{flex:1;min-width:0}.ax-quick b{display:block;font-size:14px}.ax-quick small{color:var(--mut);font-size:12px}
+/* ---------- stany ---------- */
+.ax-warn,.ax-err,.ax-cfgbox{border-radius:12px;padding:12px 14px;font-size:13.5px;margin-bottom:14px;border:1px solid rgba(245,185,66,.35);background:rgba(245,185,66,.08);color:#f6d58c;overflow-wrap:anywhere}
 .ax-err{border-color:rgba(255,93,115,.4);background:rgba(255,93,115,.1);color:#ffb3be}
 .ax-cfgbox{border-style:dashed;color:var(--tx);background:rgba(245,185,66,.05)}.ax-cfgbox ul{margin:8px 0 0;padding-left:18px;color:var(--mut)}
 .ax-cfgbox h4{margin:0 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -212,137 +230,108 @@ button.ax-stat{cursor:pointer}
 .ax-denied{max-width:460px;margin:60px auto;text-align:center}
 .ax-empty{color:var(--mut);padding:18px 4px;text-align:center}
 .ax-btns{display:flex;gap:8px;flex-wrap:wrap}.ax-btns.end{justify-content:flex-end}
-/* modal */
+.ax-off{opacity:.5}
+/* ---------- modale ---------- */
 .ax-modal-bg{position:fixed;inset:0;z-index:9999;background:rgba(3,6,12,.72);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:14px;animation:axFade .18s ease both}
 .ax-modal-bg.out{opacity:0;transition:opacity .16s}
-.ax-modal{background:linear-gradient(180deg,var(--p2),var(--p1));border:1px solid var(--bd2);border-radius:18px;padding:20px;width:min(560px,100%);max-height:calc(100vh - 28px);overflow:auto;box-shadow:0 30px 80px -20px #000;animation:axPop .28s var(--ease) both}
+.ax-modal{background:linear-gradient(180deg,var(--p2),var(--p1));border:1px solid var(--bd2);border-radius:18px;padding:20px;width:min(560px,100%);max-height:calc(100vh - 28px);overflow:auto;overscroll-behavior:contain;box-shadow:0 30px 80px -20px #000;animation:axPop .28s var(--ease) both}
 .ax-modal.ax-wide{width:min(820px,100%)}.ax-modal.ax-sm{width:min(420px,100%)}
-.ax-modal-bg.out .ax-modal{transform:scale(.97);transition:transform .16s}
-.ax-modal h3{margin:0 0 8px}.ax-modal label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut);margin-bottom:10px}
+.ax-modal h3{margin:0 0 8px;font-size:19px}
+.ax-modal label{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--mut);margin-bottom:10px}
+.ax-modal label.ax-chk{margin:0}
 .ax-mh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.ax-mh h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
 .ax-mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
-.ax-mstat{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:11px}.ax-mstat span{display:block;color:var(--mut);font-size:11.5px;margin-bottom:3px}.ax-mstat b{font-size:15px;overflow-wrap:anywhere}
+.ax-mstat{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:11px;min-width:0}.ax-mstat span{display:block;color:var(--mut);font-size:11.5px;margin-bottom:3px}.ax-mstat b{font-size:15px;overflow-wrap:anywhere}
 .ax-mtabs{display:flex;gap:4px;border-bottom:1px solid var(--bd);margin-bottom:14px;overflow-x:auto}
-.ax-mtabs button{background:none;border:0;padding:10px 12px;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}.ax-mtabs button.on{color:var(--ac);border-color:var(--ac)}
+.ax-mtabs button{background:none;border:0;padding:11px 14px;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}.ax-mtabs button.on{color:var(--ac);border-color:var(--ac)}
 .ax-sec{border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px;background:rgba(148,163,184,.03);animation:axIn .3s var(--ease) both}
 .ax-sec h4{margin:0 0 10px;font-size:14px}
-.ax-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap}.ax-row label{flex:1;min-width:150px;margin:0}
-.ax-row .ax-btn{flex:none}
+.ax-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap}.ax-row label{flex:1;min-width:150px;margin:0}.ax-row .ax-btn{flex:none}
 .ax-idv{cursor:pointer;font-family:monospace}
-/* raporty */
-.ax-ticket{margin-bottom:14px;animation:axIn .35s var(--ease) both}
-.ax-ticket[hidden]{display:none}
+/* ---------- raporty ---------- */
+.ax-ticket{margin-bottom:14px;animation:axIn .35s var(--ease) both}.ax-ticket[hidden]{display:none}
 .ax-th{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
-.ax-msg{background:var(--bg);border:1px solid var(--bd);border-radius:11px;padding:10px 12px;margin:6px 0;font-size:13.5px;overflow-wrap:anywhere;white-space:pre-wrap}
-.ax-msg.adm{border-color:rgba(45,227,142,.3);background:var(--ac-soft)}
+.ax-msg{background:var(--bg);border:1px solid var(--bd);border-radius:11px;padding:10px 12px;margin:6px 0;font-size:14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.ax-msg.adm{border-color:rgba(34,229,127,.3);background:var(--ac-soft)}
 .ax-tact{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
-.ax-dis{opacity:.55;pointer-events:none}
-/* ruch */
-.ax-seg{display:inline-flex;background:var(--p1);border:1px solid var(--bd);border-radius:11px;padding:3px;gap:2px;margin-bottom:14px}
-.ax-seg button{border:0;background:none;color:var(--mut);padding:7px 14px;border-radius:8px;cursor:pointer;transition:background .2s}.ax-seg button.active{background:var(--ac-soft);color:var(--ac)}
-.ax-lock{overflow:hidden}
-@media (max-width:1180px){.ax-gsearch input{width:120px}}
+/* ---------- tablet / mały laptop ---------- */
+@media (max-width:1280px){.ax-grid.ax-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:901px) and (max-width:1180px){.ax-side{width:226px}.ax-gsearch input{width:130px}}
+@media (min-width:1600px){.ax-side{width:288px}.ax-top-in,.ax-view{max-width:1680px}}
+/* ---------- telefon i tablet pionowo ---------- */
 @media (max-width:900px){
- .ax{padding:10px;gap:0}
- .ax-side{position:fixed;left:0;top:0;bottom:0;height:100%;max-height:none;border-radius:0 18px 18px 0;width:272px!important;transform:translateX(-105%);transition:transform .28s var(--ease);box-shadow:30px 0 60px -20px #000}
+ .ax{font-size:15px}
+ .ax-side{position:absolute;left:0;top:0;bottom:0;width:min(310px,86vw)!important;transform:translateX(-105%);border-radius:0 20px 20px 0;box-shadow:30px 0 60px -20px #000;z-index:60;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
  .ax.open .ax-side{transform:none}
- .ax-backdrop{display:block;position:fixed;inset:0;background:rgba(3,6,12,.65);z-index:29;opacity:0;pointer-events:none;transition:opacity .25s}.ax.open .ax-backdrop{opacity:1;pointer-events:auto}
- .ax-burger{display:grid}
+ .ax-backdrop{display:block;position:absolute;inset:0;background:rgba(3,6,12,.7);z-index:59;opacity:0;pointer-events:none;transition:opacity .25s}
+ .ax.open .ax-backdrop{opacity:1;pointer-events:auto}
  .ax-collapsed .ax-nav button span,.ax-collapsed .ax-brand-t,.ax-collapsed .ax-me>div,.ax-collapsed .ax-grp{display:revert}
- .ax-collapsed .ax-nav button{justify-content:flex-start}.ax-collapsed .ax-brand{justify-content:flex-start}.ax-collapsed .ax-side-foot{flex-direction:row}
+ .ax-collapsed .ax-nav button,.ax-collapsed .ax-brand{justify-content:flex-start}
+ .ax-collapsed .ax-side-foot{flex-direction:row}
  #axCollapse{display:none}
- .ax-gsearch{order:5;flex:1 1 100%}.ax-gsearch input{width:100%}
+ .ax-nav button{min-height:48px;font-size:15px}
+ .ax-main{--px:12px;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+ .ax-top{margin-bottom:14px;padding:10px 12px;border-bottom-color:var(--bd)}
+ .ax-top-in{flex-wrap:wrap;gap:10px}
+ .ax-title h1{font-size:19px;margin:0}.ax-kicker{font-size:10px}
+ .ax-live{display:none}
+ .ax-only-m{display:grid}
+ .ax-gsearch{display:none;order:9;flex:1 1 100%}.ax.search-open .ax-gsearch{display:flex}
+ .ax-gsearch input{width:100%;font-size:16px;padding:12px 0}
+ .ax-hide-m{display:none}
+ .ax-bnav{display:flex;position:absolute;left:0;right:0;bottom:0;z-index:50;background:rgba(8,13,23,.96);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px}
+ .ax-bnav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;background:none;border:0;color:var(--mut);padding:6px 2px;border-radius:12px;font-size:11px;cursor:pointer;min-width:0;overflow:hidden;transition:background .2s,color .2s}
+ .ax-bnav button .ax-i{width:22px;height:22px}
+ .ax-bnav button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .ax-bnav button.on{color:var(--ac);background:var(--ac-soft)}
+ .ax-card{padding:16px;border-radius:14px}
+ .ax-grid{gap:12px;margin-bottom:12px}
+ .ax-grid,.ax-grid.ax-g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ax-grid.g2,.ax-grid.g3{grid-template-columns:minmax(0,1fr)}
+ .ax-stat{padding:14px}.ax-stat strong{font-size:clamp(20px,6vw,26px);margin-top:4px}.ax-stat-l{font-size:12.5px;line-height:1.25}.ax-stat small{font-size:11.5px;line-height:1.3}.ax-stat-ic{width:30px;height:30px}
+ .ax-toolbar{gap:10px}.ax-toolbar .ax-f,.ax-toolbar .ax-f.grow{min-width:100%;flex:1 1 100%}
+ .ax input,.ax select,.ax textarea,.ax-modal input,.ax-modal select,.ax-modal textarea{font-size:16px;min-height:46px}
+ .ax input[type=checkbox],.ax-modal input[type=checkbox]{min-height:0}
+ .ax-tools{margin-left:0;width:100%}.ax-tools .ax-btn{flex:1 1 0}
+ .ax-btn{min-height:46px}.ax-btn.sm{min-height:42px;padding:8px 12px}
+ .ax-chips{gap:6px}.ax-chip{font-size:12.5px;padding:5px 10px}
+ .ax-seg{display:flex;width:100%}.ax-seg button{flex:1 0 auto;min-height:42px}
+ .ax-pager{justify-content:center;flex-direction:column}
+ .ax-row label{min-width:100%}.ax-row .ax-btn{flex:1 1 100%}
+ .ax-form2{grid-template-columns:minmax(0,1fr)}
+ .ax-bars{height:170px}
 }
+/* ---------- tabele jako karty ---------- */
 @media (max-width:760px){
+ .ax-tw{overflow:visible}
  .ax-table thead{display:none}
  .ax-table,.ax-table tbody,.ax-table tr,.ax-table td{display:block;width:100%}
- .ax-table tr{border:1px solid var(--bd);border-radius:12px;margin-bottom:10px;padding:4px 12px;background:var(--p2)}
- .ax-table td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border:0;text-align:right;min-width:0}
- .ax-table td::before{content:attr(data-l);color:var(--mut);font-size:12px;text-align:left;flex:none}
+ .ax-table tr{background:var(--p2);border:1px solid var(--bd);border-radius:14px;margin-bottom:10px;padding:6px 14px 10px}
+ .ax-table td{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:8px 0;border:0;text-align:right;min-width:0;overflow-wrap:anywhere}
+ .ax-table td::before{content:attr(data-l);color:var(--mut);font-size:12px;text-align:left;flex:none;max-width:42%}
  .ax-table td[data-l=""]::before{display:none}
+ .ax-table td:first-child{display:block;text-align:left;padding:8px 0 12px;margin-bottom:4px;border-bottom:1px solid var(--bd)}
+ .ax-table td:first-child::before{display:none}
  .ax-table td .ax-ucell{text-align:left}
- .ax-act{justify-content:flex-end}
- .ax-btn{min-height:44px}.ax-btn.sm{min-height:40px}
- .ax-tools{margin-left:0;width:100%}.ax-tools .ax-btn{flex:1}
- .ax-modal{padding:16px;border-radius:16px}
- .ax-top-r{width:100%}.ax-top-r .ax-btn{margin-left:auto}
-}
-@media (prefers-reduced-motion:reduce){.ax *,.ax-modal-bg *,.ax,.ax-modal-bg{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}.ax-skel{animation:none}}
-/* ---- czytelność: wyższy kontrast i większe elementy ---- */
-.ax,.ax-modal-bg{--mut:#a9b5cb;--tx:#f3f6fc;--bd:rgba(148,163,184,.2);--bd2:rgba(148,163,184,.32)}
-.ax{font-size:15px;line-height:1.5}
-.ax-card{padding:20px}
-.ax-table{font-size:14.5px}.ax-table th{font-size:12px;color:#b4bfd3}
-.ax-stat strong{font-size:clamp(26px,3vw,34px)}.ax-stat-l{font-size:13.5px;color:#b4bfd3}.ax-stat small{font-size:12.5px}
-.ax-nav button{padding:11px 12px;font-size:14.5px}
-.ax-f,.ax-modal label{font-size:13px}
-.ax-modal input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--ac);flex:none}
-.ax-modal label.ax-chk{flex-direction:row;align-items:center;gap:9px;color:var(--tx);font-size:14.5px;margin:0}
-.ax-modal h3{font-size:19px}
-@media (min-width:1400px){.ax{font-size:15.5px;padding:22px;gap:26px}.ax-side{width:272px}.ax-card{padding:24px}}
-@media (max-width:900px){
- .ax-top{position:sticky;top:0;z-index:25;background:rgba(6,10,19,.94);backdrop-filter:blur(12px);margin:-10px -10px 14px;padding:10px 12px;border-bottom:1px solid var(--bd)}
- .ax input,.ax select,.ax textarea,.ax-modal input,.ax-modal select,.ax-modal textarea{font-size:16px}
- .ax-ico-btn{width:42px;height:42px}
- .ax-nav button{min-height:46px}
-}
-@media (max-width:600px){
- .ax{padding:8px}
- .ax-top{margin:-8px -8px 12px}
- .ax-title h1{font-size:20px}
- .ax-live{display:none}
- .ax-card{padding:16px;border-radius:14px}
- .ax-grid{gap:10px}
- .ax-grid:not(.g2):not(.g3){grid-template-columns:1fr 1fr}
- .ax-stat{padding:13px}.ax-stat strong{font-size:23px}.ax-stat-top{gap:8px}.ax-stat-ic{width:30px;height:30px}
- .ax-grid.g2,.ax-grid.g3{grid-template-columns:minmax(0,1fr)}
- .ax-toolbar .ax-f{min-width:100%}
+ .ax-table td:has(.ax-act){display:block;padding-top:10px}
+ .ax-table td:has(.ax-act)::before{display:none}
+ .ax-act{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;width:100%}.ax-act .ax-btn{width:100%}
+ /* modale jako dolny arkusz */
  .ax-modal-bg{align-items:flex-end;padding:0}
- .ax-modal,.ax-modal.ax-wide,.ax-modal.ax-sm{width:100%;max-height:92vh;border-radius:20px 20px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px))}
- .ax-modal.ax-sm{border-radius:20px}
+ .ax-modal,.ax-modal.ax-wide{width:100%;max-height:92vh;border-radius:20px 20px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+ @supports (height:100dvh){.ax-modal,.ax-modal.ax-wide{max-height:92dvh}}
+ .ax-modal::before{content:"";display:block;width:42px;height:4px;border-radius:4px;background:var(--bd2);margin:0 auto 12px}
  .ax-modal-bg.ax-confirm-bg{align-items:center;padding:14px}
- .ax-btns .ax-btn,.ax-row .ax-btn{flex:1 1 auto}
- .ax-row label{min-width:100%}
- .ax-seg{display:flex;width:100%}.ax-seg button{flex:1;padding:10px 4px}
- .ax-table td:has(.ax-act){flex-direction:column;align-items:stretch;text-align:left}
- .ax-act .ax-btn{flex:1 1 auto}
- .ax-mgrid{grid-template-columns:1fr 1fr}
- .ax-pager{justify-content:center}
+ .ax-modal.ax-sm{border-radius:20px}.ax-modal.ax-sm::before{display:none}
+ .ax-mh{position:sticky;top:-16px;z-index:2;background:var(--p2);padding:2px 0 10px}
+ .ax-mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ax-mtabs{margin:0 -14px 14px;padding:0 10px}
+ .ax-btns .ax-btn{flex:1 1 auto}
+ .ax-btns.end{flex-direction:column-reverse}.ax-btns.end .ax-btn{width:100%}
 }
-/* ===== DESIGN V2: pełnoekranowa aplikacja ===== */
-.ax,.ax-modal-bg{--bg:#060a11;--p1:#0b1220;--p2:#0f192b;--p3:#15213a;--ac:#22e57f;--ac-soft:rgba(34,229,127,.11);--r:16px}
-.ax{position:fixed;left:0;right:0;bottom:0;top:var(--axtop,0px);z-index:20;display:flex;gap:0;align-items:stretch;max-width:none;width:auto;margin:0;padding:0;overflow:hidden;background:radial-gradient(1100px 480px at 72% -8%,rgba(34,229,127,.08),transparent 60%),var(--bg);animation:axFade .4s ease both}
-.ax>.ax-denied{width:100%;align-self:flex-start}
-.ax-side{position:relative;top:auto;height:100%;max-height:none;width:264px;border-radius:0;border:0;border-right:1px solid var(--bd);background:#080d17;padding:16px 12px;box-shadow:none}
-.ax-main{flex:1;min-width:0;height:100%;overflow-y:auto;overflow-x:hidden;padding:26px clamp(16px,3vw,44px) 48px;scrollbar-width:thin}
-.ax-top,.ax-view{max-width:1480px;margin-left:auto;margin-right:auto}
-.ax-view{width:100%}
-.ax-top{margin-bottom:22px}
-.ax-title h1{font-size:clamp(24px,2.6vw,32px);font-weight:750;letter-spacing:-.02em}
-.ax .ax-burger{display:none}
-.ax-card{background:var(--p1);border-radius:var(--r);box-shadow:none}
-.ax-stat{background:var(--p1);border-radius:var(--r);padding:18px 18px 16px}
-.ax-stat::after{display:none}
-.ax-stat-top{flex-direction:row-reverse;justify-content:space-between;align-items:flex-start}
-.ax-nav button{border-radius:11px}
-.ax .ax-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
-.ax-bnav{display:none;position:absolute;left:0;right:0;bottom:0;z-index:30;background:rgba(8,13,23,.96);backdrop-filter:blur(14px);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px}
-.ax-bnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:var(--mut);padding:7px 2px;border-radius:12px;font-size:11px;cursor:pointer;min-width:0;transition:background .2s,color .2s}
-.ax-bnav button .ax-i{width:22px;height:22px}
-.ax-bnav button.on{color:var(--ac);background:var(--ac-soft)}
-@media (max-width:1180px){.ax .ax-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:900px){
- .ax .ax-burger{display:grid}
- .ax-side{position:absolute;left:0;top:0;bottom:0;height:100%;width:290px!important;transform:translateX(-105%);transition:transform .28s var(--ease);z-index:40;border-radius:0 20px 20px 0;box-shadow:30px 0 60px -20px #000}
- .ax.open .ax-side{transform:none}
- .ax-backdrop{position:absolute;z-index:39}
- .ax-main{padding:14px 14px calc(88px + env(safe-area-inset-bottom,0px))}
- .ax-top{position:static;margin:0 0 16px;padding:0;background:none;border:0;backdrop-filter:none;gap:10px;flex-wrap:nowrap}
- .ax-gsearch,.ax-live{display:none}
- .ax-top-r{width:auto}
- .ax-title{min-width:0}.ax-title h1{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .ax-bnav{display:flex}
-}
+@media (max-width:380px){.ax-grid,.ax-grid.ax-g4{grid-template-columns:minmax(0,1fr)}}
+@media (max-height:480px) and (orientation:landscape){.ax-bnav{display:none}.ax-main{padding-bottom:24px}}
+@media (prefers-reduced-motion:reduce){.ax *,.ax-modal-bg *,.ax,.ax-modal-bg{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}.ax-skel{animation:none}}
 `;
   document.head.appendChild(st);
 }
@@ -352,10 +341,10 @@ const skeleton = () => '<div class="ax-grid">' + [0, 1, 2, 3].map(() => '<div cl
 const skelRows = n => Array.from({ length: n || 5 }, () => '<div class="ax-skel" style="height:44px;margin-bottom:8px"></div>').join('');
 const errBox = m => '<div class="ax-err">' + esc(m) + '</div>';
 const table = (heads, rows, cls) => '<div class="ax-tw"><table class="ax-table ' + (cls || '') + '"><thead><tr>' + heads.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
-  rows.map(r => '<tr' + (r.a ? ' ' + r.a : '') + '>' + r.c.map((c, i) => '<td data-l="' + esc(String(heads[i] || '').replace(/<[^>]*>/g, '')) + '">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+  rows.map(r => '<tr' + (r.a ? ' ' + r.a : '') + '>' + r.c.map((c, i) => '<td data-l="' + esc(String(heads[i] || '').replace(/<[^>]*>/g, '').replace(/ [↑↓]$/, '')) + '">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
 const pager = (total, page, per) => { const n = Math.max(1, Math.ceil(total / per)); return '<div class="ax-pager"><span class="mut">' + (total ? page * per + 1 : 0) + '–' + Math.min(total, (page + 1) * per) + ' z ' + fmtN(total) + '</span><div><button class="ax-btn ghost sm" data-pg="' + (page - 1) + '"' + (page <= 0 ? ' disabled' : '') + '>←</button><span>Strona ' + (page + 1) + ' / ' + n + '</span><button class="ax-btn ghost sm" data-pg="' + (page + 1) + '"' + (page >= n - 1 ? ' disabled' : '') + '>→</button></div></div>'; };
 const wirePager = (root, cb) => qa('[data-pg]', root).forEach(b => b.onclick = () => cb(Number(b.dataset.pg)));
-const statCard = (icon, label, val, sub, o) => { o = o || {}; const clickable = !!o.go; return '<' + (clickable ? 'button' : 'div') + ' class="ax-stat"' + (clickable ? ' data-go="' + o.go + '"' : '') + ' style="--i:' + (o.i || 0) + '"><div class="ax-stat-top"><span class="ax-stat-ic">' + ICON(icon) + '</span><span class="ax-stat-l">' + label + '</span></div><strong' + (val == null ? '>—' : ' data-count="' + (Number(val) || 0) + '"' + (o.suf ? ' data-suf="' + o.suf + '"' : '') + (o.dec ? ' data-dec="' + o.dec + '"' : '') + '>0') + '</strong><small>' + sub + '</small></' + (clickable ? 'button' : 'div') + '>'; };
+const statCard = (icon, label, val, sub, o) => { o = o || {}; const click = !!o.go; return '<' + (click ? 'button' : 'div') + ' class="ax-stat"' + (click ? ' data-go="' + o.go + '"' : '') + ' style="--i:' + (o.i || 0) + '"><div class="ax-stat-top"><span class="ax-stat-ic">' + ICON(icon) + '</span><span class="ax-stat-l">' + label + '</span></div><strong' + (val == null ? '>—' : ' data-count="' + (Number(val) || 0) + '"' + (o.suf ? ' data-suf="' + o.suf + '"' : '') + (o.dec ? ' data-dec="' + o.dec + '"' : '') + '>0') + '</strong><small>' + sub + '</small></' + (click ? 'button' : 'div') + '>'; };
 function animateNums(root) {
   qa('[data-count]', root).forEach(el => {
     const to = Number(el.dataset.count) || 0, dec = Number(el.dataset.dec || 0), suf = el.dataset.suf || '';
@@ -391,6 +380,7 @@ function hbars(items, fmt) {
 const cardHead = (kick, title, icon, sub) => '<div class="ax-ch"><div><span class="ax-kicker">' + kick + '</span><h3>' + title + '</h3>' + (sub ? '<p class="mut">' + sub + '</p>' : '') + '</div>' + (icon ? '<span class="ax-ci">' + ICON(icon) + '</span>' : '') + '</div>';
 const notReady = (title, text, needs, err) => '<div class="ax-cfgbox"><h4>' + ICON('lock') + esc(title) + ' <span class="ax-badge cfg">WYMAGA KONFIGURACJI</span></h4><div>' + esc(text) + '</div>' + (needs && needs.length ? '<ul>' + needs.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') + (err ? '<div class="mut" style="margin-top:8px;font-size:12px">Odpowiedź bazy: ' + esc(err) + '</div>' : '') + '</div>';
 function userCell(u) { return '<div class="ax-ucell"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b>' + (u.email ? '<small>' + esc(u.email) + (u.email_confirmed === false ? ' · niepotwierdzony' : '') + '</small>' : '') + '</div></div>'; }
+const setRf = (btn, on) => { btn.disabled = on; btn.innerHTML = ICON('refresh') + '<span class="ax-hide-m">' + (on ? ' Odświeżanie…' : ' Odśwież') + '</span>'; };
 
 /* ======================= MODALE ======================= */
 function openModal(html, wide) {
@@ -400,13 +390,11 @@ function openModal(html, wide) {
   bg.innerHTML = '<div class="ax-modal' + (wide ? ' ax-wide' : '') + '" role="dialog" aria-modal="true">' + html + '</div>';
   bg.addEventListener('mousedown', e => { if (e.target === bg) closeModal(); });
   document.body.appendChild(bg);
-  document.body.classList.add('ax-lock');
   return bg.firstElementChild;
 }
 function closeModal(now) {
   const m = qs('#axModal');
   if (m) { if (now || reduced()) m.remove(); else { m.removeAttribute('id'); m.classList.add('out'); setTimeout(() => m.remove(), 170); } }
-  if (!qs('#axModal') && !qs('.ax-confirm-bg')) document.body.classList.remove('ax-lock');
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !qs('.ax-confirm-bg')) closeModal(); });
 function ask(title, msg, o) {
@@ -415,16 +403,15 @@ function ask(title, msg, o) {
     const bg = document.createElement('div');
     bg.className = 'ax-modal-bg ax-confirm-bg';
     bg.innerHTML = '<div class="ax-modal ax-sm" role="alertdialog" aria-modal="true"><h3>' + esc(title) + '</h3><p class="mut">' + esc(msg) + '</p><div class="ax-btns end"><button class="ax-btn ghost" data-r="0">Anuluj</button><button class="ax-btn ' + (o.danger ? 'danger' : '') + '" data-r="1">' + esc(o.ok || 'Potwierdź') + '</button></div></div>';
-    document.body.appendChild(bg); document.body.classList.add('ax-lock');
+    document.body.appendChild(bg);
     const kd = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
-    const done = v => { document.removeEventListener('keydown', kd, true); bg.classList.add('out'); setTimeout(() => { bg.remove(); if (!qs('#axModal')) document.body.classList.remove('ax-lock'); }, 160); res(v); };
+    const done = v => { document.removeEventListener('keydown', kd, true); bg.classList.add('out'); setTimeout(() => bg.remove(), 160); res(v); };
     document.addEventListener('keydown', kd, true);
     bg.addEventListener('mousedown', e => { if (e.target === bg) done(false); });
     qa('[data-r]', bg).forEach(b => b.onclick = () => done(b.dataset.r === '1'));
     qs('[data-r="0"]', bg).focus();
   });
 }
-// Wykonuje akcję z animacją ładowania na przycisku.
 async function busy(btn, fn) {
   if (btn) { btn.disabled = true; btn.classList.add('busy'); }
   try { return await fn(); }
@@ -435,7 +422,6 @@ async function busy(btn, fn) {
 async function fetchUsers(q) {
   try { return { rows: (await rpc('admin_find_users', { p_query: q, p_limit: USER_LIMIT })) || [], legacy: false }; }
   catch (x) {
-    // Starsza baza bez migracji 012: zwykłe zapytanie, żeby lista nadal działała.
     const clean = (q || '').replace(/[%_,()]/g, '');
     let r = sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200);
     if (clean) r = r.ilike('username', '%' + clean + '%');
@@ -444,9 +430,9 @@ async function fetchUsers(q) {
     return { rows: data || [], legacy: true };
   }
 }
-async function probe(table) {
-  if (!table) return { ok: false, err: 'Tabela wyłączona w CFG.' };
-  const { data, error } = await sb.from(table).select('*').limit(100);
+async function probe(t) {
+  if (!t) return { ok: false, err: 'Tabela wyłączona w CFG.' };
+  const { data, error } = await sb.from(t).select('*').limit(100);
   if (error) return { ok: false, err: error.message || String(error.code || '') };
   return { ok: true, rows: data || [] };
 }
@@ -454,19 +440,6 @@ function genericTable(rows) {
   if (!rows.length) return '<p class="ax-empty">Tabela jest pusta.</p>';
   const cols = Object.keys(rows[0]).slice(0, 8);
   return table(cols.map(esc), rows.map(r => ({ c: cols.map(c => esc(short(r[c]))) })));
-}
-// Sekcja oparta o opcjonalne tabele – tryb tylko do odczytu, bez udawania edycji.
-async function dataPage(v, o) {
-  const res = await Promise.all(o.tables.map(async ([label, t]) => ({ label, t, r: await probe(t) })));
-  const ok = res.filter(x => x.r.ok);
-  let html = '<div class="ax-chips">' + res.map(x => '<span class="ax-chip">' + esc(x.label) + ': ' + (x.r.ok ? '<b>' + fmtN(x.r.rows.length) + (x.r.rows.length >= 100 ? '+' : '') + '</b>' : '<span class="ax-badge cfg">brak</span>') + '</span>').join('') + '</div>';
-  if (!ok.length) html += notReady(o.title, o.text, o.needs, res[0] && res[0].r.err);
-  else {
-    html += '<div class="ax-warn">Tryb tylko do odczytu. Edycja wymaga funkcji administracyjnych w bazie (np. admin_*), które tworzą/zmieniają te rekordy po stronie serwera. Panel nie udaje, że zapisał zmiany.</div>';
-    ok.forEach(x => { html += '<section class="ax-card" style="margin-bottom:16px">' + cardHead(esc(x.t), esc(x.label), o.icon) + genericTable(x.r.rows) + '</section>'; });
-    res.filter(x => !x.r.ok).forEach(x => { html += notReady(x.label, 'Tabela „' + x.t + '" jest niedostępna.', null, x.r.err); });
-  }
-  v.innerHTML = html;
 }
 
 /* ======================= DASHBOARD ======================= */
@@ -486,8 +459,7 @@ async function dash(v) {
   const vipN = rows.filter(u => u.vip).length;
   const DONE = ['finished', 'cancelled', 'canceled', 'completed', 'expired', 'abandoned'];
   const activeDuels = gm.status === 'fulfilled' && !gm.value.error ? (gm.value.data || []).filter(g => !DONE.includes(g.status)).length : null;
-  const part = U && rows.length >= USER_LIMIT ? ' (z ' + USER_LIMIT + ' pobranych kont)' : '';
-  // wykres rejestracji
+  const part = U && rows.length >= USER_LIMIT ? ' (z ' + USER_LIMIT + ' kont)' : '';
   const days = []; for (let i = 13; i >= 0; i--) days.push(dayKey(now - i * 864e5));
   const regMap = Object.fromEntries(days.map(k => [k, 0]));
   rows.forEach(u => { const k = dayKey(u.created_at); if (k in regMap) regMap[k]++; });
@@ -501,7 +473,7 @@ async function dash(v) {
   v.innerHTML =
     '<div class="ax-grid ax-g4">' +
       statCard('users', 'Użytkownicy', s.users, 'Konta w systemie', { go: 'users', i: 0 }) +
-      statCard('online', 'Aktywni 24 h', s.active_users_24h, 'Brak danych o obecności na żywo', { go: 'users', i: 1 }) +
+      statCard('online', 'Aktywni 24 h', s.active_users_24h, 'Zalogowani w ostatniej dobie', { go: 'users', i: 1 }) +
       statCard('plus', 'Nowe rejestracje (7 dni)', U ? reg7 : null, U ? ('Dziś: ' + fmtN(reg1) + part) : 'Dane niedostępne', { go: 'users', i: 2 }) +
       statCard('wallet', 'Łączne saldo graczy', U ? totalBal : null, 'PLN wirtualne' + part, { go: 'economy', i: 3, suf: ' PLN' }) +
       statCard('games', 'Rozegrane pojedynki', s.games, 'Łącznie', { go: 'duels', i: 4 }) +
@@ -521,7 +493,7 @@ async function dash(v) {
     '<div class="ax-grid g2">' +
       '<section class="ax-card">' + cardHead('ANALITYKA', 'Gry według typu', 'games') + hbars(types) + '</section>' +
       '<section class="ax-card">' + cardHead('SZYBKIE AKCJE', 'Centrum operacyjne', 'cog') + '<div class="ax-quick">' +
-        [['report', 'Obsłuż zgłoszenia', 'Odpowiedz graczom i zmień statusy', 'reports'], ['users', 'Zarządzaj użytkownikami', 'Saldo, VIP, blokady, nicki i role', 'users'], ['econ', 'Ekonomia platformy', 'Salda, rozkład i bonus dla wszystkich', 'economy'], ['cog', 'Przerwa techniczna', 'Włącz lub wyłącz dostęp graczy', 'settings'], ['log', 'Dziennik administratorów', 'Historia działań', 'logs']].map(a => '<button data-go="' + a[3] + '"><span class="ax-stat-ic">' + ICON(a[0]) + '</span><span class="t"><b>' + a[1] + '</b><small>' + a[2] + '</small></span><span>→</span></button>').join('') +
+        [['report', 'Obsłuż zgłoszenia', 'Odpowiedz graczom i zmień statusy', 'reports'], ['users', 'Zarządzaj użytkownikami', 'Saldo, VIP, blokady, nicki i role', 'users'], ['content', 'Nowości i misje', 'Edytuj treści widoczne dla graczy', 'content'], ['econ', 'Ekonomia platformy', 'Salda, rozkład i bonus dla wszystkich', 'economy'], ['cog', 'Przerwa techniczna', 'Włącz lub wyłącz dostęp graczy', 'settings']].map(a => '<button data-go="' + a[3] + '"><span class="ax-stat-ic">' + ICON(a[0]) + '</span><span class="t"><b>' + a[1] + '</b><small>' + a[2] + '</small></span><span>→</span></button>').join('') +
       '</div></section>' +
     '</div>';
   animateNums(v);
@@ -531,7 +503,7 @@ async function dash(v) {
 async function traffic(v) {
   v.innerHTML =
     '<div class="ax-seg" id="seg"><button data-period="1">24 godz.</button><button data-period="7" class="active">7 dni</button><button data-period="30">30 dni</button><button data-period="90">90 dni</button></div>' +
-    '<div class="ax-grid"><div id="tm"></div></div>' +
+    '<div class="ax-grid"><div id="tm" style="display:contents"></div></div>' +
     '<section class="ax-card" style="margin-bottom:16px"><div class="ax-ch"><div><span class="ax-kicker">STATYSTYKI</span><h3>Ruch w czasie</h3><p class="mut" id="vSub">Ostatnie 7 dni</p></div><span class="ax-ci">' + ICON('traffic') + '</span></div><div class="ax-legend"><span><i style="background:#2de38e"></i>Odwiedzający</span><span><i style="background:#38bdf8"></i>Wizyty / sesje</span></div><div id="vChart">' + skelRows(3) + '</div></section>' +
     '<section class="ax-card"><div class="ax-ch"><div><span class="ax-kicker">SZCZEGÓŁY</span><h3>Aktywność w poszczególnych okresach</h3></div></div><div id="vTable"></div></section>' +
     '<p class="mut" style="font-size:12px;margin-top:12px">Wizyta jest liczona maksymalnie raz na 30 minut na tej samej przeglądarce. Unikalny odwiedzający jest rozpoznawany za pomocą losowego identyfikatora zapisanego lokalnie w przeglądarce.</p>';
@@ -548,10 +520,11 @@ async function traffic(v) {
       const rows = a.data || [], sum = (b.data || [])[0] || {};
       const total = Number(sum.total_visits || 0), uniq = Number(sum.unique_visitors || 0);
       const peak = rows.reduce((x, y) => Number(y.visitors) > Number(x.visitors) ? y : x, { visitors: 0, bucket: null });
-      qs('#tm', v).outerHTML = '<div style="display:contents" id="tm">' +
+      const peakTxt = peak.bucket ? esc(fmt(peak.bucket, { hour: '2-digit', minute: '2-digit' }, { day: '2-digit', month: '2-digit' })) : '—';
+      qs('#tm', v).innerHTML =
         statCard('traffic', 'Wizyty / sesje', total, 'W wybranym okresie', { i: 0 }) + statCard('users', 'Unikalni odwiedzający', uniq, 'Rozpoznane przeglądarki', { i: 1 }) +
-        statCard('rank', 'Najaktywniejszy okres', null, 'Najwięcej odwiedzających', { i: 2 }).replace('>—<', '>' + (peak.bucket ? esc(fmt(peak.bucket, { hour: '2-digit', minute: '2-digit' }, { day: '2-digit', month: '2-digit' })) : '—') + '<') +
-        statCard('dash', 'Średnio na okres', rows.length ? uniq / rows.length : 0, 'Unikalni odwiedzający', { i: 3, dec: 1 }) + '</div>';
+        statCard('rank', 'Najaktywniejszy okres', null, 'Najwięcej odwiedzających', { i: 2 }).replace('>—<', '>' + peakTxt + '<') +
+        statCard('dash', 'Średnio na okres', rows.length ? uniq / rows.length : 0, 'Unikalni odwiedzający', { i: 3, dec: 1 });
       animateNums(v);
       qs('#vSub', v).textContent = period === 1 ? 'Ostatnie 24 godziny' : 'Ostatnie ' + period + ' dni';
       const max = Math.max(1, ...rows.map(r => Math.max(Number(r.visits), Number(r.visitors))));
@@ -619,15 +592,18 @@ async function users(v) {
     const cell = x => { let s = String(x ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
     const head = ['nick', 'email', 'rola', 'vip', 'saldo', 'gry', 'wygrane', 'przegrane', 'zablokowany', 'konto_od', 'ostatnie_logowanie'];
     const lines = [head.join(',')].concat(visible().map(u => [u.username, u.email || '', u.role, u.vip ? 'tak' : 'nie', u.balance, u.games_played, u.wins, u.losses, u.banned ? 'tak' : 'nie', u.created_at, u.last_sign_in_at || ''].map(cell).join(',')));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'astra-uzytkownicy.csv'; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    download('astra-uzytkownicy.csv', lines.join('\n'));
   };
   qs('#q', v).oninput = () => { clearTimeout(timer); timer = setTimeout(() => { pg = 0; load(); }, 300); };
   qs('#uf', v).onchange = () => { pg = 0; draw(); };
   qs('#up', v).onchange = e => { per = Number(e.target.value); pg = 0; draw(); };
   await load();
+}
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 function bonusAll(onDone) {
@@ -649,7 +625,13 @@ function bonusAll(onDone) {
   };
 }
 
-// Okno zarządzania jednym użytkownikiem.
+/* ======================= OKNO ZARZĄDZANIA GRACZEM ======================= */
+const NEEDSQL = 'Brak tabel lub funkcji panelu w bazie. Uruchom w Supabase (SQL Editor) plik admin_panel_setup.sql.';
+const sqlMissing = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table|schema cache/i.test(e.message || ''));
+const rpc2 = (n, a) => rpc(n, a).catch(x => { if (isMissingFn(x) || sqlMissing(x)) throw new Error(NEEDSQL); throw x; });
+const needSqlBox = (title, err) => notReady(title, NEEDSQL, ['Wklej cały plik admin_panel_setup.sql w Supabase → SQL Editor → Run', 'Następnie odśwież panel'], err);
+const KIND = { item: 'Przedmiot', avatar: 'Avatar', background: 'Tło profilu', title: 'Tytuł', badge: 'Odznaka', vip_item: 'Przedmiot VIP' };
+
 async function manage(u0, onChange, focusBalance) {
   if (!u0) return;
   let u = u0, mt = 'over';
@@ -698,7 +680,7 @@ async function manage(u0, onChange, focusBalance) {
     } else if (mt === 'hist') {
       body =
         '<section class="ax-sec"><h4>🧾 Historia zmian salda</h4>' + (u.wallet ? (u.wallet.length ? table(['Data', 'Typ', 'Zmiana', 'Saldo po'], u.wallet.map(t => ({ c: [fdate(t.created_at), esc(WREASON[t.reason] || t.reason), '<span class="' + (t.amount >= 0 ? 'win' : 'lose') + '">' + (t.amount >= 0 ? '+' : '') + fmtN(t.amount) + '</span>', fmtN(t.balance_after)] }))) : '<p class="mut">Brak wpisów.</p>') : '<p class="mut">Historia salda niedostępna (brak migracji 012).</p>') + '</section>' +
-        '<section class="ax-sec"><h4>🎰 Historia aktywności – ostatnie rundy w kasynie</h4>' + (u.rounds && u.rounds.length ? table(['Data', 'Gra', 'Wynik', 'Zysk'], u.rounds.map(r => ({ c: [fdate(r.created_at), esc(r.game_type), r.won ? '<span class="win">wygrana</span>' : '<span class="lose">przegrana</span>', '<span class="' + (r.profit >= 0 ? 'win' : 'lose') + '">' + (r.profit >= 0 ? '+' : '') + fmtN(r.profit) + '</span>'] }))) : '<p class="mut">Brak rund do wyświetlenia.</p>') + '</section>';
+        '<section class="ax-sec"><h4>🎰 Ostatnie rundy w kasynie</h4>' + (u.rounds && u.rounds.length ? table(['Data', 'Gra', 'Wynik', 'Zysk'], u.rounds.map(r => ({ c: [fdate(r.created_at), esc(r.game_type), r.won ? '<span class="win">wygrana</span>' : '<span class="lose">przegrana</span>', '<span class="' + (r.profit >= 0 ? 'win' : 'lose') + '">' + (r.profit >= 0 ? '+' : '') + fmtN(r.profit) + '</span>'] }))) : '<p class="mut">Brak rund do wyświetlenia.</p>') + '</section>';
     } else if (mt === 'mod') {
       const canMod = !isAdm && !self;
       body =
@@ -776,7 +758,7 @@ async function manage(u0, onChange, focusBalance) {
       if (!await ask(ban ? 'Zablokować konto?' : 'Odblokować konto?', 'Czy na pewno chcesz ' + (ban ? 'zablokować' : 'odblokować') + ' gracza ' + u.username + '?', { danger: ban })) return;
       const why = ban ? ((qs('#mBanWhy', box) || {}).value || '').trim() : null;
       act(b, () => rpc('admin_ban_user', { p_user: u.id, p_banned: ban, p_reason: why }).catch(x => {
-        if (dbErr(x) === MIGR) return rpc('admin_set_banned', { p_user: u.id, p_banned: ban }); // awaryjnie: stara funkcja bez powodu
+        if (dbErr(x) === MIGR) return rpc('admin_set_banned', { p_user: u.id, p_banned: ban });
         throw x;
       }), ban ? 'Konto zablokowane.' : 'Konto odblokowane.');
     });
@@ -836,9 +818,9 @@ async function economy(v) {
 async function vip(v) {
   let rows = []; let q = '';
   v.innerHTML = '<div id="vs" class="ax-chips"></div><div class="ax-grid g2"><section class="ax-card">' + cardHead('RANGA', 'Gracze VIP', 'vip') + '<div id="vl">' + skelRows(4) + '</div></section>' +
-    '<section class="ax-card">' + cardHead('NADAJ', 'Nadaj VIP graczowi', 'plus') + '<label class="ax-f">Szukaj gracza (nick, e-mail, ID)<input id="vq" autocomplete="off" placeholder="Zacznij pisać…"></label><div id="vr" class="ax-list"></div></section></div>';
+    '<section class="ax-card">' + cardHead('NADAJ', 'Nadaj VIP graczowi', 'plus') + '<label class="ax-f">Szukaj gracza (nick, e-mail, ID)<input id="vq" autocomplete="off" placeholder="Zacznij pisać…"></label><div id="vr" class="ax-list" style="margin-top:10px"></div></section></div>';
   const toggle = (id, on) => async b => busy(b, async () => { try { await rpc('admin_set_vip', { p_user: id, p_vip: on }); toast(on ? 'Nadano VIP.' : 'Odebrano VIP.'); await load(); } catch (x) { toast(dbErr(x), 1); } });
-  const draw = async () => {
+  const draw = () => {
     const vips = rows.filter(u => u.vip);
     qs('#vs', v).innerHTML = '<span class="ax-chip">VIP: <b>' + fmtN(vips.length) + '</b></span><span class="ax-chip">Konta: <b>' + fmtN(rows.length) + '</b></span><span class="ax-chip">Udział VIP: <b>' + (rows.length ? Math.round(vips.length / rows.length * 100) : 0) + '%</b></span>';
     qs('#vl', v).innerHTML = vips.length ? table(['Gracz', 'Saldo', 'Gry', 'Akcje'], vips.map(u => ({ c: [userCell(u), fmtN(u.balance), fmtN(u.games_played), '<div class="ax-act"><button class="ax-btn ghost sm" data-rm="' + esc(u.id) + '">Odbierz VIP</button></div>'] }))) : '<p class="ax-empty">Brak graczy z rangą VIP.</p>';
@@ -852,12 +834,7 @@ async function vip(v) {
   await load();
 }
 
-/* ======================= SKLEP / EKWIPUNEK / ODZNAKI (wymaga admin_panel_setup.sql) ======================= */
-const NEEDSQL = 'Brak tabel lub funkcji panelu w bazie. Uruchom w Supabase (SQL Editor) plik admin_panel_setup.sql.';
-const sqlMissing = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table|schema cache/i.test(e.message || ''));
-const rpc2 = (n, a) => rpc(n, a).catch(x => { if (isMissingFn(x) || sqlMissing(x)) throw new Error(NEEDSQL); throw x; });
-const needSqlBox = (title, err) => notReady(title, NEEDSQL, ['Wklej cały plik admin_panel_setup.sql w Supabase → SQL Editor → Run', 'Następnie odśwież panel'], err);
-const KIND = { item: 'Przedmiot', avatar: 'Avatar', background: 'Tło profilu', title: 'Tytuł', badge: 'Odznaka', vip_item: 'Przedmiot VIP' };
+/* ======================= SKLEP / EKWIPUNEK / ODZNAKI ======================= */
 async function catalogLoad() {
   const { data, error } = await sb.from('catalog_items').select('*').order('id', { ascending: false }).limit(500);
   if (error) throw error;
@@ -986,7 +963,6 @@ async function itemsManager(v, o) {
   drawCrates();
 }
 
-// Ekwipunek jednego gracza: podgląd, nadawanie i odbieranie elementów katalogu.
 async function invPanel(el, u) {
   el.innerHTML = skelRows(3);
   const [inv, cat] = await Promise.all([
@@ -1023,7 +999,7 @@ async function inventory(v) {
   const search = async () => {
     try { found = (await fetchUsers(qs('#iu', v).value.trim())).rows.slice(0, 8); } catch (x) { toast(errMsg(x), 1); return; }
     qs('#ir', v).innerHTML = found.length ? found.map(u => '<button class="ax-li" style="background:none;border:0;border-bottom:1px solid rgba(148,163,184,.1);cursor:pointer;color:inherit;text-align:left;width:100%" data-pick="' + esc(u.id) + '"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b><small>' + fmtN(u.balance) + ' PLN</small></div><span>→</span></button>').join('') : '<p class="ax-empty">Brak wyników.</p>';
-    qa('[data-pick]', v).forEach(b => b.onclick = () => invPanel(qs('#ip', v), found.find(u => u.id === b.dataset.pick)));
+    qa('[data-pick]', v).forEach(b => b.onclick = () => { invPanel(qs('#ip', v), found.find(u => u.id === b.dataset.pick)); const ip = qs('#ip', v); if (ip && window.innerWidth <= 900) ip.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   };
   qs('#iu', v).oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
   await search();
@@ -1032,15 +1008,15 @@ async function inventory(v) {
 /* ======================= RANKINGI ======================= */
 async function rankings(v) {
   const { rows } = await fetchUsers('');
-  const top = (arr, key, fmt) => '<div class="ax-list">' + (arr.length ? arr.slice(0, 10).map((u, i) => '<div class="ax-li"><span class="ax-rank r' + (i + 1) + '">' + (i + 1) + '</span><div><b>' + esc(u.username) + '</b></div><span class="r"><b>' + fmt(u) + '</b></span></div>').join('') : '<p class="ax-empty">Brak danych.</p>') + '</div>';
+  const top = (arr, fmt) => '<div class="ax-list">' + (arr.length ? arr.slice(0, 10).map((u, i) => '<div class="ax-li"><span class="ax-rank r' + (i + 1) + '">' + (i + 1) + '</span><div><b>' + esc(u.username) + '</b></div><span class="r"><b>' + fmt(u) + '</b></span></div>').join('') : '<p class="ax-empty">Brak danych.</p>') + '</div>';
   const by = f => [...rows].sort((a, b) => f(b) - f(a));
   const wr = u => Number(u.games_played) >= 5 ? Number(u.wins) / Number(u.games_played) : -1;
   v.innerHTML = (rows.length >= USER_LIMIT ? '<div class="ax-warn">Rankingi liczone z pierwszych ' + USER_LIMIT + ' kont zwróconych przez bazę.</div>' : '') +
     '<div class="ax-grid g3">' +
-    '<section class="ax-card">' + cardHead('SALDO', 'Najwyższe salda', 'wallet') + top(by(u => Number(u.balance || 0)), 'balance', u => fmtN(u.balance) + ' PLN') + '</section>' +
-    '<section class="ax-card">' + cardHead('GRY', 'Najwięcej rozegranych gier', 'games') + top(by(u => Number(u.games_played || 0)), 'games_played', u => fmtN(u.games_played)) + '</section>' +
-    '<section class="ax-card">' + cardHead('WYGRANE', 'Najwięcej wygranych', 'rank') + top(by(u => Number(u.wins || 0)), 'wins', u => fmtN(u.wins)) + '</section>' +
-    '<section class="ax-card">' + cardHead('SKUTECZNOŚĆ', 'Współczynnik wygranych (min. 5 gier)', 'rank') + top(by(wr).filter(u => wr(u) >= 0), 'wr', u => Math.round(wr(u) * 100) + '%') + '</section>' +
+    '<section class="ax-card">' + cardHead('SALDO', 'Najwyższe salda', 'wallet') + top(by(u => Number(u.balance || 0)), u => fmtN(u.balance) + ' PLN') + '</section>' +
+    '<section class="ax-card">' + cardHead('GRY', 'Najwięcej rozegranych gier', 'games') + top(by(u => Number(u.games_played || 0)), u => fmtN(u.games_played)) + '</section>' +
+    '<section class="ax-card">' + cardHead('WYGRANE', 'Najwięcej wygranych', 'rank') + top(by(u => Number(u.wins || 0)), u => fmtN(u.wins)) + '</section>' +
+    '<section class="ax-card">' + cardHead('SKUTECZNOŚĆ', 'Współczynnik wygranych (min. 5 gier)', 'rank') + top(by(wr).filter(u => wr(u) >= 0), u => Math.round(wr(u) * 100) + '%') + '</section>' +
     '</div>';
 }
 
@@ -1056,7 +1032,7 @@ async function reports(v) {
       const claim = r.status === 'new' ? '<button class="ax-btn sm" data-claim="' + r.id + '">Przejmij · W TRAKCIE</button>' : '';
       return '<article class="ax-card ax-ticket" data-ticket="' + r.id + '"><div class="ax-th"><div><span class="ax-badge s-' + esc(r.status) + '">' + esc(STL[r.status] || r.status) + '</span> <b>#' + r.id + ' ' + esc(r.title) + '</b><div class="mut" style="font-size:13px;margin-top:4px">' + esc(r.profiles && r.profiles.username) + ' · ' + esc(r.category) + ' · ' + esc(r.priority) + ' · ' + fdate(r.created_at) + '</div></div>' + claim + '</div>' +
         '<div class="ax-msg">' + esc(r.description) + '</div><div>' + msgs + '</div>' +
-        '<label class="ax-f" style="margin-top:10px">Odpowiedź do gracza<textarea data-reply="' + r.id + '" placeholder="Napisz odpowiedź… (nie musisz zmieniać statusu osobno)" maxlength="2000"></textarea></label><button class="ax-btn sm" data-send="' + r.id + '">Wyślij odpowiedź</button>' +
+        '<label class="ax-f" style="margin-top:10px">Odpowiedź do gracza<textarea data-reply="' + r.id + '" placeholder="Napisz odpowiedź… (nie musisz zmieniać statusu osobno)" maxlength="2000"></textarea></label><div class="ax-btns" style="margin-top:8px"><button class="ax-btn sm" data-send="' + r.id + '">Wyślij odpowiedź</button></div>' +
         '<div class="ax-tact"><span class="mut">Zmień status:</span>' + Object.entries(STL).map(([k, l]) => '<button class="ax-btn ghost sm" data-status="' + r.id + '|' + k + '"' + (r.status === k ? ' disabled' : '') + '>' + l + '</button>').join('') + '<button class="ax-btn danger sm" data-delete="' + r.id + '" style="margin-left:auto">Usuń zgłoszenie</button></div>' +
         '</article>';
     }).join('') : '<div class="ax-card"><p class="ax-empty">Brak zgłoszeń.</p></div>') + '</div>';
@@ -1106,7 +1082,7 @@ async function moderation(v) {
     '<section class="ax-card" style="margin-bottom:16px">' + cardHead('BLOKADY', 'Zbanowani użytkownicy', 'mod') + (banned.length ? table(['Gracz', 'Powód', 'Saldo', 'Akcje'], banned.map(u => ({ c: [userCell(u), esc(u.ban_reason || '—'), fmtN(u.balance), '<div class="ax-act"><button class="ax-btn sm" data-unban="' + esc(u.id) + '">Odblokuj</button><button class="ax-btn ghost sm" data-open="' + esc(u.id) + '">Profil</button></div>'] }))) : '<p class="ax-empty">Brak zablokowanych użytkowników.</p>') + '</section>' +
     '<section class="ax-card" style="margin-bottom:16px">' + cardHead('WYCISZENIA', 'Wyciszeni użytkownicy', 'mod') + (mutes ? (mutes.length ? table(['Gracz', 'Do kiedy', 'Powód', 'Akcje'], mutes.map(m => ({ c: [who(m.user_id), fdate(m.muted_until), esc(m.reason || '—'), '<div class="ax-act"><button class="ax-btn sm" data-unmute="' + esc(m.user_id) + '">Zdejmij</button></div>'] }))) : '<p class="ax-empty">Nikt nie jest wyciszony.</p>') : needSqlBox('Wyciszenia', M.error && M.error.message)) + '</section>' +
     '<section class="ax-card" style="margin-bottom:16px">' + cardHead('HISTORIA', 'Historia kar i działań moderatorów', 'log') + (pen ? (pen.length ? table(['Data', 'Akcja', 'Cel', 'Szczegóły'], pen.map(l => ({ c: [fdate(l.created_at), esc(l.action), esc(l.target_type) + ' ' + esc(short(l.target_id, 12)), '<small class="mut">' + esc(short(JSON.stringify(l.details), 120)) + '</small>'] }))) : '<p class="ax-empty">Brak wpisów kar.</p>') : '<p class="ax-empty">Dziennik niedostępny.</p>') + '</section>' +
-    '<section class="ax-card">' + cardHead('NOTATKI', 'Ostatnie notatki administracyjne', 'report', 'Notatki dodasz w profilu gracza (Użytkownicy → Zarządzaj → Moderacja).') + (notes ? (notes.length ? '<div class="ax-list">' + notes.map(n => '<div class="ax-li"><div><b style="white-space:normal">' + who(n.user_id) + ': ' + esc(short(n.body, 200)) + '</b><small>' + esc(n.author_name || 'Admin') + ' · ' + fdate(n.created_at) + '</small></div><button class="ax-btn ghost sm" data-nd="' + n.id + '">Usuń</button></div>').join('') + '</div>' : '<p class="ax-empty">Brak notatek.</p>') : needSqlBox('Notatki', N.error && N.error.message)) + '</section>';
+    '<section class="ax-card">' + cardHead('NOTATKI', 'Ostatnie notatki administracyjne', 'report', 'Notatki dodasz w profilu gracza (Użytkownicy → Zarządzaj → Moderacja).') + (notes ? (notes.length ? '<div class="ax-list">' + notes.map(n => '<div class="ax-li wrap"><div><b>' + who(n.user_id) + ': ' + esc(short(n.body, 200)) + '</b><small>' + esc(n.author_name || 'Admin') + ' · ' + fdate(n.created_at) + '</small></div><button class="ax-btn ghost sm" data-nd="' + n.id + '">Usuń</button></div>').join('') + '</div>' : '<p class="ax-empty">Brak notatek.</p>') : needSqlBox('Notatki', N.error && N.error.message)) + '</section>';
   animateNums(v);
   qa('[data-unban]', v).forEach(b => b.onclick = async () => {
     if (!await ask('Odblokować konto?', 'Gracz odzyska dostęp do platformy.', { ok: 'Odblokuj' })) return;
@@ -1123,28 +1099,127 @@ async function moderation(v) {
   qa('[data-open]', v).forEach(b => b.onclick = () => manage(U.rows.find(u => u.id === b.dataset.open), () => moderation(v)));
 }
 
-/* ======================= POWIADOMIENIA I NOWOŚCI ======================= */
-async function notify(v) {
-  const [N, P] = await Promise.all([sb.from('news').select('*').order('id', { ascending: false }).limit(50), sb.from('notifications').select('*').order('id', { ascending: false }).limit(30)]);
-  if (N.error) throw N.error;
-  const data = N.data || [], notifs = P.error ? null : (P.data || []);
-  v.innerHTML =
-    '<div class="ax-grid g2"><section class="ax-card">' + cardHead('AKTUALIZACJE', 'Dodaj nowość', 'bell', 'Gracze zobaczą ją raz w oknie „Co nowego” po wejściu na stronę.') +
-    '<label class="ax-f" style="margin-bottom:10px">Emoji<input id="nEmoji" value="✨" maxlength="4"></label><label class="ax-f" style="margin-bottom:10px">Tytuł<input id="nTitle" maxlength="80" placeholder="np. Nowa gra: Plinko"></label><label class="ax-f" style="margin-bottom:12px">Opis<textarea id="nBody" maxlength="400" placeholder="Co się zmieniło?"></textarea></label><button class="ax-btn" id="nAdd">Opublikuj</button></section>' +
-    '<section class="ax-card">' + cardHead('WIADOMOŚĆ', 'Powiadomienie dla graczy', 'bell', 'Puste pole nicku = do wszystkich graczy.') +
-    (notifs === null ? needSqlBox('Powiadomienia', P.error && P.error.message) :
-      '<label class="ax-f" style="margin-bottom:10px">Nick gracza (opcjonalnie)<input id="pU" maxlength="16" placeholder="puste = wszyscy"></label><label class="ax-f" style="margin-bottom:10px">Tytuł<input id="pT" maxlength="100"></label><label class="ax-f" style="margin-bottom:12px">Treść<textarea id="pB" maxlength="500"></textarea></label><button class="ax-btn" id="pSend">Wyślij powiadomienie</button>') + '</section></div>' +
-    (notifs ? '<section class="ax-card" style="margin-bottom:16px">' + cardHead('HISTORIA', 'Wysłane powiadomienia', 'log') + (notifs.length ? table(['Data', 'Odbiorca', 'Wiadomość', ''], notifs.map(n => ({ c: [fdate(n.created_at), n.user_id ? esc(String(n.user_id).slice(0, 8)) + '…' : '<span class="ax-badge ok">WSZYSCY</span>', '<b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small>', '<button class="ax-btn danger sm" data-pd="' + n.id + '">Usuń</button>'] }))) : '<p class="ax-empty">Brak wysłanych powiadomień.</p>') + '</section>' : '') +
-    '<section class="ax-card">' + cardHead('ARCHIWUM', 'Opublikowane nowości', 'log') + (data.length ? table(['Data', 'Wpis', ''], data.map(n => ({ c: [fdate(n.created_at), esc(n.emoji) + ' <b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small>', '<button class="ax-btn danger sm" data-del="' + n.id + '">Usuń</button>'] }))) : '<p class="ax-empty">Brak wpisów.</p>') + '</section>';
-  qs('#nAdd', v).onclick = e => {
-    const title = qs('#nTitle', v).value.trim();
-    if (title.length < 2) return toast('Podaj tytuł.', 1);
-    busy(e.currentTarget, async () => { try { await rpc('admin_news_add', { p_emoji: qs('#nEmoji', v).value.trim(), p_title: title, p_body: qs('#nBody', v).value.trim() }); toast('Nowość opublikowana.'); await notify(v); } catch (x) { toast(errMsg(x), 1); } });
-  };
-  qa('[data-del]', v).forEach(b => b.onclick = async () => {
-    if (!await ask('Usunąć wpis?', 'Nowość zniknie z archiwum.', { danger: true, ok: 'Usuń' })) return;
-    busy(b, async () => { try { await rpc('admin_news_delete', { p_id: +b.dataset.del }); toast('Usunięto.'); await notify(v); } catch (x) { toast(errMsg(x), 1); } });
+/* ======================= TREŚCI: NOWOŚCI + MISJE ======================= */
+const EVENTS = [['play', 'Zagrane gry'], ['win', 'Wygrane gry'], ['battle_win', 'Wygrane w Bitwach']];
+const MKIND = { daily: 'Dzienna', weekly: 'Tygodniowa' };
+let cSub = 'news', editNews = null, editMis = null;
+const toTop = () => { const m = qs('.ax-main'); if (m) m.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); };
+function loadRetention() {
+  return new Promise(res => {
+    if (window.AstraRetention) return res(window.AstraRetention.preview ? window.AstraRetention : null);
+    window.ASTRA_RT_PREVIEW_ONLY = true; // tylko podgląd, bez okien dla gracza
+    const s = document.createElement('script'); s.src = RTBASE + 'retention.js';
+    s.onload = () => res(window.AstraRetention && window.AstraRetention.preview ? window.AstraRetention : null);
+    s.onerror = () => res(null);
+    document.head.appendChild(s);
   });
+}
+const noPreview = () => toast('Podgląd wymaga nowej wersji retention.js (wgraj ją i odśwież stronę).', 1);
+
+async function content(v) {
+  v.innerHTML = '<div class="ax-seg"><button data-cs="news">📰 Nowości</button><button data-cs="missions">🎯 Misje</button></div><div id="cbody">' + skelRows(4) + '</div>';
+  qa('[data-cs]', v).forEach(b => { b.classList.toggle('active', b.dataset.cs === cSub); b.onclick = () => { cSub = b.dataset.cs; editNews = editMis = null; content(v); }; });
+  const body = qs('#cbody', v);
+  try { if (cSub === 'news') await drawNews(body, v); else await drawMissions(body, v); }
+  catch (x) { body.innerHTML = errBox(cErr(x)); }
+}
+
+async function drawNews(body, v) {
+  const { data, error } = await sb.from('news').select('*').order('id', { ascending: false }).limit(50);
+  if (error) throw error;
+  const ed = editNews;
+  body.innerHTML =
+    '<section class="ax-card" style="margin-bottom:16px">' + cardHead(ed ? 'EDYCJA #' + ed.id : 'NOWY WPIS', ed ? 'Edytuj nowość' : 'Dodaj nowość', 'content', 'Gracze zobaczą ją raz w oknie „Co nowego” po wejściu na stronę.') +
+    '<div class="ax-form2"><label class="ax-f">Emoji<input id="cnEmoji" maxlength="4" value="' + esc(ed ? ed.emoji : '✨') + '"></label>' +
+    '<label class="ax-f">Tytuł<input id="cnTitle" maxlength="80" value="' + esc(ed ? ed.title : '') + '" placeholder="np. Nowa gra: Plinko"></label>' +
+    '<label class="ax-f full">Opis<textarea id="cnBody" maxlength="400" placeholder="Co się zmieniło?">' + esc(ed ? ed.body : '') + '</textarea></label></div>' +
+    '<div class="ax-btns" style="margin-top:14px"><button class="ax-btn ghost" id="cnPrev">👁 Podgląd</button><button class="ax-btn" id="cnSave">' + (ed ? 'Zapisz zmiany' : 'Opublikuj') + '</button>' + (ed ? '<button class="ax-btn ghost" id="cnCancel">Anuluj edycję</button>' : '') + '</div></section>' +
+    '<section class="ax-card">' + cardHead('ARCHIWUM', 'Opublikowane nowości', 'log') + (data.length ? '<div class="ax-list">' + data.map(n =>
+      '<div class="ax-li wrap"><span class="ax-uav">' + esc(n.emoji) + '</span><div><b>' + esc(n.title) + '</b><small>' + esc(n.body) + '</small></div><div class="ax-btns" style="flex:none"><button class="ax-btn sm ghost" data-edit="' + n.id + '">Edytuj</button><button class="ax-btn sm danger" data-del="' + n.id + '">Usuń</button></div></div>').join('') + '</div>' : '<p class="ax-empty">Brak wpisów.</p>') + '</section>';
+  const draft = () => ({ id: -1, emoji: qs('#cnEmoji', body).value.trim() || '✨', title: qs('#cnTitle', body).value.trim(), body: qs('#cnBody', body).value.trim() });
+  qs('#cnPrev', body).onclick = async () => {
+    const r = await loadRetention(); if (!r) return noPreview();
+    const d = draft(); if (!d.title) d.title = 'Tytuł nowości';
+    r.preview.news([d].concat(data.filter(n => !ed || n.id !== ed.id).slice(0, 2)));
+  };
+  qs('#cnSave', body).onclick = e => {
+    const d = draft();
+    if (d.title.length < 2) return toast('Podaj tytuł.', 1);
+    busy(e.currentTarget, async () => {
+      try {
+        if (ed) await rpc('admin_news_update', { p_id: ed.id, p_emoji: d.emoji, p_title: d.title, p_body: d.body });
+        else await rpc('admin_news_add', { p_emoji: d.emoji, p_title: d.title, p_body: d.body });
+        toast(ed ? 'Zapisano zmiany.' : 'Nowość opublikowana.'); editNews = null; content(v);
+      } catch (x) { toast(cErr(x), 1); }
+    });
+  };
+  const cc = qs('#cnCancel', body); if (cc) cc.onclick = () => { editNews = null; content(v); };
+  qa('[data-edit]', body).forEach(b => b.onclick = () => { editNews = data.find(n => String(n.id) === b.dataset.edit) || null; content(v); toTop(); });
+  qa('[data-del]', body).forEach(b => b.onclick = async () => {
+    if (!await ask('Usunąć wpis?', 'Nowość zniknie z archiwum.', { danger: true, ok: 'Usuń' })) return;
+    busy(b, async () => { try { await rpc('admin_news_delete', { p_id: +b.dataset.del }); toast('Usunięto.'); if (editNews && String(editNews.id) === b.dataset.del) editNews = null; content(v); } catch (x) { toast(cErr(x), 1); } });
+  });
+}
+
+async function drawMissions(body, v) {
+  const { data, error } = await sb.from('missions').select('*').order('kind').order('sort');
+  if (error) throw error;
+  const m = editMis;
+  let form = '';
+  if (m) {
+    const evs = EVENTS.slice(); if (m.event && !evs.some(x => x[0] === m.event)) evs.push([m.event, m.event]);
+    form = '<section class="ax-card" style="margin-bottom:16px">' + cardHead(m.id ? 'EDYCJA MISJI' : 'NOWA MISJA', m.id ? 'Edytuj misję' : 'Dodaj misję', 'target') +
+      '<div class="ax-form2"><label class="ax-f full">Nazwa<input id="cmTitle" maxlength="80" value="' + esc(m.title || '') + '" placeholder="np. Zagraj 5 gier"></label>' +
+      '<label class="ax-f">Rodzaj<select id="cmKind">' + Object.entries(MKIND).map(([k, l]) => '<option value="' + k + '"' + ((m.kind || 'daily') === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></label>' +
+      '<label class="ax-f">Co się liczy<select id="cmEvent">' + evs.map(x => '<option value="' + esc(x[0]) + '"' + ((m.event || 'play') === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select></label>' +
+      '<label class="ax-f">Cel (ile razy)<input id="cmTarget" inputmode="numeric" value="' + esc(m.target ?? 5) + '"></label>' +
+      '<label class="ax-f">Nagroda (PLN*)<input id="cmReward" inputmode="numeric" value="' + esc(m.reward ?? 100) + '"></label>' +
+      '<label class="ax-f">Kolejność<input id="cmSort" inputmode="numeric" value="' + esc(m.sort ?? 0) + '"></label>' +
+      '<label class="ax-f ax-chk" style="align-self:end;min-height:44px"><input type="checkbox" id="cmActive"' + (m.active === false ? '' : ' checked') + '> Aktywna</label></div>' +
+      '<div class="ax-btns" style="margin-top:14px"><button class="ax-btn ghost" id="cmPrev">👁 Podgląd</button><button class="ax-btn" id="cmSave">Zapisz</button>' + (m.id ? '<button class="ax-btn danger" id="cmDel">Usuń</button>' : '') + '<button class="ax-btn ghost" id="cmCancel">Anuluj</button></div></section>';
+  }
+  body.innerHTML = form +
+    (m ? '' : '<div class="ax-btns" style="margin-bottom:14px"><button class="ax-btn" id="cmNew">＋ Nowa misja</button><button class="ax-btn ghost" id="cmPrevAll">👁 Podgląd wszystkich</button></div>') +
+    '<section class="ax-card">' + cardHead('LISTA', 'Misje', 'target', '* PLN wirtualne – nagroda wypłacana po wykonaniu celu.') + (data.length ? table(['Misja', 'Rodzaj', 'Cel', 'Nagroda', 'Status', 'Akcje'], data.map(x => ({ c: [
+      '<div class="' + (x.active ? '' : 'ax-off') + '"><b>' + esc(x.title) + '</b><br><small class="mut">' + esc(x.event) + '</small></div>', esc(MKIND[x.kind] || x.kind), fmtN(x.target), '+' + fmtN(x.reward) + ' PLN', x.active ? '<span class="ax-badge ok">AKTYWNA</span>' : '<span class="ax-badge ban">WYŁĄCZONA</span>',
+      '<div class="ax-act"><button class="ax-btn ghost sm" data-edit="' + esc(x.id) + '">Edytuj</button></div>'] }))) : '<p class="ax-empty">Brak misji.</p>') + '</section>';
+  qa('[data-edit]', body).forEach(b => b.onclick = () => { editMis = Object.assign({}, data.find(x => String(x.id) === b.dataset.edit)); content(v); toTop(); });
+  const nw = qs('#cmNew', body); if (nw) nw.onclick = () => { editMis = {}; content(v); toTop(); };
+  const pa = qs('#cmPrevAll', body); if (pa) pa.onclick = async () => { const r = await loadRetention(); if (!r) return noPreview(); r.preview.missions(data.filter(x => x.active)); };
+  if (!m) return;
+  const read = () => ({ id: m.id || null, kind: qs('#cmKind', body).value, title: qs('#cmTitle', body).value.trim(), event: qs('#cmEvent', body).value,
+    target: parseInt0(qs('#cmTarget', body).value), reward: parseInt0(qs('#cmReward', body).value), sort: parseInt0(qs('#cmSort', body).value) || 0, active: qs('#cmActive', body).checked });
+  const bad = f => !f.title || f.title.length < 2 ? 'Podaj nazwę misji.' : !(f.target >= 1) ? 'Cel musi być liczbą od 1.' : !(f.reward >= 0) ? 'Nagroda musi być liczbą 0 lub większą.' : '';
+  qs('#cmPrev', body).onclick = async () => {
+    const r = await loadRetention(); if (!r) return noPreview();
+    const f = read(); if (!f.title) f.title = 'Nazwa misji'; if (!(f.target >= 1)) f.target = 1;
+    const list = data.map(x => x.id === f.id ? f : x); if (!f.id) list.push(f);
+    r.preview.missions(list.filter(x => x.active !== false));
+  };
+  qs('#cmSave', body).onclick = e => {
+    const f = read(), err = bad(f); if (err) return toast(err, 1);
+    busy(e.currentTarget, async () => {
+      try { await rpc('admin_mission_save', { p_id: f.id, p_kind: f.kind, p_title: f.title, p_event: f.event, p_target: f.target, p_reward: f.reward, p_sort: f.sort, p_active: f.active }); toast('Misja zapisana.'); editMis = null; content(v); }
+      catch (x) { toast(cErr(x), 1); }
+    });
+  };
+  qs('#cmCancel', body).onclick = () => { editMis = null; content(v); };
+  const del = qs('#cmDel', body);
+  if (del) del.onclick = async () => {
+    if (!await ask('Usunąć misję?', '„' + m.title + '” zniknie, razem z postępem graczy w tej misji.', { danger: true, ok: 'Usuń' })) return;
+    busy(del, async () => { try { await rpc('admin_mission_delete', { p_id: m.id }); toast('Misja usunięta.'); editMis = null; content(v); } catch (x) { toast(cErr(x), 1); } });
+  };
+}
+
+/* ======================= POWIADOMIENIA ======================= */
+async function notify(v) {
+  const P = await sb.from('notifications').select('*').order('id', { ascending: false }).limit(30);
+  const notifs = P.error ? null : (P.data || []);
+  v.innerHTML =
+    '<section class="ax-card" style="margin-bottom:16px">' + cardHead('WIADOMOŚĆ', 'Powiadomienie dla graczy', 'bell', 'Puste pole nicku = do wszystkich graczy. Nowości edytujesz w zakładce „Treści”.') +
+    (notifs === null ? needSqlBox('Powiadomienia', P.error && P.error.message) :
+      '<div class="ax-form2"><label class="ax-f full">Nick gracza (opcjonalnie)<input id="pU" maxlength="16" placeholder="puste = wszyscy"></label><label class="ax-f full">Tytuł<input id="pT" maxlength="100"></label><label class="ax-f full">Treść<textarea id="pB" maxlength="500"></textarea></label></div><div class="ax-btns" style="margin-top:14px"><button class="ax-btn" id="pSend">Wyślij powiadomienie</button></div>') + '</section>' +
+    (notifs ? '<section class="ax-card">' + cardHead('HISTORIA', 'Wysłane powiadomienia', 'log') + (notifs.length ? table(['Data', 'Odbiorca', 'Wiadomość', ''], notifs.map(n => ({ c: [fdate(n.created_at), n.user_id ? esc(String(n.user_id).slice(0, 8)) + '…' : '<span class="ax-badge ok">WSZYSCY</span>', '<b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small>', '<div class="ax-act"><button class="ax-btn danger sm" data-pd="' + n.id + '">Usuń</button></div>'] }))) : '<p class="ax-empty">Brak wysłanych powiadomień.</p>') + '</section>' : '');
   const send = qs('#pSend', v);
   if (send) send.onclick = e => {
     const nick = qs('#pU', v).value.trim(), title = qs('#pT', v).value.trim(), body = qs('#pB', v).value.trim();
@@ -1179,7 +1254,7 @@ async function settings(v) {
       '<p class="mut">Po włączeniu wszyscy gracze od razu zobaczą ekran ładowania z napisem „Przerwa techniczna” i nie wejdą do gry. Administratorzy nie są blokowani.</p>' +
       '<button class="ax-btn ' + (on ? '' : 'danger') + '" id="maintBtn">' + (on ? 'Wyłącz przerwę techniczną' : 'Włącz przerwę techniczną') + '</button></section>' +
       '<section class="ax-card">' + cardHead('INFORMACJE', 'Konfiguracja panelu', 'dash') + '<div class="ax-list">' +
-        [['Zalogowany administrator', esc(adminName)], ['Autoryzacja', 'Supabase Auth + RLS + funkcje admin_*'], ['Dostęp do panelu', 'Weryfikowany po roli w profiles'], ['Sekrety w froncie', 'Brak – wyłącznie klucz publiczny']].map(r => '<div class="ax-li"><div><small>' + r[0] + '</small><b style="white-space:normal">' + r[1] + '</b></div></div>').join('') + '</div></section></div>';
+        [['Zalogowany administrator', esc(adminName)], ['Autoryzacja', 'Supabase Auth + RLS + funkcje admin_*'], ['Dostęp do panelu', 'Weryfikowany po roli w profiles'], ['Sekrety w froncie', 'Brak – wyłącznie klucz publiczny']].map(r => '<div class="ax-li wrap"><div><small>' + r[0] + '</small><b>' + r[1] + '</b></div></div>').join('') + '</div></section></div>';
     qs('#maintBtn', v).onclick = async e => {
       const next = !on;
       if (next && !await ask('Włączyć przerwę techniczną?', 'Wszyscy gracze zostaną wyrzuceni na ekran ładowania.', { danger: true, ok: 'Włącz przerwę' })) return;
@@ -1197,16 +1272,20 @@ async function logs(v) {
   const { data, error } = await sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(300);
   if (error) throw error;
   let pg = 0; const per = 20;
-  v.innerHTML = '<div class="ax-toolbar"><label class="ax-f grow">⌕ Filtruj (akcja, cel, szczegóły)<input id="lq" placeholder="np. balance, ban…"></label><span class="ax-chip" id="lc"></span></div><section class="ax-card"><div id="ll"></div></section>';
+  v.innerHTML = '<div class="ax-toolbar"><label class="ax-f grow">⌕ Filtruj (akcja, cel, szczegóły)<input id="lq" placeholder="np. balance, ban…"></label><span class="ax-chip" id="lc"></span><div class="ax-tools"><button class="ax-btn ghost sm" id="lCsv">⬇ CSV</button></div></div><section class="ax-card"><div id="ll"></div></section>';
+  const filtered = () => { const q = qs('#lq', v).value.trim().toLowerCase(); return data.filter(l => !q || [l.action, l.target_type, l.target_id, JSON.stringify(l.details)].join(' ').toLowerCase().includes(q)); };
   const draw = () => {
-    const q = qs('#lq', v).value.trim().toLowerCase();
-    const list = data.filter(l => !q || [l.action, l.target_type, l.target_id, JSON.stringify(l.details)].join(' ').toLowerCase().includes(q));
+    const list = filtered();
     const pages = Math.max(1, Math.ceil(list.length / per)); if (pg >= pages) pg = pages - 1;
     qs('#lc', v).textContent = list.length + ' / ' + data.length + ' wpisów';
     qs('#ll', v).innerHTML = list.length ? table(['Data', 'Akcja', 'Cel', 'Szczegóły'], list.slice(pg * per, pg * per + per).map(l => ({ c: [fdate(l.created_at), '<span class="ax-badge">' + esc(l.action) + '</span>', esc(l.target_type) + ' ' + esc(l.target_id), '<small class="mut" title="' + esc(JSON.stringify(l.details)) + '">' + esc(short(JSON.stringify(l.details), 140)) + '</small>'] }))) + pager(list.length, pg, per) : '<p class="ax-empty">Brak wpisów.</p>';
     wirePager(qs('#ll', v), p => { pg = p; draw(); });
   };
   qs('#lq', v).oninput = () => { pg = 0; draw(); };
+  qs('#lCsv', v).onclick = () => {
+    const cell = x => { let s = String(x ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    download('astra-logi.csv', ['data,akcja,typ,cel,szczegoly'].concat(filtered().map(l => [l.created_at, l.action, l.target_type, l.target_id, JSON.stringify(l.details)].map(cell).join(','))).join('\n'));
+  };
   draw();
 }
 
@@ -1215,39 +1294,46 @@ const NAV = [
   ['Przegląd', [['dash', 'dash', 'Dashboard'], ['traffic', 'traffic', 'Ruch strony']]],
   ['Społeczność', [['users', 'users', 'Użytkownicy'], ['duels', 'games', 'Pojedynki'], ['rankings', 'rank', 'Rankingi'], ['reports', 'report', 'Raporty'], ['moderation', 'mod', 'Moderacja']]],
   ['Ekonomia', [['economy', 'econ', 'Ekonomia'], ['vip', 'vip', 'VIP'], ['shop', 'shop', 'Sklep'], ['inventory', 'inv', 'Ekwipunek'], ['badges', 'badge', 'Odznaki']]],
-  ['System', [['notify', 'bell', 'Powiadomienia'], ['settings', 'cog', 'Ustawienia platformy'], ['logs', 'log', 'Logi administratorów']]]
+  ['Treści i system', [['content', 'content', 'Nowości i misje'], ['notify', 'bell', 'Powiadomienia'], ['settings', 'cog', 'Ustawienia platformy'], ['logs', 'log', 'Logi administratorów']]]
 ];
 const PAGES = {
   dash: ['Dashboard', 'PRZEGLĄD', dash], traffic: ['Ruch strony', 'PRZEGLĄD', traffic], users: ['Użytkownicy', 'SPOŁECZNOŚĆ', users], duels: ['Pojedynki', 'SPOŁECZNOŚĆ', duels],
   rankings: ['Rankingi', 'SPOŁECZNOŚĆ', rankings], reports: ['Raporty', 'SPOŁECZNOŚĆ', reports], moderation: ['Moderacja', 'SPOŁECZNOŚĆ', moderation],
   economy: ['Ekonomia', 'EKONOMIA', economy], vip: ['VIP', 'EKONOMIA', vip], shop: ['Sklep', 'EKONOMIA', shop], inventory: ['Ekwipunek', 'EKONOMIA', inventory], badges: ['Odznaki', 'EKONOMIA', badges],
-  notify: ['Powiadomienia', 'SYSTEM', notify], settings: ['Ustawienia platformy', 'SYSTEM', settings], logs: ['Logi administratorów', 'SYSTEM', logs]
+  content: ['Nowości i misje', 'TREŚCI I SYSTEM', content], notify: ['Powiadomienia', 'TREŚCI I SYSTEM', notify], settings: ['Ustawienia platformy', 'TREŚCI I SYSTEM', settings], logs: ['Logi administratorów', 'TREŚCI I SYSTEM', logs]
 };
-const store = { get() { try { return localStorage.getItem('axCollapsed') === '1'; } catch (_) { return false; } }, set(b) { try { localStorage.setItem('axCollapsed', b ? '1' : '0'); } catch (_) { /* brak dostępu do storage */ } } };
+const store = { get() { try { return localStorage.getItem('axCollapsed') === '1'; } catch (_) { return false; } }, set(b) { try { localStorage.setItem('axCollapsed', b ? '1' : '0'); } catch (_) { /* brak storage */ } } };
 
 function shell() {
+  document.body.classList.add('ax-on');
   app.innerHTML =
     '<div class="ax' + (store.get() ? ' ax-collapsed' : '') + '" id="ax">' +
       '<aside class="ax-side" id="axSide"><div class="ax-brand"><span class="ax-logo">A</span><div class="ax-brand-t"><b>ASTRA</b><small>CONTROL CENTER</small></div></div>' +
       '<nav class="ax-nav" aria-label="Nawigacja administratora">' + NAV.map(g => '<div class="ax-grp">' + g[0] + '</div>' + g[1].map(i => '<button data-t="' + i[0] + '" title="' + i[2] + '">' + ICON(i[1]) + '<span>' + i[2] + '</span></button>').join('')).join('') + '</nav>' +
-      '<div class="ax-side-foot"><div class="ax-me"><span class="ax-av">' + esc((adminName || 'A').charAt(0).toUpperCase()) + '</span><div><b>' + esc(adminName) + '</b><small>Administrator</small></div></div><button class="ax-ico-btn" id="axCollapse" title="Zwiń / rozwiń menu" aria-label="Zwiń menu">«</button></div></aside>' +
+      '<div class="ax-side-foot"><div class="ax-me"><span class="ax-av">' + esc((adminName || 'A').charAt(0).toUpperCase()) + '</span><div><b>' + esc(adminName) + '</b><small>Administrator</small></div></div>' +
+        '<a class="ax-ico-btn" href="duel.html" title="Wróć do gry" aria-label="Wróć do gry">' + ICON('back') + '</a>' +
+        '<button class="ax-ico-btn" id="axOut" title="Wyloguj" aria-label="Wyloguj">' + ICON('out') + '</button>' +
+        '<button class="ax-ico-btn" id="axCollapse" title="Zwiń / rozwiń menu" aria-label="Zwiń menu">«</button></div></aside>' +
       '<div class="ax-backdrop" id="axBack"></div>' +
-      '<div class="ax-main"><header class="ax-top"><button class="ax-ico-btn ax-burger" id="axBurger" aria-label="Otwórz menu">☰</button><div class="ax-title"><span class="ax-kicker" id="axCrumb"></span><h1 id="axTitle"></h1></div>' +
-      '<div class="ax-top-r"><label class="ax-gsearch">⌕<input id="axGS" placeholder="Szukaj gracza (Enter)" autocomplete="off"></label><span class="ax-live"><i></i> SYSTEM ONLINE</span><button class="ax-btn ghost sm" id="axRefresh">↻ Odśwież</button></div></header>' +
+      '<div class="ax-main" id="axMain"><header class="ax-top"><div class="ax-top-in"><button class="ax-ico-btn ax-only-m" id="axBurger" aria-label="Otwórz menu">' + ICON('menu') + '</button><div class="ax-title"><span class="ax-kicker" id="axCrumb"></span><h1 id="axTitle"></h1></div>' +
+      '<label class="ax-gsearch">' + ICON('search') + '<input id="axGS" placeholder="Szukaj gracza (Enter)" autocomplete="off" enterkeyhint="search"></label>' +
+      '<div class="ax-top-r"><button class="ax-ico-btn ax-only-m" id="axSearchBtn" aria-label="Szukaj gracza">' + ICON('search') + '</button><span class="ax-live"><i></i> SYSTEM ONLINE</span><button class="ax-btn ghost sm" id="axRefresh"></button></div></div></header>' +
       '<main id="view" class="ax-view"></main></div>' +
       '<nav class="ax-bnav" id="axBnav" aria-label="Szybka nawigacja">' + [['dash', 'dash', 'Start'], ['users', 'users', 'Gracze'], ['reports', 'report', 'Raporty'], ['economy', 'econ', 'Ekonomia']].map(i => '<button data-t="' + i[0] + '">' + ICON(i[1]) + '<span>' + i[2] + '</span></button>').join('') + '<button id="axMore">' + ICON('menu') + '<span>Więcej</span></button></nav></div>';
   const root = qs('#ax');
+  setRf(qs('#axRefresh', root), false);
   qa('.ax-nav button', root).forEach(b => b.onclick = () => go(b.dataset.t));
   qs('#axCollapse', root).onclick = () => { const c = root.classList.toggle('ax-collapsed'); store.set(c); };
   qs('#axBurger', root).onclick = () => root.classList.add('open');
   qs('#axBack', root).onclick = () => root.classList.remove('open');
   qa('#axBnav [data-t]', root).forEach(b => b.onclick = () => go(b.dataset.t));
   qs('#axMore', root).onclick = () => root.classList.add('open');
-  const place = () => root.style.setProperty('--axtop', Math.max(0, Math.round(app.getBoundingClientRect().top + window.scrollY)) + 'px');
-  place(); window.addEventListener('resize', place);
+  qs('#axOut', root).onclick = async () => { if (await ask('Wylogować?', 'Zostaniesz wylogowany z panelu.', { ok: 'Wyloguj' })) sb.auth.signOut(); };
   qs('#axRefresh', root).onclick = () => go(tab);
-  qs('#axGS', root).onkeydown = e => { if (e.key === 'Enter') { pendingQ = e.target.value.trim(); e.target.value = ''; go('users'); } };
-  // delegowane skróty [data-go] z kart i szybkich akcji
+  const gs = qs('#axGS', root);
+  qs('#axSearchBtn', root).onclick = () => { root.classList.toggle('search-open'); if (root.classList.contains('search-open')) gs.focus(); };
+  gs.onkeydown = e => { if (e.key === 'Enter') { pendingQ = gs.value.trim(); gs.value = ''; root.classList.remove('search-open'); go('users'); } };
+  document.addEventListener('keydown', e => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '') && window.innerWidth > 900) { e.preventDefault(); gs.focus(); } });
   root.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g && root.contains(g)) go(g.dataset.go); });
 }
 
@@ -1260,14 +1346,15 @@ function go(t) {
   qa('#axBnav [data-t]', root).forEach(b => b.classList.toggle('on', b.dataset.t === t));
   const mn = qs('.ax-main', root); if (mn) mn.scrollTop = 0;
   qs('#axTitle', root).textContent = PAGES[t][0]; qs('#axCrumb', root).textContent = PAGES[t][1];
+  closeModal(true);
   const old = qs('#view', root), v = document.createElement('main');
   v.id = 'view'; v.className = 'ax-view ax-enter'; v.innerHTML = skeleton();
   old.replaceWith(v);
   const my = ++nav, rf = qs('#axRefresh', root);
-  rf.disabled = true; rf.textContent = '↻ Odświeżanie…';
+  setRf(rf, true);
   Promise.resolve().then(() => PAGES[t][2](v))
     .catch(x => { if (my === nav) { v.innerHTML = errBox(dbErr(x)); toast(dbErr(x), 1); } })
-    .finally(() => { if (my === nav) { rf.disabled = false; rf.textContent = '↻ Odśwież'; } });
+    .finally(() => { if (my === nav) setRf(rf, false); });
 }
 
 async function boot() {
@@ -1275,12 +1362,19 @@ async function boot() {
   injectCss();
   const { data } = await sb.auth.getSession();
   me = data.session && data.session.user;
-  sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && !me) location.reload(); if (ev === 'SIGNED_OUT') { me = null; AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show('login'); } });
+  sb.auth.onAuthStateChange((ev) => {
+    if (ev === 'SIGNED_IN' && !me) location.reload();
+    if (ev === 'SIGNED_OUT') { me = null; document.body.classList.remove('ax-on'); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show('login'); }
+  });
   if (!me) { app.innerHTML = ''; AstraAuth.show('login'); return; }
   const { data: p } = await sb.from('profiles').select('role,banned,username').eq('id', me.id).single();
   if (p && p.banned) { AstraAuth.ban(); return; }
   AstraAuth.watch(me.id);
-  if (!p || p.role !== 'admin' || p.banned) { app.innerHTML = '<div class="ax"><div class="ax-card ax-denied"><h2>Brak dostępu</h2><p class="mut">To konto nie ma uprawnień administratora.</p></div></div>'; return; }
+  if (!p || p.role !== 'admin' || p.banned) {
+    document.body.classList.add('ax-on');
+    app.innerHTML = '<div class="ax"><div class="ax-card ax-denied"><h2>Brak dostępu</h2><p class="mut">To konto nie ma uprawnień administratora.</p><a class="ax-btn" href="duel.html">← Wróć do gry</a></div></div>';
+    return;
+  }
   adminName = p.username || 'Admin';
   shell();
   go(tab);
