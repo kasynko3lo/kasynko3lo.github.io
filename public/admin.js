@@ -967,25 +967,80 @@ async function itemsManager(v, o) {
   drawCrates();
 }
 
+/* ===== PODMIEŃ w admin.js: całą funkcję invPanel oraz całą funkcję inventory =====
+   (obie są w sekcji "SKLEP / EKWIPUNEK / ODZNAKI"). Resztę zostaw bez zmian. */
+
+const INVSQL = 'Brak funkcji ekwipunku w bazie. Uruchom w Supabase (SQL Editor) plik admin_inventory.sql.';
+const SKIND = { frame: 'Ramka', bg: 'Tło', title: 'Tytuł' };
+const SRAR = { common: 'ZWYKŁY', rare: 'RZADKI', epic: 'EPICKI', legendary: 'LEGENDARNY' };
+const skind = k => SKIND[k] || k || '—';
+const srar = r => SRAR[r] || String(r || '').toUpperCase();
+const invErr = x => isMissingFn(x) ? INVSQL : errMsg(x);
+
 async function invPanel(el, u) {
   el.innerHTML = skelRows(3);
-  const [inv, cat] = await Promise.all([
-    sb.from('user_inventory').select('*,catalog_items(name,emoji,kind)').eq('user_id', u.id).order('acquired_at', { ascending: false }),
-    sb.from('catalog_items').select('id,name,emoji,kind').order('name')
-  ]);
-  if (inv.error || cat.error) { el.innerHTML = needSqlBox('Ekwipunek', (inv.error || cat.error).message); return; }
-  const rows = inv.data || [], items = cat.data || [];
+  let catalog, owned, equipped;
+  try {
+    const [c, o] = await Promise.all([
+      sb.from('shop_items').select('id,kind,name,emoji,rarity,sort').order('kind').order('sort'),
+      rpc('admin_user_items', { p_user: u.id })
+    ]);
+    if (c.error) throw c.error;
+    catalog = c.data || [];
+    owned = new Set((o && o.items) || []);
+    equipped = (o && o.equipped) || {};
+  } catch (x) {
+    el.innerHTML = notReady('Ekwipunek', isMissingFn(x) ? INVSQL : 'Nie udało się wczytać ekwipunku.', isMissingFn(x) ? ['Wklej plik admin_inventory.sql w Supabase → SQL Editor → Run', 'Następnie odśwież panel'] : null, isMissingFn(x) ? '' : errMsg(x));
+    return;
+  }
+  const byId = Object.fromEntries(catalog.map(i => [i.id, i]));
+  const isEq = id => Object.values(equipped).includes(id);
+  const have = catalog.filter(i => owned.has(i.id));
+  const orphans = [...owned].filter(id => !byId[id]);
+  const rows = have.map(i => ({ id: i.id, emoji: i.emoji, name: i.name, kind: i.kind, rarity: i.rarity }))
+    .concat(orphans.map(id => ({ id, emoji: '❔', name: id, kind: '', rarity: '' })));
+  const missing = catalog.filter(i => !owned.has(i.id));
+  const kinds = [...new Set(missing.map(i => i.kind))];
+
   el.innerHTML =
-    '<section class="ax-sec"><h4>🎒 Ekwipunek: ' + esc(u.username) + '</h4>' + (rows.length ? table(['Element', 'Typ', 'Ilość', 'Od', 'Akcje'], rows.map(r => ({ c: [
-      esc((r.catalog_items && r.catalog_items.emoji) || '') + ' <b>' + esc((r.catalog_items && r.catalog_items.name) || '—') + '</b>', esc(KIND[r.catalog_items && r.catalog_items.kind] || '—'), fmtN(r.qty), fdate(r.acquired_at),
-      '<div class="ax-act"><button class="ax-btn danger sm" data-rv="' + r.item_id + '">Odbierz</button></div>'] }))) : '<p class="mut">Ekwipunek jest pusty.</p>') + '</section>' +
-    '<section class="ax-sec"><h4>Nadaj element (przedmiot, odznakę, tytuł…)</h4>' + (items.length ? '<div class="ax-row"><label>Element<select id="gI">' + items.map(i => '<option value="' + i.id + '">' + esc(i.emoji) + ' ' + esc(i.name) + ' · ' + esc(KIND[i.kind] || i.kind) + '</option>').join('') + '</select></label><label style="max-width:120px;min-width:90px">Ilość<input id="gQ" inputmode="numeric" value="1"></label><button class="ax-btn" id="gGo">Nadaj</button></div>' : '<p class="mut">Katalog jest pusty. Dodaj elementy w zakładkach Sklep lub Odznaki.</p>') + '</section>';
+    '<section class="ax-sec"><h4>🎒 Ekwipunek: ' + esc(u.username) + ' <span class="ax-badge">Kolekcja ' + have.length + ' / ' + catalog.length + '</span></h4>' +
+    (rows.length ? table(['Element', 'Typ', 'Rzadkość', 'Status', 'Akcje'], rows.map(r => ({ c: [
+      esc(r.emoji || '') + ' <b>' + esc(r.name) + '</b>', esc(skind(r.kind)), '<span class="ax-badge">' + esc(srar(r.rarity)) + '</span>',
+      isEq(r.id) ? '<span class="ax-badge ok">ZAŁOŻONY</span>' : '<span class="mut">w ekwipunku</span>',
+      '<div class="ax-act"><button class="ax-btn danger sm" data-rv="' + esc(r.id) + '">Odbierz</button></div>'] }))) : '<p class="mut">Ekwipunek jest pusty.</p>') + '</section>' +
+    '<section class="ax-sec"><h4>Nadaj przedmiot</h4>' + (missing.length ?
+      '<div class="ax-row"><label>Przedmiot<select id="gI">' + kinds.map(k => '<optgroup label="' + esc(skind(k)) + '">' + missing.filter(i => i.kind === k).map(i => '<option value="' + esc(i.id) + '">' + esc(i.emoji || '') + ' ' + esc(i.name) + ' · ' + esc(srar(i.rarity)) + '</option>').join('') + '</optgroup>').join('') + '</select></label><button class="ax-btn" id="gGo">Nadaj</button></div>'
+      : '<p class="mut">Gracz ma już wszystkie przedmioty ze sklepu.</p>') + '</section>';
+
   const go2 = qs('#gGo', el);
-  if (go2) go2.onclick = e => {
-    const q = parseInt0(qs('#gQ', el).value);
-    if (!Number.isFinite(q) || q < 1) return toast('Ilość musi być liczbą ≥ 1.', 1);
-    busy(e.currentTarget, async () => { try { await rpc2('admin_grant_item', { p_user: u.id, p_item: +qs('#gI', el).value, p_qty: q }); toast('Nadano element.'); await invPanel(el, u); } catch (x) { toast(dbErr(x), 1); } });
+  if (go2) go2.onclick = e => busy(e.currentTarget, async () => {
+    try { await rpc('admin_grant_shop_item', { p_user: u.id, p_item: qs('#gI', el).value }); toast('Nadano przedmiot.'); await invPanel(el, u); }
+    catch (x) { toast(invErr(x), 1); }
+  });
+  qa('[data-rv]', el).forEach(b => b.onclick = async () => {
+    const it = byId[b.dataset.rv];
+    if (!await ask('Odebrać przedmiot?', '„' + (it ? it.name : b.dataset.rv) + '” zostanie zabrany graczowi ' + u.username + (isEq(b.dataset.rv) ? ' (jest teraz założony – zostanie zdjęty).' : '.'), { danger: true, ok: 'Odbierz' })) return;
+    busy(b, async () => {
+      try { await rpc('admin_revoke_shop_item', { p_user: u.id, p_item: b.dataset.rv }); toast('Odebrano.'); await invPanel(el, u); }
+      catch (x) { toast(invErr(x), 1); }
+    });
+  });
+}
+
+async function inventory(v) {
+  const p = await sb.from('shop_items').select('id', { count: 'exact', head: true });
+  if (p.error) { v.innerHTML = notReady('Ekwipunek graczy', 'Nie udało się odczytać katalogu sklepu (shop_items).', null, p.error.message); return; }
+  v.innerHTML = '<div class="ax-grid g2"><section class="ax-card">' + cardHead('GRACZ', 'Wybierz gracza', 'users') + '<label class="ax-f">Szukaj (nick, e-mail, ID)<input id="iu" autocomplete="off" placeholder="Zacznij pisać…"></label><div id="ir" class="ax-list" style="margin-top:10px"></div></section>' +
+    '<div class="ax-card" id="ip"><p class="ax-empty">Wybierz gracza z listy, aby zobaczyć i zmienić jego ekwipunek.</p></div></div>';
+  let timer, found = [];
+  const search = async () => {
+    try { found = (await fetchUsers(qs('#iu', v).value.trim())).rows.slice(0, 8); } catch (x) { toast(errMsg(x), 1); return; }
+    qs('#ir', v).innerHTML = found.length ? found.map(u => '<button class="ax-li" style="background:none;border:0;border-bottom:1px solid rgba(148,163,184,.1);cursor:pointer;color:inherit;text-align:left;width:100%" data-pick="' + esc(u.id) + '"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b><small>' + fmtN(u.balance) + ' PLN</small></div><span>→</span></button>').join('') : '<p class="ax-empty">Brak wyników.</p>';
+    qa('[data-pick]', v).forEach(b => b.onclick = () => { invPanel(qs('#ip', v), found.find(u => u.id === b.dataset.pick)); const ip = qs('#ip', v); if (ip && window.innerWidth <= 900) ip.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   };
+  qs('#iu', v).oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
+  await search();
+}
   qa('[data-rv]', el).forEach(b => b.onclick = async () => {
     if (!await ask('Odebrać element?', 'Element zostanie usunięty z ekwipunku gracza ' + u.username + '.', { danger: true, ok: 'Odbierz' })) return;
     busy(b, async () => { try { await rpc2('admin_revoke_item', { p_user: u.id, p_item: +b.dataset.rv }); toast('Odebrano.'); await invPanel(el, u); } catch (x) { toast(dbErr(x), 1); } });
