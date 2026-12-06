@@ -1,129 +1,975 @@
-// ASTRA — Panel admina (kompletny). UWAGA: ten plik tylko wyświetla dane.
-// O dostępie decyduje baza (RLS + funkcje admin_* / admin_plus_*), więc zwykły użytkownik,
-// nawet z DevTools, nie pobierze cudzych danych ani niczego nie zmieni.
-// Wymaga globalnych helperów strony: $, sb, rpc, esc, toast, fdate, errMsg, need, AstraAuth.
+// ASTRA Casino – Panel administratora (wersja premium).
+// UWAGA: ten plik tylko wyświetla dane i wywołuje funkcje bazy. O dostępie decyduje baza
+// (RLS + funkcje admin_*), więc zwykły użytkownik, nawet z DevTools, nie pobierze cudzych danych
+// ani niczego nie zmieni. Ukrywanie przycisków NIE jest zabezpieczeniem.
+// Plik jest samodzielny: wszystkie style są wstrzykiwane z JS i ograniczone do prefiksu .ax-
+// (nie zmienia wyglądu reszty strony). Wymaga globalnych helperów: $, sb, need, rpc, esc, fdate, toast, errMsg, AstraAuth.
 (() => {
-let me = null, tab = 'center';
-let roomTimer = null, centerTimer = null, centerAuto = false;
+'use strict';
+
+/* ======================= KONFIGURACJA ======================= */
+// Nazwy tabel opcjonalnych sekcji. Ustaw null, aby wyłączyć sondowanie danej tabeli.
+// Jeśli tabela nie istnieje albo RLS jej nie udostępnia, sekcja pokazuje "wymaga konfiguracji".
+const CFG = {
+  wallet: 'wallet_transactions',
+  shop: 'shop_items',
+  crates: 'crates',
+  inventory: 'user_items',
+  badges: 'badges',
+  titles: 'titles'
+};
+const USER_LIMIT = 300;
+const TZ = 'Europe/Warsaw';
+
+let me = null, tab = 'dash', nav = 0, pendingQ = '', adminName = 'Admin';
 const app = $('#app');
-const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', rejected: 'ODRZUCONE' };
-
-// ---------- helpery ----------
+const qs = (s, r = document) => r.querySelector(s);
+const qa = (s, r = document) => [...r.querySelectorAll(s)];
+const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmtN = n => Number(n || 0).toLocaleString('pl-PL');
-const sgn = n => (Number(n) > 0 ? '+' : '') + fmtN(n);
+const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', rejected: 'ODRZUCONE' };
 const WREASON = { signup_bonus: 'Bonus startowy', stake: 'Stawka', win: 'Wygrana', refund: 'Zwrot', bonus: 'Kasyno / bonus', admin_adjustment: 'Korekta admina' };
-const MIGR = 'Brak nowych funkcji w bazie. Uruchom w Supabase pliki migracji (012_admin_users.sql, admin_plus.sql, admin_notes.sql).';
-const dbErr = x => (x && (x.code === 'PGRST202' || /could not find the function/i.test(x.message || ''))) ? MIGR : errMsg(x);
+const MIGR = 'Brak nowych funkcji w bazie. Uruchom w Supabase plik supabase/migrations/012_admin_users.sql.';
+const isMissingFn = x => !!x && (x.code === 'PGRST202' || /could not find the function/i.test(x.message || ''));
+const dbErr = x => isMissingFn(x) ? MIGR : errMsg(x);
 const parseInt0 = v => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); if (!/^[+-]?\d+$/.test(s)) return NaN; return parseInt(s, 10); };
-const csvCell = v => { let s = String(v ?? ''); if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-function dlCsv(name, head, rows) {
-  const lines = [head.join(',')].concat(rows.map(r => r.map(csvCell).join(',')));
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
-  a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-}
-const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const short = (v, n = 80) => { let s = v == null ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); return s.length > n ? s.slice(0, n) + '…' : s; };
+const dayKey = d => new Date(d).toLocaleDateString('sv-SE', { timeZone: TZ });
+const ddmm = k => k.slice(8, 10) + '.' + k.slice(5, 7);
 
-// ---------- style dodatkowe (wstrzykiwane) ----------
-const CSS = `
-.ap-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:16px}
-.ap-grid.two{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
-.ap-kpi{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:14px;text-align:left;cursor:default;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:inherit;font:inherit}
-.ap-kpi[data-jump]{cursor:pointer;transition:transform .15s,border-color .15s}
-.ap-kpi[data-jump]:hover{transform:translateY(-2px);border-color:var(--accent,#7c5cff)}
-.ap-kpi span{opacity:.7;font-size:.8rem;letter-spacing:.04em;text-transform:uppercase}
-.ap-kpi strong{font-size:1.7rem;line-height:1.1}.ap-kpi small{opacity:.6}
-.ap-kpi.warn{border-color:#e0a030}.ap-kpi.danger{border-color:#e05050}.ap-kpi.good{border-color:#3fb97a}
-.ap-alerts{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
-.ap-alert{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;background:rgba(224,160,48,.12);border:1px solid rgba(224,160,48,.5)}
-.ap-alert.danger{background:rgba(224,80,80,.12);border-color:rgba(224,80,80,.5)}
-.ap-alert.ok{background:rgba(63,185,122,.1);border-color:rgba(63,185,122,.4)}
-.ap-sec{padding:16px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);margin-bottom:14px}
-.ap-sec h3{margin:0 0 4px}.ap-sec .mut{margin:0 0 12px}
-.ap-bars{display:flex;align-items:flex-end;gap:6px;height:170px;overflow-x:auto;padding-top:6px}
-.ap-col{flex:1;min-width:26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
-.ap-col b{font-size:.75rem}.ap-col small{font-size:.65rem;opacity:.6}
-.ap-col i{display:block;width:100%;border-radius:5px 5px 0 0;background:var(--accent,#7c5cff);min-height:2px}
-.ap-hbar{display:grid;grid-template-columns:120px 1fr 80px;align-items:center;gap:10px;margin:6px 0;font-size:.9rem}
-.ap-hbar div{height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden}
-.ap-hbar i{display:block;height:100%;background:var(--accent,#7c5cff)}.ap-hbar b{text-align:right}
-.ap-rank{margin:0;padding:0;list-style:none}
-.ap-rank li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06)}
-.ap-rank li:last-child{border:0}.ap-rank .n{opacity:.5;width:22px}
-.ap-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:14px}
-.ap-toolbar label{display:flex;flex-direction:column;gap:4px;font-size:.8rem}
-.ap-st{padding:2px 8px;border-radius:8px;font-size:.7rem;font-weight:700;background:rgba(255,255,255,.1)}
-.ap-st.waiting{background:rgba(224,160,48,.25)}.ap-st.active{background:rgba(63,185,122,.25)}
-.ap-st.cancelled{background:rgba(224,80,80,.25)}.ap-st.stuck{background:#e05050;color:#fff}
-.ap-left{text-decoration:line-through;opacity:.5}
-.ap-banner{padding:12px 16px;border-radius:10px;border:1px solid;margin:10px 0}
-.ap-banner.info{background:rgba(70,140,255,.12);border-color:rgba(70,140,255,.5)}
-.ap-banner.warn{background:rgba(224,160,48,.12);border-color:rgba(224,160,48,.5)}
-.ap-banner.danger{background:rgba(224,80,80,.12);border-color:rgba(224,80,80,.5)}
-.ap-form{display:flex;flex-direction:column;gap:12px;max-width:640px}
-.ap-form label{display:flex;flex-direction:column;gap:4px}.ap-form textarea{min-height:90px}
-.ap-check{flex-direction:row!important;align-items:center;gap:8px!important}
-.ap-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;margin-bottom:12px;border-radius:12px;background:rgba(124,92,255,.14);border:1px solid rgba(124,92,255,.5)}
-.ap-cmd input{width:100%;font-size:1.05rem;padding:10px;margin-bottom:10px}
-.ap-cmd-list{display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow:auto}
-.ap-cmd-item{display:flex;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:9px;background:rgba(255,255,255,.04);cursor:pointer;border:1px solid transparent;text-align:left;color:inherit;font:inherit}
-.ap-cmd-item:hover,.ap-cmd-item.on{border-color:var(--accent,#7c5cff);background:rgba(124,92,255,.14)}
-.ap-note{padding:8px 10px;margin:6px 0;border-radius:9px;background:rgba(255,255,255,.05);display:flex;justify-content:space-between;gap:8px}
-.ap-note small{opacity:.6;display:block}
-.ap-code{font-family:monospace;font-size:.75rem;opacity:.8;word-break:break-all}
-`;
+/* ======================= IKONY ======================= */
+const IC = {
+  dash: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  traffic: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.5 3.2-5.5 6.5-5.5s5.9 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.800c2 .6 3.200 2.400 3.500 5.200"/>',
+  games: '<path d="M14 4l6-1-1 6L9 19l-4-4z"/><path d="M5 15l-2 2 4 4 2-2"/>',
+  rank: '<path d="M6 20V10M12 20V4M18 20v-7"/>',
+  report: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  mod: '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>',
+  econ: '<circle cx="12" cy="12" r="9"/><path d="M15 9.500c-.5-1-1.600-1.500-3-1.500-1.700 0-3 .8-3 2s1.300 1.700 3 2 3 .8 3 2-1.300 2-3 2c-1.400 0-2.500-.5-3-1.500M12 6v2M12 16v2"/>',
+  vip: '<path d="M12 3l2.700 5.600 6.100.8-4.500 4.200 1.100 6.100L12 16.800l-5.400 2.900 1.100-6.100L3.200 9.400l6.100-.8z"/>',
+  shop: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  inv: '<path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
+  badge: '<circle cx="12" cy="9" r="6"/><path d="M8.500 14L7 21l5-3 5 3-1.500-7"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  cog: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900L7 7M17 17l2.100 2.100M4.900 19.100L7 17M17 7l2.100-2.100"/>',
+  log: '<path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6"/>',
+  online: '<circle cx="12" cy="12" r="3"/><path d="M5.600 5.600a9 9 0 0 0 0 12.800M18.400 5.600a9 9 0 0 1 0 12.800"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  wallet: '<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l12-3v3M17 14h2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
+};
+const ICON = n => '<svg class="ax-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
+
+/* ======================= STYLE (zakres .ax-) ======================= */
 function injectCss() {
-  if (document.getElementById('apCss')) return;
-  const s = document.createElement('style'); s.id = 'apCss'; s.textContent = CSS; document.head.appendChild(s);
+  if (qs('#axStyle')) return;
+  const st = document.createElement('style'); st.id = 'axStyle';
+  st.textContent = `
+.ax,.ax-modal-bg{--bg:#060a13;--p1:#0b1220;--p2:#101a2e;--p3:#16223b;--bd:rgba(148,163,184,.13);--bd2:rgba(148,163,184,.24);--tx:#e7edf8;--mut:#8996ad;--ac:#2de38e;--ac2:#38bdf8;--ac-soft:rgba(45,227,142,.12);--dg:#ff5d73;--wr:#f5b942;--r:14px;--ease:cubic-bezier(.22,.8,.3,1);color:var(--tx);font-family:inherit}
+.ax *,.ax-modal-bg *{box-sizing:border-box}
+.ax{display:flex;gap:18px;align-items:flex-start;width:100%;max-width:1600px;margin:0 auto;padding:14px;min-width:0;overflow-x:clip;animation:axIn .5s var(--ease) both}
+.ax button,.ax input,.ax select,.ax textarea,.ax-modal-bg button,.ax-modal-bg input,.ax-modal-bg select,.ax-modal-bg textarea{font:inherit;color:inherit}
+.ax :focus-visible,.ax-modal-bg :focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.ax .mut,.ax-modal-bg .mut{color:var(--mut)}
+.ax-i{width:18px;height:18px;flex:none}
+@keyframes axIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes axPop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes axFade{from{opacity:0}to{opacity:1}}
+@keyframes axSh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@keyframes axSpin{to{transform:rotate(360deg)}}
+@keyframes axPulse{0%,100%{box-shadow:0 0 0 0 rgba(45,227,142,.5)}50%{box-shadow:0 0 0 6px rgba(45,227,142,0)}}
+@keyframes axDash{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes axGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes axGrowY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+/* sidebar */
+.ax-side{position:sticky;top:14px;width:250px;flex:none;height:calc(100vh - 28px);max-height:900px;display:flex;flex-direction:column;background:linear-gradient(180deg,var(--p1),#080e1b);border:1px solid var(--bd);border-radius:18px;padding:14px 10px;transition:width .25s var(--ease);z-index:30;overflow:hidden}
+.ax-brand{display:flex;align-items:center;gap:11px;padding:4px 8px 14px;border-bottom:1px solid var(--bd);margin-bottom:8px}
+.ax-logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:800;color:#04110a;background:linear-gradient(135deg,var(--ac),#17b7a0);box-shadow:0 0 18px rgba(45,227,142,.35);flex:none}
+.ax-brand-t b{display:block;letter-spacing:.14em;font-size:15px}.ax-brand-t small{color:var(--mut);font-size:11px;letter-spacing:.08em}
+.ax-nav{flex:1;overflow-y:auto;overflow-x:hidden;padding-right:2px;scrollbar-width:thin}
+.ax-grp{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);padding:14px 10px 6px;white-space:nowrap}
+.ax-nav button{display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;margin:1px 0;border:0;border-radius:10px;background:none;color:var(--mut);cursor:pointer;text-align:left;white-space:nowrap;position:relative;transition:background .18s,color .18s,transform .18s}
+.ax-nav button:hover{background:rgba(148,163,184,.08);color:var(--tx)}
+.ax-nav button:active{transform:scale(.98)}
+.ax-nav button.on{background:var(--ac-soft);color:var(--ac)}
+.ax-nav button.on::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:3px;border-radius:3px;background:var(--ac);box-shadow:0 0 10px var(--ac)}
+.ax-side-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--bd);padding:12px 6px 2px;margin-top:8px}
+.ax-me{display:flex;align-items:center;gap:9px;min-width:0;flex:1}.ax-me b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ax-me small{color:var(--mut);font-size:11px}
+.ax-me>div{min-width:0}
+.ax-av{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--p3);border:1px solid var(--bd2);font-weight:700;flex:none}
+.ax-collapsed .ax-side{width:72px}
+.ax-collapsed .ax-nav button span,.ax-collapsed .ax-brand-t,.ax-collapsed .ax-me>div,.ax-collapsed .ax-grp{display:none}
+.ax-collapsed .ax-nav button{justify-content:center}.ax-collapsed .ax-brand{justify-content:center}
+.ax-collapsed .ax-side-foot{flex-direction:column}
+.ax-collapsed #axCollapse{transform:rotate(180deg)}
+.ax-backdrop{display:none}
+.ax-main{flex:1;min-width:0}
+.ax-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.ax-title{flex:1;min-width:160px}.ax-title h1{margin:2px 0 0;font-size:clamp(20px,2.6vw,28px);line-height:1.15;letter-spacing:-.01em}
+.ax-kicker{font-size:10.5px;letter-spacing:.16em;color:var(--ac);text-transform:uppercase;font-weight:700}
+.ax-top-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ax-gsearch{display:flex;align-items:center;gap:8px;background:var(--p1);border:1px solid var(--bd);border-radius:11px;padding:0 12px;color:var(--mut);transition:border-color .2s}
+.ax-gsearch:focus-within{border-color:var(--ac)}
+.ax-gsearch input{background:none;border:0;outline:0;padding:9px 0;width:170px;min-width:0}
+.ax-live{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.1em;color:var(--ac);border:1px solid rgba(45,227,142,.25);background:var(--ac-soft);padding:7px 11px;border-radius:999px;white-space:nowrap}
+.ax-live i{width:7px;height:7px;border-radius:50%;background:var(--ac);animation:axPulse 2s infinite}
+.ax-burger{display:none}
+.ax-view{min-width:0}
+.ax-enter{animation:axIn .38s var(--ease) both}
+/* przyciski */
+.ax-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid transparent;border-radius:10px;padding:10px 16px;min-height:40px;font-weight:600;cursor:pointer;color:#04110a;background:linear-gradient(135deg,var(--ac),#1fc9a0);transition:transform .15s,box-shadow .2s,filter .2s,background .2s;position:relative;overflow:hidden}
+.ax-btn:hover:not(:disabled){box-shadow:0 6px 20px -6px rgba(45,227,142,.55);filter:brightness(1.06);transform:translateY(-1px)}
+.ax-btn:active:not(:disabled){transform:scale(.97)}
+.ax-btn:disabled{opacity:.5;cursor:not-allowed}
+.ax-btn.busy{pointer-events:none}.ax-btn.busy::after{content:"";width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:axSpin .6s linear infinite}
+.ax-btn.ghost{background:rgba(148,163,184,.07);color:var(--tx);border-color:var(--bd2)}
+.ax-btn.ghost:hover:not(:disabled){background:rgba(148,163,184,.14);box-shadow:none}
+.ax-btn.danger{background:linear-gradient(135deg,#ff5d73,#e23d62);color:#fff}
+.ax-btn.danger:hover:not(:disabled){box-shadow:0 6px 20px -6px rgba(255,93,115,.6)}
+.ax-btn.sm{padding:6px 11px;min-height:34px;font-size:13px}
+.ax-ico-btn{width:36px;height:36px;border-radius:10px;border:1px solid var(--bd);background:rgba(148,163,184,.06);cursor:pointer;color:var(--tx);display:grid;place-items:center;transition:background .2s,transform .15s;flex:none}
+.ax-ico-btn:hover{background:rgba(148,163,184,.15)}.ax-ico-btn:active{transform:scale(.92)}
+/* karty */
+.ax-card{background:linear-gradient(180deg,var(--p1),#0a111f);border:1px solid var(--bd);border-radius:var(--r);padding:18px;min-width:0;box-shadow:0 10px 30px -18px rgba(0,0,0,.8);transition:border-color .2s}
+.ax-card.hov:hover{border-color:var(--bd2)}
+.ax-card h3{margin:2px 0 0;font-size:16px}
+.ax-ch{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.ax-ch p{margin:3px 0 0;font-size:13px}
+.ax-ci{color:var(--ac);opacity:.9}
+.ax-grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin-bottom:16px}
+.ax-grid.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
+.ax-grid.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.ax-stat{position:relative;background:linear-gradient(160deg,var(--p2),var(--p1));border:1px solid var(--bd);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:4px;min-width:0;overflow:hidden;animation:axPop .5s var(--ease) both;animation-delay:calc(var(--i,0)*45ms);transition:transform .2s var(--ease),border-color .2s,box-shadow .2s;text-align:left;color:var(--tx);font:inherit}
+button.ax-stat{cursor:pointer}
+.ax-stat:hover{transform:translateY(-3px);border-color:rgba(45,227,142,.35);box-shadow:0 14px 30px -18px rgba(45,227,142,.5)}
+.ax-stat::after{content:"";position:absolute;right:-30px;top:-30px;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,rgba(45,227,142,.14),transparent 70%);pointer-events:none}
+.ax-stat-top{display:flex;align-items:center;gap:10px}
+.ax-stat-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--ac);background:var(--ac-soft);border:1px solid rgba(45,227,142,.2)}
+.ax-stat-l{color:var(--mut);font-size:13px}
+.ax-stat strong{font-size:clamp(22px,2.4vw,28px);letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ax-stat small{color:var(--mut);font-size:12px}
+/* formularze */
+.ax-toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px}
+.ax-f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut);min-width:140px}
+.ax-f.grow{flex:1;min-width:200px}
+.ax-f input,.ax-f select,.ax-f textarea,.ax-modal input,.ax-modal select,.ax-modal textarea{background:var(--bg);border:1px solid var(--bd2);border-radius:10px;padding:10px 12px;min-height:40px;color:var(--tx);width:100%;transition:border-color .2s,box-shadow .2s}
+.ax-f input:focus,.ax-f select:focus,.ax-f textarea:focus,.ax-modal input:focus,.ax-modal select:focus,.ax-modal textarea:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 3px rgba(45,227,142,.15)}
+.ax textarea,.ax-modal textarea{min-height:84px;resize:vertical}
+.ax-tools{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.ax-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.ax-chip{background:var(--p1);border:1px solid var(--bd);border-radius:999px;padding:6px 13px;font-size:13px;color:var(--mut)}.ax-chip b{color:var(--tx)}
+.ax-chip-btn{background:rgba(148,163,184,.07);border:1px solid var(--bd2);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:13px;transition:background .2s,transform .15s}
+.ax-chip-btn:hover{background:var(--ac-soft);border-color:rgba(45,227,142,.4)}.ax-chip-btn:active{transform:scale(.95)}
+/* tabele */
+.ax-tw{overflow-x:auto;max-width:100%}
+.ax-table{width:100%;border-collapse:collapse;font-size:13.5px}
+.ax-table th{text-align:left;color:var(--mut);font-weight:600;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;padding:10px 12px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.ax-table td{padding:12px;border-bottom:1px solid rgba(148,163,184,.07);vertical-align:middle}
+.ax-table tbody tr{transition:background .15s}.ax-table tbody tr:hover{background:rgba(148,163,184,.05)}
+.ax-table tbody tr:last-child td{border-bottom:0}
+.ax-sort{background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;cursor:pointer;padding:0}.ax-sort:hover{color:var(--tx)}.ax-sort.on{color:var(--ac)}
+.ax-act{display:flex;gap:6px;flex-wrap:wrap}
+.ax-ucell{display:flex;align-items:center;gap:10px;min-width:0}.ax-ucell small{display:block;color:var(--mut);font-size:12px;overflow-wrap:anywhere}
+.ax-uav{width:34px;height:34px;border-radius:10px;background:var(--p3);display:grid;place-items:center;font-size:18px;flex:none}.ax-uav.big{width:48px;height:48px;font-size:26px;border-radius:14px}
+.ax-pager{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-top:14px;font-size:13px}.ax-pager>div{display:flex;align-items:center;gap:10px}
+.ax-badge{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.07em;padding:3px 8px;border-radius:999px;border:1px solid var(--bd2);color:var(--mut);white-space:nowrap}
+.ax-badge.adm{color:var(--ac2);border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.1)}
+.ax-badge.vip{color:var(--wr);border-color:rgba(245,185,66,.4);background:rgba(245,185,66,.1)}
+.ax-badge.ban,.ax-badge.s-rejected{color:var(--dg);border-color:rgba(255,93,115,.4);background:rgba(255,93,115,.1)}
+.ax-badge.s-new{color:var(--ac2);border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.1)}
+.ax-badge.s-in_progress{color:var(--wr);border-color:rgba(245,185,66,.4);background:rgba(245,185,66,.1)}
+.ax-badge.s-resolved,.ax-badge.ok{color:var(--ac);border-color:rgba(45,227,142,.4);background:var(--ac-soft)}
+.ax-badge.cfg{color:var(--wr);border-color:rgba(245,185,66,.4);background:rgba(245,185,66,.08)}
+.win{color:var(--ac)}.lose{color:var(--dg)}
+/* wykresy */
+.ax-svg{width:100%;height:auto;display:block;overflow:visible}
+.ax-svg text{fill:var(--mut);font-size:11px}
+.ax-line{fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0;animation:axDash 1.1s var(--ease) both}
+.ax-area{animation:axFade 1.2s ease both}
+.ax-dot{opacity:0;animation:axFade .3s ease 1s forwards}
+.ax-hb{display:flex;flex-direction:column;gap:11px}
+.ax-hb-row>div:first-child{display:flex;justify-content:space-between;gap:10px;font-size:13px;margin-bottom:5px}
+.ax-hb-t{height:8px;border-radius:99px;background:rgba(148,163,184,.1);overflow:hidden}
+.ax-hb-t i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#17b7a0,var(--ac));transform-origin:left;animation:axGrow .8s var(--ease) both}
+.ax-bars{display:flex;align-items:flex-end;gap:6px;height:190px;overflow-x:auto;padding-bottom:2px}
+.ax-bcol{flex:1;min-width:26px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.ax-bcol .t{width:100%;flex:1;display:flex;align-items:flex-end;justify-content:center;gap:3px}
+.ax-bcol .t i{flex:1;max-width:18px;border-radius:5px 5px 0 0;transform-origin:bottom;animation:axGrowY .7s var(--ease) both}
+.ax-bcol .u{background:linear-gradient(0deg,#17b7a0,var(--ac))}.ax-bcol .n{background:linear-gradient(0deg,#1d6fa5,var(--ac2))}
+.ax-bcol small{font-size:10px;color:var(--mut);white-space:nowrap}.ax-bcol b{font-size:11px}
+.ax-legend{display:flex;gap:16px;font-size:12px;color:var(--mut);margin-bottom:10px}.ax-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+/* listy */
+.ax-list{display:flex;flex-direction:column}
+.ax-li{display:flex;align-items:center;gap:11px;padding:10px 4px;border-bottom:1px solid rgba(148,163,184,.07);min-width:0}.ax-li:last-child{border-bottom:0}
+.ax-li>div{min-width:0;flex:1}.ax-li b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ax-li small{color:var(--mut);font-size:12px}
+.ax-li .r{flex:none;text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+.ax-rank{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--p3);flex:none}.ax-rank.r1{background:rgba(245,185,66,.18);color:var(--wr)}.ax-rank.r2{background:rgba(203,213,225,.15)}.ax-rank.r3{background:rgba(205,127,50,.18);color:#d9925a}
+.ax-quick{display:flex;flex-direction:column;gap:8px}
+.ax-quick button{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;border:1px solid var(--bd);background:rgba(148,163,184,.04);cursor:pointer;text-align:left;color:var(--tx);transition:transform .18s var(--ease),border-color .2s,background .2s}
+.ax-quick button:hover{transform:translateX(3px);border-color:rgba(45,227,142,.4);background:var(--ac-soft)}
+.ax-quick span.t{flex:1;min-width:0}.ax-quick b{display:block;font-size:14px}.ax-quick small{color:var(--mut);font-size:12px}.ax-quick .ax-stat-ic{flex:none}
+/* stany */
+.ax-warn,.ax-err,.ax-cfgbox{border-radius:12px;padding:12px 14px;font-size:13.5px;margin-bottom:14px;border:1px solid rgba(245,185,66,.35);background:rgba(245,185,66,.08);color:#f6d58c}
+.ax-err{border-color:rgba(255,93,115,.4);background:rgba(255,93,115,.1);color:#ffb3be}
+.ax-cfgbox{border-style:dashed;color:var(--tx);background:rgba(245,185,66,.05)}.ax-cfgbox ul{margin:8px 0 0;padding-left:18px;color:var(--mut)}
+.ax-cfgbox h4{margin:0 0 6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ax-skel{border-radius:12px;background:linear-gradient(90deg,rgba(148,163,184,.06) 25%,rgba(148,163,184,.14) 37%,rgba(148,163,184,.06) 63%);background-size:300% 100%;animation:axSh 1.3s linear infinite}
+.ax-denied{max-width:460px;margin:60px auto;text-align:center}
+.ax-empty{color:var(--mut);padding:18px 4px;text-align:center}
+.ax-btns{display:flex;gap:8px;flex-wrap:wrap}.ax-btns.end{justify-content:flex-end}
+/* modal */
+.ax-modal-bg{position:fixed;inset:0;z-index:9999;background:rgba(3,6,12,.72);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:14px;animation:axFade .18s ease both}
+.ax-modal-bg.out{opacity:0;transition:opacity .16s}
+.ax-modal{background:linear-gradient(180deg,var(--p2),var(--p1));border:1px solid var(--bd2);border-radius:18px;padding:20px;width:min(560px,100%);max-height:calc(100vh - 28px);overflow:auto;box-shadow:0 30px 80px -20px #000;animation:axPop .28s var(--ease) both}
+.ax-modal.ax-wide{width:min(820px,100%)}.ax-modal.ax-sm{width:min(420px,100%)}
+.ax-modal-bg.out .ax-modal{transform:scale(.97);transition:transform .16s}
+.ax-modal h3{margin:0 0 8px}.ax-modal label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mut);margin-bottom:10px}
+.ax-mh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}.ax-mh h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0}
+.ax-mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.ax-mstat{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:11px}.ax-mstat span{display:block;color:var(--mut);font-size:11.5px;margin-bottom:3px}.ax-mstat b{font-size:15px;overflow-wrap:anywhere}
+.ax-mtabs{display:flex;gap:4px;border-bottom:1px solid var(--bd);margin-bottom:14px;overflow-x:auto}
+.ax-mtabs button{background:none;border:0;padding:10px 12px;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}.ax-mtabs button.on{color:var(--ac);border-color:var(--ac)}
+.ax-sec{border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px;background:rgba(148,163,184,.03);animation:axIn .3s var(--ease) both}
+.ax-sec h4{margin:0 0 10px;font-size:14px}
+.ax-row{display:flex;gap:10px;align-items:flex-end;margin-bottom:10px;flex-wrap:wrap}.ax-row label{flex:1;min-width:150px;margin:0}
+.ax-row .ax-btn{flex:none}
+.ax-idv{cursor:pointer;font-family:monospace}
+/* raporty */
+.ax-ticket{margin-bottom:14px;animation:axIn .35s var(--ease) both}
+.ax-ticket[hidden]{display:none}
+.ax-th{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.ax-msg{background:var(--bg);border:1px solid var(--bd);border-radius:11px;padding:10px 12px;margin:6px 0;font-size:13.5px;overflow-wrap:anywhere;white-space:pre-wrap}
+.ax-msg.adm{border-color:rgba(45,227,142,.3);background:var(--ac-soft)}
+.ax-tact{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.ax-dis{opacity:.55;pointer-events:none}
+/* ruch */
+.ax-seg{display:inline-flex;background:var(--p1);border:1px solid var(--bd);border-radius:11px;padding:3px;gap:2px;margin-bottom:14px}
+.ax-seg button{border:0;background:none;color:var(--mut);padding:7px 14px;border-radius:8px;cursor:pointer;transition:background .2s}.ax-seg button.active{background:var(--ac-soft);color:var(--ac)}
+.ax-lock{overflow:hidden}
+@media (max-width:1180px){.ax-gsearch input{width:120px}}
+@media (max-width:900px){
+ .ax{padding:10px;gap:0}
+ .ax-side{position:fixed;left:0;top:0;bottom:0;height:100%;max-height:none;border-radius:0 18px 18px 0;width:272px!important;transform:translateX(-105%);transition:transform .28s var(--ease);box-shadow:30px 0 60px -20px #000}
+ .ax.open .ax-side{transform:none}
+ .ax-backdrop{display:block;position:fixed;inset:0;background:rgba(3,6,12,.65);z-index:29;opacity:0;pointer-events:none;transition:opacity .25s}.ax.open .ax-backdrop{opacity:1;pointer-events:auto}
+ .ax-burger{display:grid}
+ .ax-collapsed .ax-nav button span,.ax-collapsed .ax-brand-t,.ax-collapsed .ax-me>div,.ax-collapsed .ax-grp{display:revert}
+ .ax-collapsed .ax-nav button{justify-content:flex-start}.ax-collapsed .ax-brand{justify-content:flex-start}.ax-collapsed .ax-side-foot{flex-direction:row}
+ #axCollapse{display:none}
+ .ax-gsearch{order:5;flex:1 1 100%}.ax-gsearch input{width:100%}
+}
+@media (max-width:760px){
+ .ax-table thead{display:none}
+ .ax-table,.ax-table tbody,.ax-table tr,.ax-table td{display:block;width:100%}
+ .ax-table tr{border:1px solid var(--bd);border-radius:12px;margin-bottom:10px;padding:4px 12px;background:var(--p2)}
+ .ax-table td{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border:0;text-align:right;min-width:0}
+ .ax-table td::before{content:attr(data-l);color:var(--mut);font-size:12px;text-align:left;flex:none}
+ .ax-table td[data-l=""]::before{display:none}
+ .ax-table td .ax-ucell{text-align:left}
+ .ax-act{justify-content:flex-end}
+ .ax-btn{min-height:44px}.ax-btn.sm{min-height:40px}
+ .ax-tools{margin-left:0;width:100%}.ax-tools .ax-btn{flex:1}
+ .ax-modal{padding:16px;border-radius:16px}
+ .ax-top-r{width:100%}.ax-top-r .ax-btn{margin-left:auto}
+}
+@media (prefers-reduced-motion:reduce){.ax *,.ax-modal-bg *,.ax,.ax-modal-bg{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}.ax-skel{animation:none}}
+`;
+  document.head.appendChild(st);
 }
 
-// ---------- modale ----------
-function openModal(html) {
-  closeModal();
-  const bg = document.createElement('div');
-  bg.className = 'adm-modal-bg'; bg.id = 'admModal';
-  bg.innerHTML = '<div class="adm-modal" role="dialog" aria-modal="true">' + html + '</div>';
-  bg.addEventListener('mousedown', e => { if (e.target === bg) closeModal(); });
-  document.body.appendChild(bg);
-  document.body.classList.add('adm-modal-open');
-  return bg.firstElementChild;
-}
-function closeModal() {
-  const m = document.getElementById('admModal'); if (m) m.remove();
-  document.body.classList.remove('adm-modal-open');
-}
-// Proste okno z polami tekstowymi (zamiast prompt()). Zwraca obiekt wartości albo null.
-function ask(title, desc, fields, okLabel) {
-  return new Promise(res => {
-    const box = openModal('<div class="adm-m-head"><h3>' + title + '</h3><button class="adm-x" id="aqX" aria-label="Zamknij">✕</button></div>' +
-      (desc ? '<p class="mut">' + desc + '</p>' : '') + '<div id="aqErr" class="adm-err" hidden></div>' +
-      fields.map(f => '<label>' + f.label + '<input id="aq_' + f.id + '" value="' + esc(f.value || '') + '" placeholder="' + esc(f.ph || '') + '" maxlength="300"></label>').join('') +
-      '<div class="adm-btns"><button class="btn" id="aqOk">' + okLabel + '</button><button class="btn ghost" id="aqNo">Anuluj</button></div>');
-    const done = v => { closeModal(); res(v); };
-    $('#aqX').onclick = $('#aqNo').onclick = () => done(null);
-    $('#aqOk').onclick = () => {
-      const o = {}; fields.forEach(f => o[f.id] = $('#aq_' + f.id).value.trim());
-      for (const f of fields) if (f.check) { const m = f.check(o[f.id]); if (m) { const e = $('#aqErr'); e.textContent = m; e.hidden = false; return; } }
-      done(o);
-    };
-    const first = box.querySelector('input'); if (first) first.focus();
+/* ======================= POMOCNICY UI ======================= */
+const skeleton = () => '<div class="ax-grid">' + [0, 1, 2, 3].map(() => '<div class="ax-skel" style="height:112px"></div>').join('') + '</div><div class="ax-grid g2"><div class="ax-skel" style="height:260px"></div><div class="ax-skel" style="height:260px"></div></div>';
+const skelRows = n => Array.from({ length: n || 5 }, () => '<div class="ax-skel" style="height:44px;margin-bottom:8px"></div>').join('');
+const errBox = m => '<div class="ax-err">' + esc(m) + '</div>';
+const table = (heads, rows, cls) => '<div class="ax-tw"><table class="ax-table ' + (cls || '') + '"><thead><tr>' + heads.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+  rows.map(r => '<tr' + (r.a ? ' ' + r.a : '') + '>' + r.c.map((c, i) => '<td data-l="' + esc(String(heads[i] || '').replace(/<[^>]*>/g, '')) + '">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+const pager = (total, page, per) => { const n = Math.max(1, Math.ceil(total / per)); return '<div class="ax-pager"><span class="mut">' + (total ? page * per + 1 : 0) + '–' + Math.min(total, (page + 1) * per) + ' z ' + fmtN(total) + '</span><div><button class="ax-btn ghost sm" data-pg="' + (page - 1) + '"' + (page <= 0 ? ' disabled' : '') + '>←</button><span>Strona ' + (page + 1) + ' / ' + n + '</span><button class="ax-btn ghost sm" data-pg="' + (page + 1) + '"' + (page >= n - 1 ? ' disabled' : '') + '>→</button></div></div>'; };
+const wirePager = (root, cb) => qa('[data-pg]', root).forEach(b => b.onclick = () => cb(Number(b.dataset.pg)));
+const statCard = (icon, label, val, sub, o) => { o = o || {}; const clickable = !!o.go; return '<' + (clickable ? 'button' : 'div') + ' class="ax-stat"' + (clickable ? ' data-go="' + o.go + '"' : '') + ' style="--i:' + (o.i || 0) + '"><div class="ax-stat-top"><span class="ax-stat-ic">' + ICON(icon) + '</span><span class="ax-stat-l">' + label + '</span></div><strong' + (val == null ? '>—' : ' data-count="' + (Number(val) || 0) + '"' + (o.suf ? ' data-suf="' + o.suf + '"' : '') + (o.dec ? ' data-dec="' + o.dec + '"' : '') + '>0') + '</strong><small>' + sub + '</small></' + (clickable ? 'button' : 'div') + '>'; };
+function animateNums(root) {
+  qa('[data-count]', root).forEach(el => {
+    const to = Number(el.dataset.count) || 0, dec = Number(el.dataset.dec || 0), suf = el.dataset.suf || '';
+    const f = n => n.toLocaleString('pl-PL', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + suf;
+    if (reduced() || to === 0) { el.textContent = f(to); return; }
+    const t0 = performance.now(), D = 900;
+    const step = t => { const p = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - p, 3); el.textContent = f(to * e); if (p < 1 && el.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
   });
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+function lineChart(id, data, color) {
+  if (!data.length) return '<p class="ax-empty">Brak danych do wyświetlenia.</p>';
+  const W = 640, H = 230, P = { l: 36, r: 12, t: 14, b: 28 };
+  const max = Math.max(1, ...data.map(d => d.v));
+  const x = i => P.l + (data.length === 1 ? (W - P.l - P.r) / 2 : i * (W - P.l - P.r) / (data.length - 1));
+  const y = v => P.t + (H - P.t - P.b) * (1 - v / max);
+  const pts = data.map((d, i) => [x(i), y(d.v)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const area = line + ' L' + pts[pts.length - 1][0].toFixed(1) + ' ' + (H - P.b) + ' L' + pts[0][0].toFixed(1) + ' ' + (H - P.b) + ' Z';
+  let g = '';
+  for (let i = 0; i <= 3; i++) { const val = max * i / 3, yy = y(val); g += '<line x1="' + P.l + '" x2="' + (W - P.r) + '" y1="' + yy.toFixed(1) + '" y2="' + yy.toFixed(1) + '" stroke="rgba(148,163,184,.12)"/><text x="' + (P.l - 6) + '" y="' + (yy + 4).toFixed(1) + '" text-anchor="end">' + (Math.round(val * 10) / 10).toLocaleString('pl-PL') + '</text>'; }
+  const stp = Math.ceil(data.length / 7);
+  const xl = data.map((d, i) => i % stp === 0 || i === data.length - 1 ? '<text x="' + x(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(d.l) + '</text>' : '').join('');
+  const dots = pts.map((p, i) => '<circle class="ax-dot" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5" fill="' + color + '"><title>' + esc(data[i].l) + ': ' + fmtN(data[i].v) + '</title></circle>').join('');
+  return '<svg class="ax-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img"><defs><linearGradient id="axg' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity=".35"/><stop offset="1" stop-color="' + color + '" stop-opacity="0"/></linearGradient></defs>' + g + xl +
+    '<path class="ax-area" d="' + area + '" fill="url(#axg' + id + ')"/><path class="ax-line" pathLength="1" d="' + line + '" stroke="' + color + '"/>' + dots + '</svg>';
+}
+function hbars(items, fmt) {
+  if (!items.length) return '<p class="ax-empty">Brak danych do wyświetlenia.</p>';
+  const max = Math.max(1, ...items.map(x => Number(x[1]) || 0));
+  return '<div class="ax-hb">' + items.map(([k, n], i) => '<div class="ax-hb-row"><div><span>' + esc(k) + '</span><b>' + (fmt ? fmt(n) : fmtN(n)) + '</b></div><div class="ax-hb-t"><i style="width:' + Math.max(3, Number(n) / max * 100) + '%;animation-delay:' + i * 60 + 'ms"></i></div></div>').join('') + '</div>';
+}
+const cardHead = (kick, title, icon, sub) => '<div class="ax-ch"><div><span class="ax-kicker">' + kick + '</span><h3>' + title + '</h3>' + (sub ? '<p class="mut">' + sub + '</p>' : '') + '</div>' + (icon ? '<span class="ax-ci">' + ICON(icon) + '</span>' : '') + '</div>';
+const notReady = (title, text, needs, err) => '<div class="ax-cfgbox"><h4>' + ICON('lock') + esc(title) + ' <span class="ax-badge cfg">WYMAGA KONFIGURACJI</span></h4><div>' + esc(text) + '</div>' + (needs && needs.length ? '<ul>' + needs.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') + (err ? '<div class="mut" style="margin-top:8px;font-size:12px">Odpowiedź bazy: ' + esc(err) + '</div>' : '') + '</div>';
+function userCell(u) { return '<div class="ax-ucell"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b>' + (u.email ? '<small>' + esc(u.email) + (u.email_confirmed === false ? ' · niepotwierdzony' : '') + '</small>' : '') + '</div></div>'; }
 
-// ---------- BOOT ----------
-const TABDEF = [
-  ['center', '▦', 'Centrum'], ['stats', '◈', 'Przegląd'], ['visits', '⌁', 'Ruch strony'], ['users', '♙', 'Użytkownicy'],
-  ['games', '⚔', 'Gry'], ['rooms', '▣', 'Pokoje'], ['economy', '💰', 'Ekonomia'], ['suspects', '🕵', 'Podejrzane'],
-  ['reports', '✉', 'Zgłoszenia'], ['news', '✨', 'Nowości'], ['announcement', '📣', 'Ogłoszenie'], ['maintenance', '⚙', 'Przerwa'], ['logs', '📜', 'Dziennik']
+/* ======================= MODALE ======================= */
+function openModal(html, wide) {
+  closeModal(true);
+  const bg = document.createElement('div');
+  bg.className = 'ax-modal-bg'; bg.id = 'axModal';
+  bg.innerHTML = '<div class="ax-modal' + (wide ? ' ax-wide' : '') + '" role="dialog" aria-modal="true">' + html + '</div>';
+  bg.addEventListener('mousedown', e => { if (e.target === bg) closeModal(); });
+  document.body.appendChild(bg);
+  document.body.classList.add('ax-lock');
+  return bg.firstElementChild;
+}
+function closeModal(now) {
+  const m = qs('#axModal');
+  if (m) { if (now || reduced()) m.remove(); else { m.removeAttribute('id'); m.classList.add('out'); setTimeout(() => m.remove(), 170); } }
+  if (!qs('#axModal') && !qs('.ax-confirm-bg')) document.body.classList.remove('ax-lock');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !qs('.ax-confirm-bg')) closeModal(); });
+function ask(title, msg, o) {
+  o = o || {};
+  return new Promise(res => {
+    const bg = document.createElement('div');
+    bg.className = 'ax-modal-bg ax-confirm-bg';
+    bg.innerHTML = '<div class="ax-modal ax-sm" role="alertdialog" aria-modal="true"><h3>' + esc(title) + '</h3><p class="mut">' + esc(msg) + '</p><div class="ax-btns end"><button class="ax-btn ghost" data-r="0">Anuluj</button><button class="ax-btn ' + (o.danger ? 'danger' : '') + '" data-r="1">' + esc(o.ok || 'Potwierdź') + '</button></div></div>';
+    document.body.appendChild(bg); document.body.classList.add('ax-lock');
+    const kd = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    const done = v => { document.removeEventListener('keydown', kd, true); bg.classList.add('out'); setTimeout(() => { bg.remove(); if (!qs('#axModal')) document.body.classList.remove('ax-lock'); }, 160); res(v); };
+    document.addEventListener('keydown', kd, true);
+    bg.addEventListener('mousedown', e => { if (e.target === bg) done(false); });
+    qa('[data-r]', bg).forEach(b => b.onclick = () => done(b.dataset.r === '1'));
+    qs('[data-r="0"]', bg).focus();
+  });
+}
+// Wykonuje akcję z animacją ładowania na przycisku.
+async function busy(btn, fn) {
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try { return await fn(); }
+  finally { if (btn && btn.isConnected) { btn.disabled = false; btn.classList.remove('busy'); } }
+}
+
+/* ======================= DANE ======================= */
+async function fetchUsers(q) {
+  try { return { rows: (await rpc('admin_find_users', { p_query: q, p_limit: USER_LIMIT })) || [], legacy: false }; }
+  catch (x) {
+    // Starsza baza bez migracji 012: zwykłe zapytanie, żeby lista nadal działała.
+    const clean = (q || '').replace(/[%_,()]/g, '');
+    let r = sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200);
+    if (clean) r = r.ilike('username', '%' + clean + '%');
+    const { data, error } = await r;
+    if (error) throw error;
+    return { rows: data || [], legacy: true };
+  }
+}
+async function probe(table) {
+  if (!table) return { ok: false, err: 'Tabela wyłączona w CFG.' };
+  const { data, error } = await sb.from(table).select('*').limit(100);
+  if (error) return { ok: false, err: error.message || String(error.code || '') };
+  return { ok: true, rows: data || [] };
+}
+function genericTable(rows) {
+  if (!rows.length) return '<p class="ax-empty">Tabela jest pusta.</p>';
+  const cols = Object.keys(rows[0]).slice(0, 8);
+  return table(cols.map(esc), rows.map(r => ({ c: cols.map(c => esc(short(r[c]))) })));
+}
+// Sekcja oparta o opcjonalne tabele – tryb tylko do odczytu, bez udawania edycji.
+async function dataPage(v, o) {
+  const res = await Promise.all(o.tables.map(async ([label, t]) => ({ label, t, r: await probe(t) })));
+  const ok = res.filter(x => x.r.ok);
+  let html = '<div class="ax-chips">' + res.map(x => '<span class="ax-chip">' + esc(x.label) + ': ' + (x.r.ok ? '<b>' + fmtN(x.r.rows.length) + (x.r.rows.length >= 100 ? '+' : '') + '</b>' : '<span class="ax-badge cfg">brak</span>') + '</span>').join('') + '</div>';
+  if (!ok.length) html += notReady(o.title, o.text, o.needs, res[0] && res[0].r.err);
+  else {
+    html += '<div class="ax-warn">Tryb tylko do odczytu. Edycja wymaga funkcji administracyjnych w bazie (np. admin_*), które tworzą/zmieniają te rekordy po stronie serwera. Panel nie udaje, że zapisał zmiany.</div>';
+    ok.forEach(x => { html += '<section class="ax-card" style="margin-bottom:16px">' + cardHead(esc(x.t), esc(x.label), o.icon) + genericTable(x.r.rows) + '</section>'; });
+    res.filter(x => !x.r.ok).forEach(x => { html += notReady(x.label, 'Tabela „' + x.t + '" jest niedostępna.', null, x.r.err); });
+  }
+  v.innerHTML = html;
+}
+
+/* ======================= DASHBOARD ======================= */
+async function dash(v) {
+  const [st, us, vis, lg, gm] = await Promise.allSettled([
+    rpc('admin_stats'), fetchUsers(''), sb.rpc('admin_visit_stats', { p_days: 14 }),
+    sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(7),
+    sb.from('games').select('status').order('created_at', { ascending: false }).limit(500)
+  ]);
+  if (st.status === 'rejected') throw st.reason;
+  const s = st.value || {};
+  const U = us.status === 'fulfilled' ? us.value : null, rows = U ? U.rows : [];
+  const now = Date.now();
+  const reg7 = rows.filter(u => now - new Date(u.created_at) < 7 * 864e5).length;
+  const reg1 = rows.filter(u => now - new Date(u.created_at) < 864e5).length;
+  const totalBal = rows.reduce((a, u) => a + Number(u.balance || 0), 0);
+  const vipN = rows.filter(u => u.vip).length;
+  const DONE = ['finished', 'cancelled', 'canceled', 'completed', 'expired', 'abandoned'];
+  const activeDuels = gm.status === 'fulfilled' && !gm.value.error ? (gm.value.data || []).filter(g => !DONE.includes(g.status)).length : null;
+  const part = U && rows.length >= USER_LIMIT ? ' (z ' + USER_LIMIT + ' pobranych kont)' : '';
+  // wykres rejestracji
+  const days = []; for (let i = 13; i >= 0; i--) days.push(dayKey(now - i * 864e5));
+  const regMap = Object.fromEntries(days.map(k => [k, 0]));
+  rows.forEach(u => { const k = dayKey(u.created_at); if (k in regMap) regMap[k]++; });
+  const regData = days.map(k => ({ l: ddmm(k), v: regMap[k] }));
+  const visRows = vis.status === 'fulfilled' && !vis.value.error ? (vis.value.data || []) : null;
+  const actData = visRows ? visRows.map(r => ({ l: ddmm(dayKey(r.bucket)), v: Number(r.visitors) || 0 })) : [];
+  const recent = [...rows].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 6);
+  const top = [...rows].sort((a, b) => Number(b.games_played || 0) - Number(a.games_played || 0)).slice(0, 6);
+  const logs = lg.status === 'fulfilled' && !lg.value.error ? (lg.value.data || []) : null;
+  const types = Object.entries(s.by_type || {}).sort((a, b) => b[1] - a[1]);
+  v.innerHTML =
+    '<div class="ax-grid">' +
+      statCard('users', 'Użytkownicy', s.users, 'Konta w systemie', { go: 'users', i: 0 }) +
+      statCard('online', 'Aktywni 24 h', s.active_users_24h, 'Brak danych o obecności na żywo', { go: 'users', i: 1 }) +
+      statCard('plus', 'Nowe rejestracje (7 dni)', U ? reg7 : null, U ? ('Dziś: ' + fmtN(reg1) + part) : 'Dane niedostępne', { go: 'users', i: 2 }) +
+      statCard('wallet', 'Łączne saldo graczy', U ? totalBal : null, 'PLN wirtualne' + part, { go: 'economy', i: 3, suf: ' PLN' }) +
+      statCard('games', 'Rozegrane pojedynki', s.games, 'Łącznie', { go: 'duels', i: 4 }) +
+      statCard('games', 'Aktywne pojedynki', activeDuels, 'Oczekujące i w toku (ost. 500)', { go: 'duels', i: 5 }) +
+      statCard('vip', 'Użytkownicy VIP', U ? vipN : null, 'Konta z rangą VIP' + part, { go: 'vip', i: 6 }) +
+      statCard('report', 'Otwarte zgłoszenia', s.open_reports, 'Wymagają uwagi', { go: 'reports', i: 7 }) +
+    '</div>' +
+    '<div class="ax-grid g2">' +
+      '<section class="ax-card hov">' + cardHead('AKTYWNOŚĆ', 'Odwiedzający – 14 dni', 'traffic', 'Unikalni odwiedzający dziennie') + (visRows ? lineChart('a', actData, '#2de38e') : notReady('Ruch strony', 'Nie udało się pobrać statystyk ruchu.', null, vis.status === 'fulfilled' && vis.value.error ? vis.value.error.message : '')) + '</section>' +
+      '<section class="ax-card hov">' + cardHead('WZROST', 'Rejestracje – 14 dni', 'users', 'Nowe konta dziennie') + (U ? lineChart('r', regData, '#38bdf8') : notReady('Rejestracje', 'Nie udało się pobrać listy użytkowników.')) + '</section>' +
+    '</div>' +
+    '<div class="ax-grid g3">' +
+      '<section class="ax-card">' + cardHead('NOWI', 'Ostatnie rejestracje', 'plus') + (recent.length ? '<div class="ax-list">' + recent.map(u => '<div class="ax-li"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b><small>' + fdate(u.created_at) + '</small></div><span class="r">' + fmtN(u.balance) + '</span></div>').join('') + '</div>' : '<p class="ax-empty">Brak danych.</p>') + '</section>' +
+      '<section class="ax-card">' + cardHead('RANKING', 'Najaktywniejsi gracze', 'rank') + (top.length ? '<div class="ax-list">' + top.map((u, i) => '<div class="ax-li"><span class="ax-rank r' + (i + 1) + '">' + (i + 1) + '</span><div><b>' + esc(u.username) + '</b><small>W/P: ' + fmtN(u.wins) + '/' + fmtN(u.losses) + '</small></div><span class="r">' + fmtN(u.games_played) + ' gier</span></div>').join('') + '</div>' : '<p class="ax-empty">Brak danych.</p>') + '</section>' +
+      '<section class="ax-card">' + cardHead('AUDYT', 'Ostatnie działania adminów', 'log') + (logs ? (logs.length ? '<div class="ax-list">' + logs.map(l => '<div class="ax-li"><div><b>' + esc(l.action) + '</b><small>' + esc(l.target_type) + ' ' + esc(short(l.target_id, 12)) + ' · ' + fdate(l.created_at) + '</small></div></div>').join('') + '</div>' : '<p class="ax-empty">Dziennik jest pusty.</p>') : '<p class="ax-empty">Dziennik niedostępny.</p>') + '</section>' +
+    '</div>' +
+    '<div class="ax-grid g2">' +
+      '<section class="ax-card">' + cardHead('ANALITYKA', 'Gry według typu', 'games') + hbars(types) + '</section>' +
+      '<section class="ax-card">' + cardHead('SZYBKIE AKCJE', 'Centrum operacyjne', 'cog') + '<div class="ax-quick">' +
+        [['report', 'Obsłuż zgłoszenia', 'Odpowiedz graczom i zmień statusy', 'reports'], ['users', 'Zarządzaj użytkownikami', 'Saldo, VIP, blokady, nicki i role', 'users'], ['econ', 'Ekonomia platformy', 'Salda, rozkład i bonus dla wszystkich', 'economy'], ['cog', 'Przerwa techniczna', 'Włącz lub wyłącz dostęp graczy', 'settings'], ['log', 'Dziennik administratorów', 'Historia działań', 'logs']].map(a => '<button data-go="' + a[3] + '"><span class="ax-stat-ic">' + ICON(a[0]) + '</span><span class="t"><b>' + a[1] + '</b><small>' + a[2] + '</small></span><span>→</span></button>').join('') +
+      '</div></section>' +
+    '</div>';
+  animateNums(v);
+}
+
+/* ======================= RUCH STRONY ======================= */
+async function traffic(v) {
+  v.innerHTML =
+    '<div class="ax-seg" id="seg"><button data-period="1">24 godz.</button><button data-period="7" class="active">7 dni</button><button data-period="30">30 dni</button><button data-period="90">90 dni</button></div>' +
+    '<div class="ax-grid"><div id="tm"></div></div>' +
+    '<section class="ax-card" style="margin-bottom:16px"><div class="ax-ch"><div><span class="ax-kicker">STATYSTYKI</span><h3>Ruch w czasie</h3><p class="mut" id="vSub">Ostatnie 7 dni</p></div><span class="ax-ci">' + ICON('traffic') + '</span></div><div class="ax-legend"><span><i style="background:#2de38e"></i>Odwiedzający</span><span><i style="background:#38bdf8"></i>Wizyty / sesje</span></div><div id="vChart">' + skelRows(3) + '</div></section>' +
+    '<section class="ax-card"><div class="ax-ch"><div><span class="ax-kicker">SZCZEGÓŁY</span><h3>Aktywność w poszczególnych okresach</h3></div></div><div id="vTable"></div></section>' +
+    '<p class="mut" style="font-size:12px;margin-top:12px">Wizyta jest liczona maksymalnie raz na 30 minut na tej samej przeglądarce. Unikalny odwiedzający jest rozpoznawany za pomocą losowego identyfikatora zapisanego lokalnie w przeglądarce.</p>';
+  let period = 7;
+  const btns = qa('[data-period]', v);
+  btns.forEach(b => b.onclick = () => { if (b.disabled || period === Number(b.dataset.period)) return; period = Number(b.dataset.period); load(); });
+  async function load() {
+    btns.forEach(b => { b.disabled = true; b.classList.toggle('active', Number(b.dataset.period) === period); });
+    qs('#vChart', v).innerHTML = skelRows(3);
+    const fmt = (d, o1, o2) => new Date(d).toLocaleString('pl-PL', { timeZone: TZ, ...(period === 1 ? o1 : o2) });
+    try {
+      const [a, b] = await Promise.all([sb.rpc('admin_visit_stats', { p_days: period }), sb.rpc('admin_visit_summary', { p_days: period })]);
+      if (a.error) throw a.error; if (b.error) throw b.error;
+      const rows = a.data || [], sum = (b.data || [])[0] || {};
+      const total = Number(sum.total_visits || 0), uniq = Number(sum.unique_visitors || 0);
+      const peak = rows.reduce((x, y) => Number(y.visitors) > Number(x.visitors) ? y : x, { visitors: 0, bucket: null });
+      qs('#tm', v).outerHTML = '<div style="display:contents" id="tm">' +
+        statCard('traffic', 'Wizyty / sesje', total, 'W wybranym okresie', { i: 0 }) + statCard('users', 'Unikalni odwiedzający', uniq, 'Rozpoznane przeglądarki', { i: 1 }) +
+        statCard('rank', 'Najaktywniejszy okres', null, 'Najwięcej odwiedzających', { i: 2 }).replace('>—<', '>' + (peak.bucket ? esc(fmt(peak.bucket, { hour: '2-digit', minute: '2-digit' }, { day: '2-digit', month: '2-digit' })) : '—') + '<') +
+        statCard('dash', 'Średnio na okres', rows.length ? uniq / rows.length : 0, 'Unikalni odwiedzający', { i: 3, dec: 1 }) + '</div>';
+      animateNums(v);
+      qs('#vSub', v).textContent = period === 1 ? 'Ostatnie 24 godziny' : 'Ostatnie ' + period + ' dni';
+      const max = Math.max(1, ...rows.map(r => Math.max(Number(r.visits), Number(r.visitors))));
+      qs('#vChart', v).innerHTML = rows.length ? '<div class="ax-bars">' + rows.map((r, i) => {
+        const vv = Number(r.visitors), n = Number(r.visits), lab = esc(fmt(r.bucket, { hour: '2-digit' }, { day: '2-digit', month: '2-digit' }));
+        return '<div class="ax-bcol" title="' + lab + ': ' + vv + ' odwiedzających, ' + n + ' wizyt"><b>' + vv + '</b><div class="t"><i class="u" style="height:' + Math.max(vv ? 2 : 0, vv / max * 100) + '%;animation-delay:' + Math.min(i * 15, 500) + 'ms"></i><i class="n" style="height:' + Math.max(n ? 2 : 0, n / max * 100) + '%;animation-delay:' + Math.min(i * 15, 500) + 'ms"></i></div><small>' + lab + '</small></div>';
+      }).join('') + '</div>' : '<p class="ax-empty">Brak danych w tym okresie.</p>';
+      qs('#vTable', v).innerHTML = rows.length ? table(['Okres', 'Odwiedzający', 'Wizyty / sesje'], [...rows].reverse().map(r => ({ c: [esc(fmt(r.bucket, { hour: '2-digit', minute: '2-digit' }, { day: '2-digit', month: 'long' })), '<b>' + fmtN(r.visitors) + '</b>', fmtN(r.visits)] }))) : '';
+    } catch (e) {
+      qs('#vChart', v).innerHTML = '<div class="ax-err">Nie udało się pobrać statystyk: ' + esc(errMsg(e)) + '</div>'; qs('#vTable', v).innerHTML = ''; toast(errMsg(e), 1);
+    } finally { btns.forEach(b => b.disabled = false); }
+  }
+  await load();
+}
+
+/* ======================= UŻYTKOWNICY ======================= */
+async function users(v) {
+  let rows = [], legacy = false, sk = 'created_at', dir = -1, pg = 0, per = 15, timer;
+  const initQ = pendingQ; pendingQ = '';
+  v.innerHTML =
+    '<div class="ax-toolbar"><label class="ax-f grow">Szukaj (nick, e-mail, ID)<input id="q" placeholder="np. anna, @gmail.com…" autocomplete="off" value="' + esc(initQ) + '"></label>' +
+    '<label class="ax-f">Filtr<select id="uf"><option value="all">Wszyscy</option><option value="vip">Tylko VIP</option><option value="banned">Zablokowani</option><option value="admin">Administratorzy</option><option value="unverified">Niezweryfikowani</option><option value="normal">Zwykli, aktywni</option></select></label>' +
+    '<label class="ax-f" style="min-width:110px">Na stronę<select id="up"><option>15</option><option>30</option><option>50</option></select></label>' +
+    '<div class="ax-tools"><button class="ax-btn ghost sm" id="bonusAll">🎁 Bonus dla wszystkich</button><button class="ax-btn ghost sm" id="csvBtn">⬇ CSV</button></div></div>' +
+    '<div id="us" class="ax-chips"></div><div id="uw"></div><section class="ax-card"><div id="ul">' + skelRows(6) + '</div></section>';
+  const cmp = (a, b) => {
+    const x = a[sk], y = b[sk];
+    if (sk === 'username' || sk === 'role') return String(x || '').localeCompare(String(y || ''), 'pl') * dir;
+    if (/_at$/.test(sk)) return (new Date(x || 0) - new Date(y || 0)) * dir;
+    return (Number(x || 0) - Number(y || 0)) * dir;
+  };
+  const visible = () => {
+    const m = qs('#uf', v).value;
+    return rows.filter(u => m === 'all' || (m === 'vip' && u.vip) || (m === 'banned' && u.banned) || (m === 'admin' && u.role === 'admin') || (m === 'unverified' && u.email_confirmed === false) || (m === 'normal' && !u.vip && !u.banned && u.role !== 'admin')).sort(cmp);
+  };
+  const load = async () => {
+    try { const r = await fetchUsers(qs('#q', v).value.trim()); rows = r.rows; legacy = r.legacy; }
+    catch (x) { toast(errMsg(x), 1); qs('#ul', v).innerHTML = errBox(errMsg(x)); return; }
+    qs('#uw', v).innerHTML = legacy ? '<div class="ax-warn">⚠ ' + esc(MIGR) + ' Do tego czasu działa tylko część akcji (VIP, blokada, korekta salda).</div>' : '';
+    draw();
+  };
+  const sh = (k, l) => '<button class="ax-sort' + (sk === k ? ' on' : '') + '" data-sort="' + k + '">' + l + (sk === k ? (dir > 0 ? ' ↑' : ' ↓') : '') + '</button>';
+  const draw = () => {
+    const all = visible(), pages = Math.max(1, Math.ceil(all.length / per)); if (pg >= pages) pg = pages - 1;
+    const list = all.slice(pg * per, pg * per + per);
+    qs('#us', v).innerHTML = [['Wyniki', all.length + ' / ' + rows.length], ['VIP', fmtN(rows.filter(u => u.vip).length)], ['Zablokowane', fmtN(rows.filter(u => u.banned).length)], ['Suma sald', fmtN(rows.reduce((s, u) => s + Number(u.balance || 0), 0)) + ' PLN']].map(c => '<span class="ax-chip">' + c[0] + ': <b>' + c[1] + '</b></span>').join('') + (rows.length >= USER_LIMIT ? '<span class="ax-chip">Limit listy: <b>' + USER_LIMIT + '</b> – użyj wyszukiwania</span>' : '');
+    qs('#ul', v).innerHTML = list.length ?
+      table([sh('username', 'Gracz'), sh('role', 'Rola'), sh('balance', 'Saldo'), sh('games_played', 'Gry'), sh('wins', 'W/P'), sh('last_sign_in_at', 'Ostatnie logowanie'), sh('created_at', 'Rejestracja'), 'Status', 'Akcje'],
+        list.map(u => ({ a: 'data-user-row="' + esc(u.id) + '"', c: [userCell(u), u.role === 'admin' ? '<span class="ax-badge adm">ADMIN</span>' : 'user', '<b>' + fmtN(u.balance) + '</b>', fmtN(u.games_played), fmtN(u.wins) + '/' + fmtN(u.losses), legacy ? '—' : fdate(u.last_sign_in_at), fdate(u.created_at),
+          (u.vip ? '<span class="ax-badge vip">✦ VIP</span> ' : '') + (u.banned ? '<span class="ax-badge ban">ZABLOKOWANY</span>' : '<span class="mut">aktywny</span>'),
+          '<div class="ax-act"><button class="ax-btn sm" data-manage="' + esc(u.id) + '">Zarządzaj</button><button class="ax-btn ghost sm" data-quick-bal="' + esc(u.id) + '">± Saldo</button><button class="ax-btn ghost sm" data-vip="' + esc(u.id) + '" data-v="' + !u.vip + '">' + (u.vip ? 'Odbierz VIP' : 'Nadaj VIP') + '</button></div>'] }))) + pager(all.length, pg, per)
+      : '<p class="ax-empty">Brak użytkowników spełniających kryteria.</p>';
+    const find = id => rows.find(x => x.id === id);
+    qa('[data-sort]', v).forEach(b => b.onclick = () => { if (sk === b.dataset.sort) dir = -dir; else { sk = b.dataset.sort; dir = sk === 'username' || sk === 'role' ? 1 : -1; } pg = 0; draw(); });
+    qa('[data-manage]', v).forEach(b => b.onclick = () => manage(find(b.dataset.manage), load));
+    qa('[data-quick-bal]', v).forEach(b => b.onclick = () => manage(find(b.dataset.quickBal), load, true));
+    qa('[data-vip]', v).forEach(b => b.onclick = () => busy(b, async () => {
+      try { await rpc('admin_set_vip', { p_user: b.dataset.vip, p_vip: b.dataset.v == 'true' }); toast('Zmieniono rangę VIP.'); await load(); }
+      catch (x) { toast(dbErr(x), 1); }
+    }));
+    wirePager(qs('#ul', v), p => { pg = p; draw(); });
+  };
+  qs('#bonusAll', v).onclick = () => bonusAll(load);
+  qs('#csvBtn', v).onclick = () => {
+    const cell = x => { let s = String(x ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const head = ['nick', 'email', 'rola', 'vip', 'saldo', 'gry', 'wygrane', 'przegrane', 'zablokowany', 'konto_od', 'ostatnie_logowanie'];
+    const lines = [head.join(',')].concat(visible().map(u => [u.username, u.email || '', u.role, u.vip ? 'tak' : 'nie', u.balance, u.games_played, u.wins, u.losses, u.banned ? 'tak' : 'nie', u.created_at, u.last_sign_in_at || ''].map(cell).join(',')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'astra-uzytkownicy.csv'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  qs('#q', v).oninput = () => { clearTimeout(timer); timer = setTimeout(() => { pg = 0; load(); }, 300); };
+  qs('#uf', v).onchange = () => { pg = 0; draw(); };
+  qs('#up', v).onchange = e => { per = Number(e.target.value); pg = 0; draw(); };
+  await load();
+}
+
+function bonusAll(onDone) {
+  const box = openModal('<div class="ax-mh"><h3>🎁 Bonus dla wszystkich</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
+    '<p class="mut">Dodaje podaną kwotę każdemu niezablokowanemu graczowi (max 100 000 na osobę). Operacja trafia do dziennika.</p><div id="mErr" class="ax-err" hidden></div>' +
+    '<label>Kwota na gracza<input id="bAmt" inputmode="numeric" placeholder="np. 500"></label><label>Powód<input id="bWhy" value="Bonus dla wszystkich" maxlength="200"></label>' +
+    '<div class="ax-btns end"><button class="ax-btn ghost" id="bCancel">Anuluj</button><button class="ax-btn" id="bGo">Wyślij bonus</button></div>');
+  qs('#mClose', box).onclick = qs('#bCancel', box).onclick = () => closeModal();
+  qs('#bGo', box).onclick = async e => {
+    const n = parseInt0(qs('#bAmt', box).value), why = qs('#bWhy', box).value.trim(), err = qs('#mErr', box), b = e.currentTarget;
+    const bad = m => { err.textContent = m; err.hidden = false; };
+    if (!Number.isFinite(n) || n < 1 || n > 100000) return bad('Kwota musi być liczbą od 1 do 100 000.');
+    if (why.length < 3) return bad('Podaj powód (min. 3 znaki).');
+    if (!await ask('Wysłać bonus?', 'Dodać ' + fmtN(n) + ' PLN każdemu niezablokowanemu graczowi? Tej operacji nie da się cofnąć jednym kliknięciem.', { ok: 'Wyślij bonus' })) return;
+    await busy(b, async () => {
+      try { const cnt = await rpc('admin_bonus_all', { p_amount: n, p_reason: why }); toast('Bonus ' + fmtN(n) + ' PLN dodany ' + fmtN(cnt) + ' graczom.'); closeModal(); if (onDone) onDone(); }
+      catch (x) { bad(dbErr(x)); }
+    });
+  };
+}
+
+// Okno zarządzania jednym użytkownikiem.
+async function manage(u0, onChange, focusBalance) {
+  if (!u0) return;
+  let u = u0, mt = 'over';
+  const box = openModal('<div class="ax-skel" style="height:60px;margin-bottom:12px"></div>' + skelRows(4), true);
+  const fetchDetails = async () => {
+    try { u = await rpc('admin_user_details', { p_user: u0.id }); }
+    catch (x) { if (isMissingFn(x)) { const { data } = await sb.from('profiles').select('*').eq('id', u0.id).single(); u = data || u; } else throw x; }
+  };
+  const showErr = m => { const e = qs('#mErr', box); if (e) { e.textContent = m; e.hidden = !m; } };
+  const act = async (btn, fn, okMsg) => {
+    showErr('');
+    await busy(btn, async () => {
+      try { await fn(); toast(okMsg); await fetchDetails(); render(); if (onChange) onChange(); }
+      catch (x) { const m = dbErr(x); showErr(m); toast(m, 1); }
+    });
+  };
+  const render = () => {
+    const self = me && u.id === me.id, isAdm = u.role === 'admin';
+    let body = '';
+    if (mt === 'over') {
+      body =
+        '<div class="ax-mgrid">' +
+          '<div class="ax-mstat"><span>Saldo</span><b>' + fmtN(u.balance) + ' PLN</b></div>' +
+          '<div class="ax-mstat"><span>Gry (W/P)</span><b>' + fmtN(u.games_played) + ' (' + fmtN(u.wins) + '/' + fmtN(u.losses) + ')</b></div>' +
+          '<div class="ax-mstat"><span>Zysk w kasynie</span><b>' + fmtN(u.casino_profit) + '</b></div>' +
+          '<div class="ax-mstat"><span>Konto od</span><b>' + fdate(u.created_at) + '</b></div>' +
+          '<div class="ax-mstat"><span>Ostatnie logowanie</span><b>' + fdate(u.last_sign_in_at) + '</b></div>' +
+          '<div class="ax-mstat"><span>ID</span><b class="ax-idv" title="Kliknij, aby skopiować" id="copyId">' + esc(String(u.id).slice(0, 8)) + '…</b></div></div>' +
+        '<section class="ax-sec"><h4>💰 Saldo</h4>' +
+          '<label>Powód (zapisywany w dzienniku)<input id="mReason" value="Korekta administratora" maxlength="200"></label>' +
+          '<div class="ax-row"><label>Dodaj / odejmij (np. 500 lub -200)<input id="mDelta" inputmode="numeric" placeholder="500"></label><button class="ax-btn" id="mApply">Zastosuj</button></div>' +
+          '<div class="ax-btns" style="margin-bottom:12px">' + [100, 500, 1000, 5000, -100, -500].map(n => '<button type="button" class="ax-chip-btn" data-d="' + n + '">' + (n > 0 ? '+' : '') + n + '</button>').join('') + '</div>' +
+          '<div class="ax-row"><label>Ustaw dokładne saldo<input id="mSet" inputmode="numeric" placeholder="1000"></label><button class="ax-btn ghost" id="mSetBtn">Ustaw</button></div>' +
+          '<div class="ax-btns"><button type="button" class="ax-chip-btn" data-s="1000">Wpisz 1000</button><button type="button" class="ax-btn danger sm" id="mReset">Resetuj saldo do 0</button></div></section>' +
+        '<section class="ax-sec"><h4>⚙ Konto</h4><div class="ax-btns" style="margin-bottom:12px">' +
+          '<button class="ax-btn ghost" id="mVip">' + (u.vip ? 'Odbierz VIP' : '✦ Nadaj VIP') + '</button>' +
+          '<button class="ax-btn ghost" id="mRole"' + (self ? ' disabled title="Nie możesz zmienić własnej roli"' : '') + '>' + (isAdm ? 'Odbierz admina' : 'Nadaj admina') + '</button>' +
+          '<button class="ax-btn ghost" id="mStats">Resetuj statystyki</button></div>' +
+          '<div class="ax-row"><label>Zmień nick (3–16: litery, cyfry, _)<input id="mName" value="' + esc(u.username) + '" maxlength="16"></label><button class="ax-btn ghost" id="mNameBtn">Zmień</button></div></section>';
+    } else if (mt === 'hist') {
+      body =
+        '<section class="ax-sec"><h4>🧾 Historia zmian salda</h4>' + (u.wallet ? (u.wallet.length ? table(['Data', 'Typ', 'Zmiana', 'Saldo po'], u.wallet.map(t => ({ c: [fdate(t.created_at), esc(WREASON[t.reason] || t.reason), '<span class="' + (t.amount >= 0 ? 'win' : 'lose') + '">' + (t.amount >= 0 ? '+' : '') + fmtN(t.amount) + '</span>', fmtN(t.balance_after)] }))) : '<p class="mut">Brak wpisów.</p>') : '<p class="mut">Historia salda niedostępna (brak migracji 012).</p>') + '</section>' +
+        '<section class="ax-sec"><h4>🎰 Historia aktywności – ostatnie rundy w kasynie</h4>' + (u.rounds && u.rounds.length ? table(['Data', 'Gra', 'Wynik', 'Zysk'], u.rounds.map(r => ({ c: [fdate(r.created_at), esc(r.game_type), r.won ? '<span class="win">wygrana</span>' : '<span class="lose">przegrana</span>', '<span class="' + (r.profit >= 0 ? 'win' : 'lose') + '">' + (r.profit >= 0 ? '+' : '') + fmtN(r.profit) + '</span>'] }))) : '<p class="mut">Brak rund do wyświetlenia.</p>') + '</section>';
+    } else if (mt === 'mod') {
+      body =
+        '<section class="ax-sec"><h4>⛔ Blokada konta</h4>' + (u.banned && u.ban_reason ? '<div class="ax-warn">Powód blokady: ' + esc(u.ban_reason) + '</div>' : '') +
+          (u.banned ? '<button class="ax-btn" id="mBan" data-v="false">Odblokuj konto</button>'
+            : '<div class="ax-row"><label>Powód blokady (opcjonalnie)<input id="mBanWhy" maxlength="300" placeholder="np. oszustwo, wulgaryzmy"></label><button class="ax-btn danger" id="mBan" data-v="true"' + (isAdm || self ? ' disabled title="Nie można zablokować administratora"' : '') + '>Zablokuj</button></div>') + '</section>' +
+        '<section class="ax-sec">' + notReady('Wyciszanie użytkownika', 'W bazie nie ma jeszcze funkcji wyciszania (mute), więc przycisk jest nieaktywny.', ['Kolumna muted_until w profiles lub osobna tabela kar', 'Funkcja admin_mute_user(p_user, p_until, p_reason) z kontrolą roli admin']) + '<button class="ax-btn ghost" disabled>Wycisz (nieaktywne)</button></section>' +
+        '<section class="ax-sec">' + notReady('Notatki administracyjne', 'Brak tabeli notatek – nic nie jest zapisywane.', ['Tabela admin_notes (user_id, author_id, body, created_at) z RLS tylko dla adminów', 'Funkcja admin_add_note(p_user, p_body)']) + '</section>';
+    } else {
+      body = '<section class="ax-sec">' + notReady('Odznaki, tytuły i ekwipunek gracza', 'Nadawanie odznak i zarządzanie ekwipunkiem wymaga funkcji w bazie. Nic nie zostanie zapisane z tego okna.', ['Tabele odznak / tytułów / przedmiotów gracza (patrz CFG na górze pliku)', 'Funkcje admin_grant_badge, admin_set_title, admin_grant_item chronione rolą admin']) + '</section>';
+    }
+    box.innerHTML =
+      '<div class="ax-mh"><div class="ax-ucell"><span class="ax-uav big">' + esc(u.avatar || '🦊') + '</span><div><h3>' + esc(u.username) + (isAdm ? ' <span class="ax-badge adm">ADMIN</span>' : '') + (u.vip ? ' <span class="ax-badge vip">✦ VIP</span>' : '') + (u.banned ? ' <span class="ax-badge ban">ZABLOKOWANY</span>' : '') + '</h3>' +
+        '<small>' + (u.email ? esc(u.email) + (u.email_confirmed === false ? ' (niepotwierdzony)' : '') : 'e-mail niedostępny (brak migracji 012)') + '</small></div></div><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
+      '<div class="ax-mtabs">' + [['over', 'Przegląd'], ['hist', 'Historia'], ['mod', 'Moderacja'], ['items', 'Ekwipunek']].map(t => '<button data-mt="' + t[0] + '" class="' + (mt === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' +
+      '<div id="mErr" class="ax-err" hidden></div>' + body;
+    wire();
+    if (focusBalance) { focusBalance = false; const d = qs('#mDelta', box); if (d) d.focus(); }
+  };
+  const wire = () => {
+    qs('#mClose', box).onclick = () => closeModal();
+    qa('[data-mt]', box).forEach(b => b.onclick = () => { mt = b.dataset.mt; render(); });
+    const on = (id, fn) => { const el = qs(id, box); if (el) el.onclick = fn; };
+    const reason = () => (qs('#mReason', box).value || '').trim();
+    on('#copyId', () => { try { navigator.clipboard.writeText(u.id); toast('ID skopiowane.'); } catch (_) { toast(u.id); } });
+    qa('[data-d]', box).forEach(c => c.onclick = () => { qs('#mDelta', box).value = c.dataset.d; qs('#mDelta', box).focus(); });
+    qa('[data-s]', box).forEach(c => c.onclick = () => { qs('#mSet', box).value = c.dataset.s; qs('#mSet', box).focus(); });
+    on('#mApply', e => {
+      const n = parseInt0(qs('#mDelta', box).value);
+      if (!Number.isFinite(n) || n === 0) return showErr('Wpisz kwotę jako liczbę całkowitą (np. 500 lub -200).');
+      if (reason().length < 3) return showErr('Podaj powód (min. 3 znaki).');
+      act(e.currentTarget, () => rpc('admin_adjust_balance', { p_user: u.id, p_amount: n, p_reason: reason() }), 'Saldo zmienione o ' + (n > 0 ? '+' : '') + fmtN(n) + '.');
+    });
+    on('#mSetBtn', async e => {
+      const b = e.currentTarget, n = parseInt0(qs('#mSet', box).value);
+      if (!Number.isFinite(n) || n < 0) return showErr('Wpisz docelowe saldo (liczba całkowita, min. 0).');
+      if (reason().length < 3) return showErr('Podaj powód (min. 3 znaki).');
+      if (!await ask('Ustawić saldo?', 'Ustawić saldo gracza ' + u.username + ' na ' + fmtN(n) + ' PLN?', { ok: 'Ustaw saldo' })) return;
+      act(b, () => rpc('admin_set_balance', { p_user: u.id, p_balance: n, p_reason: reason() }), 'Saldo ustawione na ' + fmtN(n) + '.');
+    });
+    on('#mReset', async e => {
+      const b = e.currentTarget;
+      if (reason().length < 3) return showErr('Podaj powód (min. 3 znaki).');
+      if (!await ask('Zresetować saldo?', 'Saldo gracza ' + u.username + ' zostanie ustawione na 0 PLN.', { danger: true, ok: 'Resetuj saldo' })) return;
+      act(b, () => rpc('admin_set_balance', { p_user: u.id, p_balance: 0, p_reason: reason() }), 'Saldo wyzerowane.');
+    });
+    on('#mVip', e => act(e.currentTarget, () => rpc('admin_set_vip', { p_user: u.id, p_vip: !u.vip }), 'Zmieniono rangę VIP.'));
+    on('#mRole', async e => {
+      const b = e.currentTarget, to = u.role === 'admin' ? 'user' : 'admin';
+      if (!await ask('Zmienić rolę?', (to === 'admin' ? 'Nadać uprawnienia administratora graczowi ' : 'Odebrać uprawnienia administratora graczowi ') + u.username + '?', { danger: true })) return;
+      act(b, () => rpc('admin_set_role', { p_user: u.id, p_role: to }), 'Zmieniono rolę.');
+    });
+    on('#mStats', async e => {
+      const b = e.currentTarget;
+      if (!await ask('Wyzerować statystyki?', 'Statystyki (gry, wygrane, przegrane, zysk) gracza ' + u.username + ' zostaną wyzerowane. Saldo zostanie bez zmian.', { danger: true, ok: 'Wyzeruj' })) return;
+      act(b, () => rpc('admin_reset_stats', { p_user: u.id }), 'Statystyki wyzerowane.');
+    });
+    on('#mNameBtn', e => {
+      const nm = qs('#mName', box).value.trim();
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(nm)) return showErr('Nick: 3–16 znaków (litery, cyfry, _).');
+      if (nm === u.username) return showErr('To już jest obecny nick.');
+      act(e.currentTarget, () => rpc('admin_set_username', { p_user: u.id, p_name: nm }), 'Nick zmieniony.');
+    });
+    on('#mBan', async e => {
+      const b = e.currentTarget, ban = b.dataset.v == 'true';
+      if (!await ask(ban ? 'Zablokować konto?' : 'Odblokować konto?', 'Czy na pewno chcesz ' + (ban ? 'zablokować' : 'odblokować') + ' gracza ' + u.username + '?', { danger: ban })) return;
+      const why = ban ? ((qs('#mBanWhy', box) || {}).value || '').trim() : null;
+      act(b, () => rpc('admin_ban_user', { p_user: u.id, p_banned: ban, p_reason: why }).catch(x => {
+        if (dbErr(x) === MIGR) return rpc('admin_set_banned', { p_user: u.id, p_banned: ban }); // awaryjnie: stara funkcja bez powodu
+        throw x;
+      }), ban ? 'Konto zablokowane.' : 'Konto odblokowane.');
+    });
+  };
+  try { await fetchDetails(); render(); }
+  catch (x) { box.innerHTML = errBox(dbErr(x)) + '<button class="ax-btn ghost" id="mClose">Zamknij</button>'; qs('#mClose', box).onclick = () => closeModal(); }
+}
+
+/* ======================= POJEDYNKI ======================= */
+async function duels(v) {
+  const { data, error } = await sb.from('games').select('*').order('created_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  const ids = [...new Set(data.flatMap(g => [g.creator_id, g.winner_id, g.loser_id].filter(Boolean)))];
+  const { data: ps } = ids.length ? await sb.from('profiles').select('id,username').in('id', ids) : { data: [] };
+  const nm = Object.fromEntries((ps || []).map(p => [p.id, p.username]));
+  const statuses = [...new Set(data.map(g => g.status))];
+  const DONE = ['finished', 'cancelled', 'canceled', 'completed', 'expired', 'abandoned'];
+  let pg = 0; const per = 15;
+  const stake = data.reduce((a, g) => a + Number(g.stake || 0), 0);
+  const types = Object.entries(data.reduce((m, g) => (m[g.game_type] = (m[g.game_type] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1]);
+  v.innerHTML =
+    '<div class="ax-grid">' + statCard('games', 'Pojedynki (ost. 200)', data.length, 'Załadowane rekordy', { i: 0 }) + statCard('games', 'Aktywne / oczekujące', data.filter(g => !DONE.includes(g.status)).length, 'Wg statusu', { i: 1 }) + statCard('econ', 'Suma stawek', stake, 'PLN wirtualne', { i: 2, suf: ' PLN' }) + '</div>' +
+    '<div class="ax-grid g2"><section class="ax-card"><div class="ax-toolbar"><label class="ax-f grow">Szukaj (kod, twórca, zwycięzca)<input id="gq" placeholder="Kod pokoju lub nick…"></label><label class="ax-f">Status<select id="gs"><option value="all">Wszystkie</option>' + statuses.map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('') + '</select></label></div><div id="gl"></div></section>' +
+    '<section class="ax-card">' + cardHead('ANALITYKA', 'Pojedynki według typu', 'games') + hbars(types) + '</section></div>';
+  const draw = () => {
+    const q = qs('#gq', v).value.trim().toLowerCase(), st = qs('#gs', v).value;
+    const list = data.filter(g => (st === 'all' || g.status === st) && (!q || [g.room_code, nm[g.creator_id], nm[g.winner_id]].join(' ').toLowerCase().includes(q)));
+    const pages = Math.max(1, Math.ceil(list.length / per)); if (pg >= pages) pg = pages - 1;
+    qs('#gl', v).innerHTML = list.length ? table(['Kod', 'Typ', 'Status', 'Stawka', 'Twórca', 'Zwycięzca', 'Start', 'Koniec'], list.slice(pg * per, pg * per + per).map(g => ({ c: [esc(g.room_code), esc(g.game_type), '<span class="ax-badge">' + esc(g.status) + '</span>', fmtN(g.stake), esc(nm[g.creator_id] || '—'), esc(nm[g.winner_id] || '—'), fdate(g.started_at), fdate(g.finished_at)] }))) + pager(list.length, pg, per) : '<p class="ax-empty">Brak pojedynków spełniających kryteria.</p>';
+    wirePager(qs('#gl', v), p => { pg = p; draw(); });
+  };
+  qs('#gq', v).oninput = () => { pg = 0; draw(); }; qs('#gs', v).onchange = () => { pg = 0; draw(); };
+  draw(); animateNums(v);
+}
+
+/* ======================= EKONOMIA ======================= */
+async function economy(v) {
+  const [U, W] = await Promise.all([fetchUsers(''), probe(CFG.wallet)]);
+  const rows = U.rows, bal = rows.map(u => Number(u.balance || 0));
+  const sum = bal.reduce((a, b) => a + b, 0), avg = rows.length ? sum / rows.length : 0;
+  const sorted = [...bal].sort((a, b) => a - b), med = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+  const buckets = [['0 – 999', 0, 999], ['1 000 – 4 999', 1000, 4999], ['5 000 – 19 999', 5000, 19999], ['20 000 – 99 999', 20000, 99999], ['100 000+', 100000, Infinity]].map(b => [b[0], bal.filter(x => x >= b[1] && x <= b[2]).length]);
+  const rich = [...rows].sort((a, b) => Number(b.balance) - Number(a.balance)).slice(0, 8);
+  const part = rows.length >= USER_LIMIT ? ' (z ' + USER_LIMIT + ' kont)' : '';
+  v.innerHTML =
+    '<div class="ax-toolbar"><div class="ax-tools"><button class="ax-btn" id="eBonus">🎁 Bonus dla wszystkich</button></div></div>' +
+    '<div class="ax-grid">' + statCard('wallet', 'Łączna ilość PLN', sum, 'Wirtualna waluta' + part, { i: 0, suf: ' PLN' }) + statCard('econ', 'Średnie saldo', avg, 'Na konto', { i: 1, suf: ' PLN' }) + statCard('rank', 'Mediana salda', med, 'Typowy gracz', { i: 2, suf: ' PLN' }) + statCard('vip', 'Saldo kont VIP', rows.filter(u => u.vip).reduce((a, u) => a + Number(u.balance || 0), 0), 'Suma sald VIP', { i: 3, suf: ' PLN' }) + '</div>' +
+    '<div class="ax-grid g2"><section class="ax-card">' + cardHead('ROZKŁAD', 'Rozkład sald graczy', 'econ') + hbars(buckets) + '</section>' +
+    '<section class="ax-card">' + cardHead('TOP', 'Najbogatsi gracze', 'rank') + '<div class="ax-list">' + rich.map((u, i) => '<div class="ax-li"><span class="ax-rank r' + (i + 1) + '">' + (i + 1) + '</span><div><b>' + esc(u.username) + '</b><small>' + (u.vip ? 'VIP' : 'gracz') + '</small></div><span class="r"><b>' + fmtN(u.balance) + '</b> PLN</span></div>').join('') + '</div></section></div>' +
+    '<section class="ax-card">' + cardHead('HISTORIA', 'Historia transakcji', 'log', 'Ostatnie 100 wpisów z tabeli „' + esc(CFG.wallet || '-') + '"') + (W.ok ? genericTable(W.rows) : notReady('Globalna historia transakcji', 'Nie udało się odczytać tabeli transakcji. Historia salda pojedynczego gracza jest dostępna w jego profilu (Użytkownicy → Zarządzaj → Historia).', ['Ustaw poprawną nazwę tabeli w CFG.wallet', 'Polityka RLS pozwalająca adminowi odczyt (SELECT)'], W.err)) + '</section>' +
+    '<div class="ax-warn" style="margin-top:16px">ASTRA używa wyłącznie wirtualnej waluty platformy. Panel nie obsługuje prawdziwych wpłat ani wypłat.</div>';
+  qs('#eBonus', v).onclick = () => bonusAll(() => economy(v));
+  animateNums(v);
+}
+
+/* ======================= VIP ======================= */
+async function vip(v) {
+  let rows = []; let q = '';
+  v.innerHTML = '<div id="vs" class="ax-chips"></div><div class="ax-grid g2"><section class="ax-card">' + cardHead('RANGA', 'Gracze VIP', 'vip') + '<div id="vl">' + skelRows(4) + '</div></section>' +
+    '<section class="ax-card">' + cardHead('NADAJ', 'Nadaj VIP graczowi', 'plus') + '<label class="ax-f">Szukaj gracza (nick, e-mail, ID)<input id="vq" autocomplete="off" placeholder="Zacznij pisać…"></label><div id="vr" class="ax-list"></div></section></div>';
+  const toggle = (id, on) => async b => busy(b, async () => { try { await rpc('admin_set_vip', { p_user: id, p_vip: on }); toast(on ? 'Nadano VIP.' : 'Odebrano VIP.'); await load(); } catch (x) { toast(dbErr(x), 1); } });
+  const draw = async () => {
+    const vips = rows.filter(u => u.vip);
+    qs('#vs', v).innerHTML = '<span class="ax-chip">VIP: <b>' + fmtN(vips.length) + '</b></span><span class="ax-chip">Konta: <b>' + fmtN(rows.length) + '</b></span><span class="ax-chip">Udział VIP: <b>' + (rows.length ? Math.round(vips.length / rows.length * 100) : 0) + '%</b></span>';
+    qs('#vl', v).innerHTML = vips.length ? table(['Gracz', 'Saldo', 'Gry', 'Akcje'], vips.map(u => ({ c: [userCell(u), fmtN(u.balance), fmtN(u.games_played), '<div class="ax-act"><button class="ax-btn ghost sm" data-rm="' + esc(u.id) + '">Odbierz VIP</button></div>'] }))) : '<p class="ax-empty">Brak graczy z rangą VIP.</p>';
+    qa('[data-rm]', v).forEach(b => b.onclick = async () => { if (await ask('Odebrać VIP?', 'Gracz straci rangę VIP.', { danger: true, ok: 'Odbierz' })) toggle(b.dataset.rm, false)(b); });
+    const cand = rows.filter(u => !u.vip && (!q || (u.username + ' ' + (u.email || '') + ' ' + u.id).toLowerCase().includes(q))).slice(0, 8);
+    qs('#vr', v).innerHTML = cand.length ? cand.map(u => '<div class="ax-li"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b><small>' + fmtN(u.balance) + ' PLN</small></div><button class="ax-btn sm" data-add="' + esc(u.id) + '">✦ Nadaj</button></div>').join('') : '<p class="ax-empty">Brak wyników.</p>';
+    qa('[data-add]', v).forEach(b => b.onclick = () => toggle(b.dataset.add, true)(b));
+  };
+  const load = async () => { try { rows = (await fetchUsers('')).rows; } catch (x) { toast(errMsg(x), 1); return; } draw(); };
+  qs('#vq', v).oninput = e => { q = e.target.value.trim().toLowerCase(); draw(); };
+  await load();
+}
+
+/* ======================= SKLEP / EKWIPUNEK / ODZNAKI ======================= */
+const shop = v => dataPage(v, { title: 'Sklep i skrzynki', icon: 'shop', text: 'Zarządzanie przedmiotami, skrzynkami, cenami i nagrodami wymaga tabel i funkcji w bazie. Panel pokaże dane, gdy tylko tabele będą dostępne.', needs: ['Tabela przedmiotów sklepu (CFG.shop) i skrzynek (CFG.crates)', 'Funkcje admin_* do zmiany cen, dodawania i usuwania przedmiotów (avatary, tła profilu, przedmioty VIP)'], tables: [['Przedmioty sklepu', CFG.shop], ['Skrzynki', CFG.crates]] });
+const inventory = v => dataPage(v, { title: 'Ekwipunek graczy', icon: 'inv', text: 'Podgląd i zarządzanie ekwipunkiem wymaga tabeli przedmiotów graczy oraz funkcji administracyjnych.', needs: ['Tabela ekwipunku (CFG.inventory)', 'Funkcje admin_grant_item / admin_revoke_item chronione rolą admin'], tables: [['Ekwipunek graczy', CFG.inventory]] });
+const badges = v => dataPage(v, { title: 'Odznaki i tytuły', icon: 'badge', text: 'Odznaki i tytuły nie mają jeszcze backendu w tej instalacji.', needs: ['Tabele odznak (CFG.badges) i tytułów (CFG.titles)', 'Funkcje admin_grant_badge / admin_set_title'], tables: [['Odznaki', CFG.badges], ['Tytuły', CFG.titles]] });
+
+/* ======================= RANKINGI ======================= */
+async function rankings(v) {
+  const { rows } = await fetchUsers('');
+  const top = (arr, key, fmt) => '<div class="ax-list">' + (arr.length ? arr.slice(0, 10).map((u, i) => '<div class="ax-li"><span class="ax-rank r' + (i + 1) + '">' + (i + 1) + '</span><div><b>' + esc(u.username) + '</b></div><span class="r"><b>' + fmt(u) + '</b></span></div>').join('') : '<p class="ax-empty">Brak danych.</p>') + '</div>';
+  const by = f => [...rows].sort((a, b) => f(b) - f(a));
+  const wr = u => Number(u.games_played) >= 5 ? Number(u.wins) / Number(u.games_played) : -1;
+  v.innerHTML = (rows.length >= USER_LIMIT ? '<div class="ax-warn">Rankingi liczone z pierwszych ' + USER_LIMIT + ' kont zwróconych przez bazę.</div>' : '') +
+    '<div class="ax-grid g3">' +
+    '<section class="ax-card">' + cardHead('SALDO', 'Najwyższe salda', 'wallet') + top(by(u => Number(u.balance || 0)), 'balance', u => fmtN(u.balance) + ' PLN') + '</section>' +
+    '<section class="ax-card">' + cardHead('GRY', 'Najwięcej rozegranych gier', 'games') + top(by(u => Number(u.games_played || 0)), 'games_played', u => fmtN(u.games_played)) + '</section>' +
+    '<section class="ax-card">' + cardHead('WYGRANE', 'Najwięcej wygranych', 'rank') + top(by(u => Number(u.wins || 0)), 'wins', u => fmtN(u.wins)) + '</section>' +
+    '<section class="ax-card">' + cardHead('SKUTECZNOŚĆ', 'Współczynnik wygranych (min. 5 gier)', 'rank') + top(by(wr).filter(u => wr(u) >= 0), 'wr', u => Math.round(wr(u) * 100) + '%') + '</section>' +
+    '</div>';
+}
+
+/* ======================= ZGŁOSZENIA ======================= */
+async function reports(v) {
+  const { data, error } = await sb.from('reports').select('*,profiles(username),report_messages(*)').order('created_at', { ascending: false }).limit(100);
+  if (error) throw error;
+  const open = data.filter(r => r.status === 'new' || r.status === 'in_progress').length;
+  v.innerHTML = '<div class="ax-chips"><span class="ax-chip">Wszystkie: <b>' + data.length + '</b></span><span class="ax-chip">Otwarte: <b>' + open + '</b></span><span class="ax-chip">Rozwiązane: <b>' + data.filter(r => r.status === 'resolved').length + '</b></span></div>' +
+    '<div class="ax-toolbar"><label class="ax-f grow">⌕ Szukaj zgłoszenia<input id="reportSearch" placeholder="Numer, nick lub tytuł…"></label><label class="ax-f">Filtr statusu<select id="reportFilter"><option value="all">Wszystkie statusy</option><option value="new">Nowe</option><option value="in_progress">W trakcie</option><option value="resolved">Rozwiązane</option><option value="rejected">Odrzucone</option></select></label><span class="ax-chip" id="reportCount"></span></div><div id="reportList">' +
+    (data.length ? data.map(r => {
+      const msgs = [...(r.report_messages || [])].sort((a, b) => a.id - b.id).map(m => '<div class="ax-msg ' + (m.is_admin ? 'adm' : '') + '"><b>' + (m.is_admin ? 'Admin' : 'Gracz') + ':</b> ' + esc(m.body) + '</div>').join('');
+      const claim = r.status === 'new' ? '<button class="ax-btn sm" data-claim="' + r.id + '">Przejmij · W TRAKCIE</button>' : '';
+      return '<article class="ax-card ax-ticket" data-ticket="' + r.id + '"><div class="ax-th"><div><span class="ax-badge s-' + esc(r.status) + '">' + esc(STL[r.status] || r.status) + '</span> <b>#' + r.id + ' ' + esc(r.title) + '</b><div class="mut" style="font-size:13px;margin-top:4px">' + esc(r.profiles && r.profiles.username) + ' · ' + esc(r.category) + ' · ' + esc(r.priority) + ' · ' + fdate(r.created_at) + '</div></div>' + claim + '</div>' +
+        '<div class="ax-msg">' + esc(r.description) + '</div><div>' + msgs + '</div>' +
+        '<label class="ax-f" style="margin-top:10px">Odpowiedź do gracza<textarea data-reply="' + r.id + '" placeholder="Napisz odpowiedź… (nie musisz zmieniać statusu osobno)" maxlength="2000"></textarea></label><button class="ax-btn sm" data-send="' + r.id + '">Wyślij odpowiedź</button>' +
+        '<div class="ax-tact"><span class="mut">Zmień status:</span>' + Object.entries(STL).map(([k, l]) => '<button class="ax-btn ghost sm" data-status="' + r.id + '|' + k + '"' + (r.status === k ? ' disabled' : '') + '>' + l + '</button>').join('') + '<button class="ax-btn danger sm" data-delete="' + r.id + '" style="margin-left:auto">Usuń zgłoszenie</button></div>' +
+        '<div class="ax-tact ax-dis"><span class="mut">Notatka wewnętrzna – nieaktywna (wymaga tabeli admin_notes)</span></div></article>';
+    }).join('') : '<div class="ax-card"><p class="ax-empty">Brak zgłoszeń.</p></div>') + '</div>';
+  const filt = () => {
+    const q = (qs('#reportSearch', v).value || '').trim().toLowerCase(), st = qs('#reportFilter', v).value || 'all'; let shown = 0;
+    qa('[data-ticket]', v).forEach(card => {
+      const row = data.find(r => String(r.id) === card.dataset.ticket);
+      const hay = [row && row.id, row && row.title, row && row.description, row && row.profiles && row.profiles.username].join(' ').toLowerCase();
+      const ok = (st === 'all' || (row && row.status === st)) && (!q || hay.includes(q)); card.hidden = !ok; if (ok) shown++;
+    });
+    qs('#reportCount', v).textContent = shown + ' / ' + data.length + ' zgłoszeń';
+  };
+  qs('#reportSearch', v).oninput = filt; qs('#reportFilter', v).onchange = filt; filt();
+  const reload = () => reports(v);
+  const run = (b, fn, ok) => busy(b, async () => { try { await fn(); toast(ok); await reload(); } catch (x) { toast(errMsg(x), 1); } });
+  qa('[data-claim]', v).forEach(b => b.onclick = () => run(b, () => rpc('admin_set_report', { p_id: +b.dataset.claim, p_status: 'in_progress', p_reply: null }), 'Zgłoszenie przejęte. Status: W TRAKCIE.'));
+  qa('[data-send]', v).forEach(b => b.onclick = () => {
+    const id = +b.dataset.send, reply = qs('[data-reply="' + id + '"]', v).value.trim();
+    if (!reply) return toast('Wpisz treść odpowiedzi.', 1);
+    const t = data.find(x => x.id === id), next = t && t.status === 'new' ? 'in_progress' : (t ? t.status : 'in_progress');
+    run(b, () => rpc('admin_set_report', { p_id: id, p_status: next, p_reply: reply }), 'Odpowiedź wysłana.');
+  });
+  qa('[data-status]', v).forEach(b => b.onclick = () => { const [id, st] = b.dataset.status.split('|'); run(b, () => rpc('admin_set_report', { p_id: +id, p_status: st, p_reply: null }), 'Status zgłoszenia zmieniony.'); });
+  qa('[data-delete]', v).forEach(b => b.onclick = async () => {
+    const id = +b.dataset.delete;
+    if (!await ask('Usunąć zgłoszenie?', 'Zgłoszenie #' + id + ' zostanie usunięte wraz z całą rozmową.', { danger: true, ok: 'Usuń' })) return;
+    run(b, () => rpc('admin_delete_report', { p_id: id }), 'Zgłoszenie usunięte.');
+  });
+}
+
+/* ======================= MODERACJA ======================= */
+async function moderation(v) {
+  const [U, L] = await Promise.all([fetchUsers(''), sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(300)]);
+  const banned = U.rows.filter(u => u.banned);
+  const pen = L.error ? null : (L.data || []).filter(l => /ban|mute|warn|kick/i.test(l.action || '')).slice(0, 30);
+  v.innerHTML =
+    '<div class="ax-grid">' + statCard('mod', 'Zablokowani', banned.length, 'Aktywne blokady', { i: 0 }) + statCard('log', 'Kary w dzienniku', pen ? pen.length : null, 'Ostatnie wpisy (ban/odban)', { i: 1 }) + '</div>' +
+    '<section class="ax-card" style="margin-bottom:16px">' + cardHead('BLOKADY', 'Zbanowani użytkownicy', 'mod') + (banned.length ? table(['Gracz', 'Powód', 'Saldo', 'Akcje'], banned.map(u => ({ c: [userCell(u), esc(u.ban_reason || '—'), fmtN(u.balance), '<div class="ax-act"><button class="ax-btn sm" data-unban="' + esc(u.id) + '">Odblokuj</button><button class="ax-btn ghost sm" data-open="' + esc(u.id) + '">Profil</button></div>'] }))) : '<p class="ax-empty">Brak zablokowanych użytkowników.</p>') + '</section>' +
+    '<section class="ax-card" style="margin-bottom:16px">' + cardHead('HISTORIA', 'Historia kar i działań moderatorów', 'log') + (pen ? (pen.length ? table(['Data', 'Akcja', 'Cel', 'Szczegóły'], pen.map(l => ({ c: [fdate(l.created_at), esc(l.action), esc(l.target_type) + ' ' + esc(short(l.target_id, 12)), '<small class="mut">' + esc(short(JSON.stringify(l.details), 120)) + '</small>'] }))) : '<p class="ax-empty">Brak wpisów kar.</p>') : '<p class="ax-empty">Dziennik niedostępny.</p>') + '</section>' +
+    '<div class="ax-grid g2">' + notReady('Wyciszanie i ostrzeżenia', 'Wyciszanie (mute) i ostrzeżenia nie mają jeszcze backendu.', ['Tabela kar / kolumna muted_until', 'Funkcje admin_mute_user, admin_warn_user']) + notReady('Notatki administracyjne', 'Notatki o graczach nie są jeszcze zapisywane.', ['Tabela admin_notes z RLS tylko dla adminów', 'Funkcja admin_add_note']) + '</div>' +
+    '<p class="mut" style="font-size:13px">Zgłoszenia graczy obsłużysz w zakładce „Raporty”.</p>';
+  animateNums(v);
+  qa('[data-unban]', v).forEach(b => b.onclick = async () => {
+    if (!await ask('Odblokować konto?', 'Gracz odzyska dostęp do platformy.', { ok: 'Odblokuj' })) return;
+    busy(b, async () => {
+      try { await rpc('admin_ban_user', { p_user: b.dataset.unban, p_banned: false, p_reason: null }).catch(x => { if (isMissingFn(x)) return rpc('admin_set_banned', { p_user: b.dataset.unban, p_banned: false }); throw x; }); toast('Konto odblokowane.'); await moderation(v); }
+      catch (x) { toast(dbErr(x), 1); }
+    });
+  });
+  qa('[data-open]', v).forEach(b => b.onclick = () => manage(U.rows.find(u => u.id === b.dataset.open), () => moderation(v)));
+}
+
+/* ======================= POWIADOMIENIA (NOWOŚCI) ======================= */
+async function notify(v) {
+  const { data, error } = await sb.from('news').select('*').order('id', { ascending: false }).limit(50);
+  if (error) throw error;
+  v.innerHTML =
+    '<div class="ax-grid g2"><section class="ax-card">' + cardHead('AKTUALIZACJE', 'Dodaj nowość', 'bell', 'Gracze zobaczą ją raz w oknie „Co nowego” po wejściu na stronę.') +
+    '<label class="ax-f" style="margin-bottom:10px">Emoji<input id="nEmoji" value="✨" maxlength="4"></label><label class="ax-f" style="margin-bottom:10px">Tytuł<input id="nTitle" maxlength="80" placeholder="np. Nowa gra: Plinko"></label><label class="ax-f" style="margin-bottom:12px">Opis<textarea id="nBody" maxlength="400" placeholder="Co się zmieniło?"></textarea></label><button class="ax-btn" id="nAdd">Opublikuj</button></section>' +
+    notReady('Powiadomienia indywidualne i push', 'Wysyłanie wiadomości do pojedynczych graczy lub grup nie ma jeszcze backendu.', ['Tabela notifications (user_id, title, body, read_at)', 'Funkcja admin_notify(p_user, p_title, p_body)']) + '</div>' +
+    '<section class="ax-card">' + cardHead('ARCHIWUM', 'Opublikowane nowości', 'log') + (data.length ? table(['Data', 'Wpis', ''], data.map(n => ({ c: [fdate(n.created_at), esc(n.emoji) + ' <b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small>', '<button class="ax-btn danger sm" data-del="' + n.id + '">Usuń</button>'] }))) : '<p class="ax-empty">Brak wpisów.</p>') + '</section>';
+  qs('#nAdd', v).onclick = e => {
+    const title = qs('#nTitle', v).value.trim();
+    if (title.length < 2) return toast('Podaj tytuł.', 1);
+    busy(e.currentTarget, async () => { try { await rpc('admin_news_add', { p_emoji: qs('#nEmoji', v).value.trim(), p_title: title, p_body: qs('#nBody', v).value.trim() }); toast('Nowość opublikowana.'); await notify(v); } catch (x) { toast(errMsg(x), 1); } });
+  };
+  qa('[data-del]', v).forEach(b => b.onclick = async () => {
+    if (!await ask('Usunąć wpis?', 'Nowość zniknie z archiwum.', { danger: true, ok: 'Usuń' })) return;
+    busy(b, async () => { try { await rpc('admin_news_delete', { p_id: +b.dataset.del }); toast('Usunięto.'); await notify(v); } catch (x) { toast(errMsg(x), 1); } });
+  });
+}
+
+/* ======================= USTAWIENIA PLATFORMY ======================= */
+async function settings(v) {
+  const { data, error } = await sb.from('app_settings').select('value').eq('key', 'maintenance').single();
+  if (error) throw error;
+  let on = !!data.value;
+  const draw = () => {
+    v.innerHTML = '<div class="ax-grid g2"><section class="ax-card">' + cardHead('SYSTEM', 'Przerwa techniczna', 'cog') +
+      '<p>Status: <span class="ax-badge ' + (on ? 'ban' : 'ok') + '">' + (on ? 'WŁĄCZONA' : 'WYŁĄCZONA') + '</span></p>' +
+      '<p class="mut">Po włączeniu wszyscy gracze od razu zobaczą ekran ładowania z napisem „Przerwa techniczna” i nie wejdą do gry. Administratorzy nie są blokowani.</p>' +
+      '<button class="ax-btn ' + (on ? '' : 'danger') + '" id="maintBtn">' + (on ? 'Wyłącz przerwę techniczną' : 'Włącz przerwę techniczną') + '</button></section>' +
+      '<section class="ax-card">' + cardHead('INFORMACJE', 'Konfiguracja panelu', 'dash') + '<div class="ax-list">' +
+        [['Zalogowany administrator', esc(adminName)], ['Autoryzacja', 'Supabase Auth + RLS + funkcje admin_*'], ['Dostęp do panelu', 'Weryfikowany po roli w profiles'], ['Sekrety w froncie', 'Brak – wyłącznie klucz publiczny']].map(r => '<div class="ax-li"><div><small>' + r[0] + '</small><b style="white-space:normal">' + r[1] + '</b></div></div>').join('') + '</div></section></div>';
+    qs('#maintBtn', v).onclick = async e => {
+      const next = !on;
+      if (next && !await ask('Włączyć przerwę techniczną?', 'Wszyscy gracze zostaną wyrzuceni na ekran ładowania.', { danger: true, ok: 'Włącz przerwę' })) return;
+      await busy(e.currentTarget, async () => {
+        try { await rpc('admin_set_maintenance', { p_on: next }); on = next; toast(on ? 'Przerwa techniczna WŁĄCZONA.' : 'Przerwa techniczna wyłączona.'); } catch (x) { toast(errMsg(x), 1); }
+      });
+      draw();
+    };
+  };
+  draw();
+}
+
+/* ======================= LOGI ======================= */
+async function logs(v) {
+  const { data, error } = await sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(300);
+  if (error) throw error;
+  let pg = 0; const per = 20;
+  v.innerHTML = '<div class="ax-toolbar"><label class="ax-f grow">⌕ Filtruj (akcja, cel, szczegóły)<input id="lq" placeholder="np. balance, ban…"></label><span class="ax-chip" id="lc"></span></div><section class="ax-card"><div id="ll"></div></section>';
+  const draw = () => {
+    const q = qs('#lq', v).value.trim().toLowerCase();
+    const list = data.filter(l => !q || [l.action, l.target_type, l.target_id, JSON.stringify(l.details)].join(' ').toLowerCase().includes(q));
+    const pages = Math.max(1, Math.ceil(list.length / per)); if (pg >= pages) pg = pages - 1;
+    qs('#lc', v).textContent = list.length + ' / ' + data.length + ' wpisów';
+    qs('#ll', v).innerHTML = list.length ? table(['Data', 'Akcja', 'Cel', 'Szczegóły'], list.slice(pg * per, pg * per + per).map(l => ({ c: [fdate(l.created_at), '<span class="ax-badge">' + esc(l.action) + '</span>', esc(l.target_type) + ' ' + esc(l.target_id), '<small class="mut" title="' + esc(JSON.stringify(l.details)) + '">' + esc(short(JSON.stringify(l.details), 140)) + '</small>'] }))) + pager(list.length, pg, per) : '<p class="ax-empty">Brak wpisów.</p>';
+    wirePager(qs('#ll', v), p => { pg = p; draw(); });
+  };
+  qs('#lq', v).oninput = () => { pg = 0; draw(); };
+  draw();
+}
+
+/* ======================= NAWIGACJA I POWŁOKA ======================= */
+const NAV = [
+  ['Przegląd', [['dash', 'dash', 'Dashboard'], ['traffic', 'traffic', 'Ruch strony']]],
+  ['Społeczność', [['users', 'users', 'Użytkownicy'], ['duels', 'games', 'Pojedynki'], ['rankings', 'rank', 'Rankingi'], ['reports', 'report', 'Raporty'], ['moderation', 'mod', 'Moderacja']]],
+  ['Ekonomia', [['economy', 'econ', 'Ekonomia'], ['vip', 'vip', 'VIP'], ['shop', 'shop', 'Sklep'], ['inventory', 'inv', 'Ekwipunek'], ['badges', 'badge', 'Odznaki']]],
+  ['System', [['notify', 'bell', 'Powiadomienia'], ['settings', 'cog', 'Ustawienia platformy'], ['logs', 'log', 'Logi administratorów']]]
 ];
-const views = () => Object.assign({ center, stats, visits, users, games, rooms, economy, suspects, reports, news, announcement, maintenance, logs }, (window.AstraPro && window.AstraPro.tabs) || {});
+const PAGES = {
+  dash: ['Dashboard', 'PRZEGLĄD', dash], traffic: ['Ruch strony', 'PRZEGLĄD', traffic], users: ['Użytkownicy', 'SPOŁECZNOŚĆ', users], duels: ['Pojedynki', 'SPOŁECZNOŚĆ', duels],
+  rankings: ['Rankingi', 'SPOŁECZNOŚĆ', rankings], reports: ['Raporty', 'SPOŁECZNOŚĆ', reports], moderation: ['Moderacja', 'SPOŁECZNOŚĆ', moderation],
+  economy: ['Ekonomia', 'EKONOMIA', economy], vip: ['VIP', 'EKONOMIA', vip], shop: ['Sklep', 'EKONOMIA', shop], inventory: ['Ekwipunek', 'EKONOMIA', inventory], badges: ['Odznaki', 'EKONOMIA', badges],
+  notify: ['Powiadomienia', 'SYSTEM', notify], settings: ['Ustawienia platformy', 'SYSTEM', settings], logs: ['Logi administratorów', 'SYSTEM', logs]
+};
+const store = { get() { try { return localStorage.getItem('axCollapsed') === '1'; } catch (_) { return false; } }, set(b) { try { localStorage.setItem('axCollapsed', b ? '1' : '0'); } catch (_) { /* brak dostępu do storage */ } } };
+
+function shell() {
+  app.innerHTML =
+    '<div class="ax' + (store.get() ? ' ax-collapsed' : '') + '" id="ax">' +
+      '<aside class="ax-side" id="axSide"><div class="ax-brand"><span class="ax-logo">A</span><div class="ax-brand-t"><b>ASTRA</b><small>CONTROL CENTER</small></div></div>' +
+      '<nav class="ax-nav" aria-label="Nawigacja administratora">' + NAV.map(g => '<div class="ax-grp">' + g[0] + '</div>' + g[1].map(i => '<button data-t="' + i[0] + '" title="' + i[2] + '">' + ICON(i[1]) + '<span>' + i[2] + '</span></button>').join('')).join('') + '</nav>' +
+      '<div class="ax-side-foot"><div class="ax-me"><span class="ax-av">' + esc((adminName || 'A').charAt(0).toUpperCase()) + '</span><div><b>' + esc(adminName) + '</b><small>Administrator</small></div></div><button class="ax-ico-btn" id="axCollapse" title="Zwiń / rozwiń menu" aria-label="Zwiń menu">«</button></div></aside>' +
+      '<div class="ax-backdrop" id="axBack"></div>' +
+      '<div class="ax-main"><header class="ax-top"><button class="ax-ico-btn ax-burger" id="axBurger" aria-label="Otwórz menu">☰</button><div class="ax-title"><span class="ax-kicker" id="axCrumb"></span><h1 id="axTitle"></h1></div>' +
+      '<div class="ax-top-r"><label class="ax-gsearch">⌕<input id="axGS" placeholder="Szukaj gracza (Enter)" autocomplete="off"></label><span class="ax-live"><i></i> SYSTEM ONLINE</span><button class="ax-btn ghost sm" id="axRefresh">↻ Odśwież</button></div></header>' +
+      '<main id="view" class="ax-view"></main></div></div>';
+  const root = qs('#ax');
+  qa('.ax-nav button', root).forEach(b => b.onclick = () => go(b.dataset.t));
+  qs('#axCollapse', root).onclick = () => { const c = root.classList.toggle('ax-collapsed'); store.set(c); };
+  qs('#axBurger', root).onclick = () => root.classList.add('open');
+  qs('#axBack', root).onclick = () => root.classList.remove('open');
+  qs('#axRefresh', root).onclick = () => go(tab);
+  qs('#axGS', root).onkeydown = e => { if (e.key === 'Enter') { pendingQ = e.target.value.trim(); e.target.value = ''; go('users'); } };
+  // delegowane skróty [data-go] z kart i szybkich akcji
+  root.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g && root.contains(g)) go(g.dataset.go); });
+}
+
+function go(t) {
+  if (!PAGES[t]) t = 'dash';
+  tab = t;
+  const root = qs('#ax'); if (!root) return;
+  root.classList.remove('open');
+  qa('.ax-nav button', root).forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  qs('#axTitle', root).textContent = PAGES[t][0]; qs('#axCrumb', root).textContent = PAGES[t][1];
+  const old = qs('#view', root), v = document.createElement('main');
+  v.id = 'view'; v.className = 'ax-view ax-enter'; v.innerHTML = skeleton();
+  old.replaceWith(v);
+  const my = ++nav, rf = qs('#axRefresh', root);
+  rf.disabled = true; rf.textContent = '↻ Odświeżanie…';
+  Promise.resolve().then(() => PAGES[t][2](v))
+    .catch(x => { if (my === nav) { v.innerHTML = errBox(dbErr(x)); toast(dbErr(x), 1); } })
+    .finally(() => { if (my === nav) { rf.disabled = false; rf.textContent = '↻ Odśwież'; } });
+}
 
 async function boot() {
   if (!need()) return;
   injectCss();
-  if (window.AstraPro && !TABDEF.some(t => t[0] === 'tools')) TABDEF.push(...window.AstraPro.nav);
   const { data } = await sb.auth.getSession();
   me = data.session && data.session.user;
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && !me) location.reload(); if (ev === 'SIGNED_OUT') { me = null; AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show('login'); } });
@@ -131,806 +977,10 @@ async function boot() {
   const { data: p } = await sb.from('profiles').select('role,banned,username').eq('id', me.id).single();
   if (p && p.banned) { AstraAuth.ban(); return; }
   AstraAuth.watch(me.id);
-  if (!p || p.role !== 'admin' || p.banned) { app.innerHTML = '<div class="card narrow center"><h2>Brak dostępu</h2><p class="mut">To konto nie ma uprawnień administratora.</p></div>'; return; }
-  app.innerHTML = '<section class="admin-hero"><div class="admin-hero-copy"><span class="admin-kicker">ASTRA CONTROL CENTER</span><h1>Panel administratora</h1><p>Centrum zarządzania społecznością, grami i bezpieczeństwem. Zalogowany: <b>' + esc(p.username) + '</b></p></div><div class="admin-hero-actions"><span class="admin-live"><i></i> SYSTEM ONLINE</span><button class="btn ghost sm" id="adminCmd">⌘ Szukaj (Ctrl+K)</button><button class="btn ghost sm" id="adminRefresh">↻ Odśwież widok</button></div></section><nav class="tabs admin-tabs" id="tb" aria-label="Nawigacja administratora"></nav><div id="view" class="admin-view"></div>';
-  $('#tb').innerHTML = TABDEF.map(t => '<button data-t="' + t[0] + '"><span class="admin-tab-icon">' + t[1] + '</span><span>' + t[2] + '</span></button>').join('');
-  $('#tb').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.t));
-  $('#adminRefresh').onclick = () => go(tab);
-  $('#adminCmd').onclick = palette;
-  document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
-    if (e.altKey && /^[1-9]$/.test(e.key)) { const t = TABDEF[Number(e.key) - 1]; if (t) { e.preventDefault(); go(t[0]); } }
-  });
-  if (window.AstraPro) window.AstraPro.init({ go: t => go(t), tab: () => tab, me });
-  const h = location.hash.slice(1);
-  if (h && views()[h]) tab = h;
+  if (!p || p.role !== 'admin' || p.banned) { app.innerHTML = '<div class="ax"><div class="ax-card ax-denied"><h2>Brak dostępu</h2><p class="mut">To konto nie ma uprawnień administratora.</p></div></div>'; return; }
+  adminName = p.username || 'Admin';
+  shell();
   go(tab);
 }
-function go(t) {
-  tab = t;
-  clearInterval(roomTimer); clearInterval(centerTimer);
-  if (window.AstraPro) window.AstraPro.stop();
-  try { history.replaceState(null, '', '#' + t); } catch (_) {}
-  $('#tb').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == t));
-  const view = $('#view');
-  view.classList.remove('admin-view-enter'); void view.offsetWidth; view.classList.add('admin-view-enter');
-  const refresh = $('#adminRefresh');
-  if (refresh) { refresh.disabled = true; refresh.textContent = '↻ Odświeżanie…'; }
-  Promise.resolve(views()[t]())
-    .catch(x => toast(dbErr(x), 1))
-    .finally(() => { if (refresh) { refresh.disabled = false; refresh.textContent = '↻ Odśwież widok'; } });
-}
-// wyszukiwarka globalna: zakładki + gracze
-function palette() {
-  const box = openModal('<div class="ap-cmd"><input id="cmdQ" placeholder="Szukaj zakładki lub gracza (nick / e-mail / ID)…" autocomplete="off"><div class="ap-cmd-list" id="cmdList"></div></div>');
-  const list = $('#cmdList'); let items = [], idx = 0;
-  const draw = () => {
-    list.innerHTML = items.map((it, i) => '<button class="ap-cmd-item ' + (i === idx ? 'on' : '') + '" data-i="' + i + '"><span>' + it.label + '</span><small class="mut">' + it.hint + '</small></button>').join('') || '<p class="mut">Brak wyników.</p>';
-    list.querySelectorAll('[data-i]').forEach(b => b.onclick = () => run(items[+b.dataset.i]));
-  };
-  const run = it => { if (!it) return; closeModal(); it.run(); };
-  const tabsFor = q => TABDEF.filter(t => !q || t[2].toLowerCase().includes(q.toLowerCase())).map(t => ({ label: t[1] + ' ' + t[2], hint: 'Zakładka', run: () => go(t[0]) }));
-  const search = debounce(async q => {
-    items = tabsFor(q); idx = 0; draw();
-    if (q.length < 2) return;
-    try {
-      const rows = await rpc('admin_find_users', { p_query: q, p_limit: 8 }) || [];
-      items = items.concat(rows.map(u => ({ label: '♙ ' + esc(u.username), hint: esc(u.email || u.id.slice(0, 8)), run: () => { go('users'); const i = $('#q'); if (i) { i.value = u.username; i.dispatchEvent(new Event('input')); } } })));
-      draw();
-    } catch (_) {}
-  }, 250);
-  $('#cmdQ').oninput = e => search(e.target.value.trim());
-  $('#cmdQ').onkeydown = e => {
-    if (e.key === 'ArrowDown') { idx = Math.min(items.length - 1, idx + 1); draw(); e.preventDefault(); }
-    else if (e.key === 'ArrowUp') { idx = Math.max(0, idx - 1); draw(); e.preventDefault(); }
-    else if (e.key === 'Enter') run(items[idx]);
-  };
-  items = tabsFor(''); draw(); $('#cmdQ').focus();
-}
-function wireJumps(root) {
-  root.querySelectorAll('[data-jump]').forEach(b => b.onclick = () => go(b.dataset.jump));
-  root.querySelectorAll('[data-find]').forEach(b => b.onclick = () => {
-    go('users'); const q = $('#q');
-    if (q) { q.value = b.dataset.find; q.dispatchEvent(new Event('input')); }
-  });
-}
-const kpi = (icon, label, value, sub, jump, tone) =>
-  '<' + (jump ? 'button' : 'div') + ' class="ap-kpi ' + (tone || '') + '"' + (jump ? ' data-jump="' + jump + '"' : '') + '><span>' + icon + ' ' + esc(label) + '</span><strong>' + value + '</strong><small>' + sub + '</small></' + (jump ? 'button' : 'div') + '>';
-const bars = (rows, getV, getL) => {
-  const max = Math.max(1, ...rows.map(r => Number(getV(r)) || 0));
-  return '<div class="ap-bars">' + rows.map(r => { const v = Number(getV(r)) || 0;
-    return '<div class="ap-col" title="' + esc(getL(r)) + ': ' + v + '"><b>' + v + '</b><i style="height:' + Math.max(v ? 3 : 1, v / max * 100) + '%"></i><small>' + esc(getL(r)) + '</small></div>'; }).join('') + '</div>';
-};
-const hbars = (rows, getL, getV) => {
-  const max = Math.max(1, ...rows.map(r => Math.abs(Number(getV(r)) || 0)));
-  return rows.map(r => '<div class="ap-hbar"><span>' + esc(getL(r)) + '</span><div><i style="width:' + Math.max(2, Math.abs(Number(getV(r))) / max * 100) + '%"></i></div><b>' + fmtN(getV(r)) + '</b></div>').join('');
-};
-const rank = (rows, unit, withFind) => rows.length
-  ? '<ul class="ap-rank">' + rows.map((r, i) => '<li><span class="n">' + (i + 1) + '.</span><b style="flex:1">' + esc(r.u) + '</b><span>' + unit(r) + '</span>' + (withFind ? '<button class="btn sm ghost" data-find="' + esc(r.u) + '">Znajdź</button>' : '') + '</li>').join('') + '</ul>'
-  : '<p class="mut">Brak danych.</p>';
-
-// ---------- CENTRUM ----------
-async function center() {
-  const o = await rpc('admin_plus_overview');
-  const c = o.casino_24h || {};
-  const alerts = [];
-  if (o.rooms_stuck > 0) alerts.push('<div class="ap-alert danger"><span>⚠ Zawieszone pokoje: <b>' + o.rooms_stuck + '</b></span><button class="btn sm" data-jump="rooms">Zobacz pokoje</button></div>');
-  if (o.reports_new > 0) alerts.push('<div class="ap-alert"><span>✉ Nowe zgłoszenia bez odpowiedzi: <b>' + o.reports_new + '</b></span><button class="btn sm" data-jump="reports">Obsłuż</button></div>');
-  if (!alerts.length) alerts.push('<div class="ap-alert ok">✔ Wszystko w porządku — brak zawieszonych pokoi i nowych zgłoszeń.</div>');
-  $('#view').innerHTML =
-    '<div class="ap-toolbar"><label class="ap-check"><input type="checkbox" id="cAuto"' + (centerAuto ? ' checked' : '') + '> Auto-odświeżanie (30 s)</label></div>' +
-    '<div class="ap-alerts">' + alerts.join('') + '</div><div class="ap-grid">' +
-      kpi('♙', 'Użytkownicy', fmtN(o.users), '+' + fmtN(o.new_24h) + ' / 24 h · +' + fmtN(o.new_7d) + ' / 7 dni', 'users') +
-      kpi('💰', 'Suma sald', fmtN(o.balance_sum), 'Średnio ' + fmtN(o.balance_avg) + ' na konto', 'economy') +
-      kpi('⚔', 'Gry zakończone', fmtN(o.games_total), fmtN(o.games_24h) + ' w ostatnich 24 h', 'games') +
-      kpi('▣', 'Pokoje', fmtN(o.rooms_active) + ' / ' + fmtN(o.rooms_waiting), 'W grze / oczekujące', 'rooms', o.rooms_stuck > 0 ? 'danger' : '') +
-      kpi('🎰', 'Kasyno 24 h', fmtN(c.rounds), 'Wynik graczy: ' + sgn(c.profit), 'economy', Number(c.profit) > 0 ? 'warn' : 'good') +
-      kpi('✉', 'Otwarte zgłoszenia', fmtN(o.reports_open), fmtN(o.reports_new) + ' nowych', 'reports', o.reports_new > 0 ? 'warn' : '') +
-      kpi('✦', 'VIP', fmtN(o.vip), fmtN(o.admins) + ' adminów', 'users') +
-      kpi('⛔', 'Zablokowani', fmtN(o.banned), 'Konta z blokadą', 'users') +
-    '</div><div class="ap-grid two">' +
-      '<section class="ap-sec"><h3>Rejestracje</h3><p class="mut">Ostatnie 14 dni</p>' + bars(o.signups || [], r => r.n, r => r.d.slice(5)) + '</section>' +
-      '<section class="ap-sec"><h3>Gry dziennie</h3><p class="mut">Utworzone pokoje (bez anulowanych)</p>' + bars(o.daily || [], r => r.games, r => r.d.slice(5)) + '</section>' +
-      '<section class="ap-sec"><h3>Aktywni gracze dziennie</h3><p class="mut">Unikalni gracze w grach</p>' + bars(o.daily || [], r => r.players, r => r.d.slice(5)) + '</section>' +
-    '</div>';
-  wireJumps($('#view'));
-  // Odświeżaj tylko, gdy Centrum jest faktycznie na ekranie (admin-content.js może podmienić widok bez wywołania go()).
-  const startAuto = () => {
-    clearInterval(centerTimer);
-    if (!centerAuto) return;
-    centerTimer = setInterval(() => {
-      if (tab !== 'center' || !document.getElementById('cAuto')) return clearInterval(centerTimer);
-      center().catch(() => {});
-    }, 30000);
-  };
-  $('#cAuto').onchange = e => { centerAuto = e.target.checked; startAuto(); };
-  startAuto();
-}
-
-// ---------- PRZEGLĄD ----------
-async function stats() {
-  const s = await rpc('admin_stats');
-  const metrics = [
-    ['♙', 'Użytkownicy', s.users, 'Konta w systemie', 'users'],
-    ['⚔', 'Rozegrane gry', s.games, 'Łączna liczba pojedynków', 'games'],
-    ['◉', 'Aktywni 24 h', s.active_users_24h, 'Aktywność społeczności', 'users'],
-    ['✉', 'Otwarte zgłoszenia', s.open_reports, 'Wymagają uwagi', 'reports']
-  ];
-  const types = Object.entries(s.by_type || {}).sort((a, b) => b[1] - a[1]);
-  const max = Math.max(1, ...types.map(x => Number(x[1]) || 0));
-  $('#view').innerHTML = '<div class="admin-metrics">' + metrics.map((m, i) =>
-    '<button class="metric-card metric-' + i + '" data-jump="' + m[4] + '"><span class="metric-icon">' + m[0] + '</span><span class="metric-label">' + m[1] + '</span><strong>' + Number(m[2] || 0).toLocaleString('pl-PL') + '</strong><small>' + m[3] + '</small><span class="metric-arrow">Otwórz →</span></button>'
-  ).join('') + '</div><div class="admin-dashboard-grid"><section class="card admin-panel-card"><div class="panel-heading"><div><span class="admin-kicker">ANALITYKA</span><h3>Gry według typu</h3></div><span class="panel-icon">▥</span></div>' +
-  (types.length ? '<div class="type-bars">' + types.map(([k, n]) => '<div class="type-bar-row"><div><span>' + esc(k) + '</span><b>' + Number(n).toLocaleString('pl-PL') + '</b></div><div class="type-track"><i style="width:' + Math.max(3, Number(n) / max * 100) + '%"></i></div></div>').join('') + '</div>' : '<p class="mut">Brak danych do wyświetlenia.</p>') +
-  '</section><section class="card admin-panel-card admin-shortcuts"><div class="panel-heading"><div><span class="admin-kicker">SZYBKIE AKCJE</span><h3>Centrum operacyjne</h3></div><span class="panel-icon">✦</span></div><button data-jump="reports">✉ <span><b>Obsłuż zgłoszenia</b><small>Odpowiedz graczom i zmień statusy</small></span><i>→</i></button><button data-jump="users">♙ <span><b>Zarządzaj użytkownikami</b><small>Saldo, VIP, blokady, nicki i role</small></span><i>→</i></button><button data-jump="rooms">▣ <span><b>Pokoje</b><small>Zawieszone pokoje i zwroty stawek</small></span><i>→</i></button><button data-jump="logs">📜 <span><b>Sprawdź dziennik</b><small>Historia działań administratorów</small></span><i>→</i></button></section></div>';
-  wireJumps($('#view'));
-}
-
-// ---------- ANALITYKA RUCHU STRONY ----------
-async function visits() {
-  const view = $('#view');
-  view.innerHTML = `
-    <div class="visit-dashboard">
-      <div class="visit-top">
-        <div><span class="admin-kicker">ASTRA ANALYTICS</span><h2>Ruch strony</h2><p class="mut">Odwiedziny i aktywność na stronie ASTRA.</p></div>
-        <span class="admin-live"><i></i> DANE Z BAZY</span>
-      </div>
-      <div class="visit-filters">
-        <button data-period="1">24 godz.</button><button data-period="7" class="active">7 dni</button><button data-period="30">30 dni</button><button data-period="90">90 dni</button>
-      </div>
-      <div class="visit-metrics">
-        <div class="card visit-metric"><span>Wizyty / sesje</span><strong id="visitTotal">—</strong><small>W wybranym okresie</small></div>
-        <div class="card visit-metric"><span>Unikalni odwiedzający</span><strong id="visitorTotal">—</strong><small>Rozpoznane przeglądarki</small></div>
-        <div class="card visit-metric"><span>Najaktywniejszy okres</span><strong id="visitPeak">—</strong><small>Najwięcej odwiedzających</small></div>
-        <div class="card visit-metric"><span>Średnio na okres</span><strong id="visitAverage">—</strong><small>Unikalni odwiedzający</small></div>
-      </div>
-      <section class="card visit-chart-card">
-        <div class="visit-chart-head"><div><span class="admin-kicker">STATYSTYKI</span><h3>Ruch w czasie</h3><p class="mut" id="visitSubtitle">Ostatnie 7 dni</p></div><span class="visit-chart-icon">⌁</span></div>
-        <div class="visit-legend"><span><i class="legend-unique"></i> Odwiedzający</span><span><i class="legend-visits"></i> Wizyty / sesje</span></div>
-        <div class="visit-chart" id="visitChart"><p class="mut">Ładowanie danych...</p></div>
-      </section>
-      <section class="card visit-details"><div class="panel-heading"><div><span class="admin-kicker">SZCZEGÓŁY</span><h3>Aktywność w poszczególnych okresach</h3></div><button class="btn sm ghost" id="visitCsv">⬇ CSV</button></div><div id="visitTable" class="tw"><p class="mut">Ładowanie...</p></div></section>
-      <p class="mut visit-note">Wizyta jest liczona maksymalnie raz na 30 minut na tej samej przeglądarce. Unikalny odwiedzający jest rozpoznawany za pomocą losowego identyfikatora zapisanego lokalnie w przeglądarce.</p>
-    </div>`;
-
-  let period = 7, lastRows = [];
-  const buttons = view.querySelectorAll('[data-period]');
-  buttons.forEach(b => b.onclick = () => {
-    if (b.disabled || period === Number(b.dataset.period)) return;
-    period = Number(b.dataset.period); loadVisits();
-  });
-  $('#visitCsv').onclick = () => dlCsv('astra-ruch-' + period + 'd.csv', ['okres', 'odwiedzajacy', 'wizyty'], lastRows.map(r => [r.bucket, Number(r.visitors), Number(r.visits)]));
-
-  async function loadVisits() {
-    buttons.forEach(b => { b.disabled = true; b.classList.toggle('active', Number(b.dataset.period) === period); });
-    $('#visitChart').innerHTML = '<p class="mut">Pobieranie statystyk...</p>';
-    try {
-      const [seriesRes, summaryRes] = await Promise.all([
-        sb.rpc('admin_visit_stats', { p_days: period }),
-        sb.rpc('admin_visit_summary', { p_days: period })
-      ]);
-      if (seriesRes.error) throw seriesRes.error;
-      if (summaryRes.error) throw summaryRes.error;
-      const rows = seriesRes.data || []; lastRows = rows;
-      const summary = (summaryRes.data || [])[0] || { total_visits: 0, unique_visitors: 0 };
-      const total = Number(summary.total_visits || 0);
-      const unique = Number(summary.unique_visitors || 0);
-      const peak = rows.reduce((a, b) => Number(b.visitors) > Number(a.visitors) ? b : a, { visitors: 0, bucket: null });
-      $('#visitTotal').textContent = fmtN(total);
-      $('#visitorTotal').textContent = fmtN(unique);
-      $('#visitAverage').textContent = rows.length ? (unique / rows.length).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) : '0';
-      $('#visitPeak').textContent = peak.bucket ? new Date(peak.bucket).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', ...(period === 1 ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit' }) }) : '—';
-      $('#visitSubtitle').textContent = period === 1 ? 'Ostatnie 24 godziny' : 'Ostatnie ' + period + ' dni';
-      const max = Math.max(1, ...rows.map(r => Math.max(Number(r.visits), Number(r.visitors))));
-      $('#visitChart').innerHTML = rows.length ? '<div class="visit-bars">' + rows.map(r => {
-        const v = Number(r.visitors), n = Number(r.visits);
-        const label = new Date(r.bucket).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', ...(period === 1 ? { hour: '2-digit' } : { day: '2-digit', month: '2-digit' }) });
-        return `<div class="visit-bar-column" title="${label}: ${v} odwiedzających, ${n} wizyt"><div class="visit-bar-values"><b>${v}</b><small>${n}</small></div><div class="visit-bar-track"><i class="visit-bar-unique" style="height:${Math.max(v ? 2 : 0, v / max * 100)}%"></i><i class="visit-bar-visits" style="height:${Math.max(n ? 2 : 0, n / max * 100)}%"></i></div><small class="visit-bar-label">${label}</small></div>`;
-      }).join('') + '</div>' : '<p class="mut">Brak danych w tym okresie.</p>';
-      $('#visitTable').innerHTML = '<table><tr><th>Okres</th><th>Odwiedzający</th><th>Wizyty / sesje</th></tr>' + [...rows].reverse().map(r => `<tr><td>${new Date(r.bucket).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', ...(period === 1 ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: 'long' }) })}</td><td><b>${fmtN(r.visitors)}</b></td><td>${fmtN(r.visits)}</td></tr>`).join('') + '</table>';
-    } catch (e) {
-      $('#visitChart').innerHTML = '<p class="lose">Nie udało się pobrać statystyk: ' + esc(errMsg(e)) + '</p>';
-      $('#visitTable').innerHTML = '';
-      toast(errMsg(e), 1);
-    } finally { buttons.forEach(b => b.disabled = false); }
-  }
-  await loadVisits();
-}
-
-// ---------- UŻYTKOWNICY ----------
-async function users() {
-  $('#view').innerHTML =
-    '<div class="admin-list-toolbar users-toolbar">' +
-      '<label>⌕ Szukaj (nick, e-mail, ID)<input id="q" placeholder="np. anna, @gmail.com…" autocomplete="off"></label>' +
-      '<label>Filtr<select id="userFilter"><option value="all">Wszyscy</option><option value="vip">Tylko VIP</option><option value="banned">Zablokowani</option><option value="admin">Administratorzy</option><option value="unverified">Niezweryfikowani</option><option value="normal">Zwykli, aktywni</option><option value="inactive">Nieaktywni 30+ dni</option><option value="rich">Saldo ≥ 100 000</option><option value="broke">Saldo &lt; 100</option></select></label>' +
-      '<label>Sortuj<select id="userSort"><option value="new">Najnowsi</option><option value="balance">Saldo ↓</option><option value="games">Liczba gier ↓</option><option value="login">Ostatnie logowanie</option><option value="name">Nick A–Z</option></select></label>' +
-      '<div class="users-tools"><span class="admin-result-count" id="userCount"></span><button class="btn sm ghost" id="bonusAll">🎁 Bonus dla wszystkich</button><button class="btn sm ghost" id="csvBtn">⬇ CSV</button></div>' +
-    '</div><div id="userSummary" class="user-summary"></div><div id="userWarn"></div><div id="bulkBar"></div><div class="card tw" id="ul"><p class="mut">Ładowanie…</p></div>';
-
-  let rows = [], legacy = false;
-  const sel = new Set();
-
-  const load = async () => {
-    const q = $('#q').value.trim();
-    try {
-      rows = await rpc('admin_find_users', { p_query: q, p_limit: 300 }) || [];
-      legacy = false;
-    } catch (x) {
-      const clean = q.replace(/[%_,()]/g, '');
-      let r = sb.from('profiles').select('*').order('created_at', { ascending: false }).limit(200);
-      if (clean) r = r.ilike('username', '%' + clean + '%');
-      const { data, error } = await r;
-      if (error) { toast(errMsg(error), 1); return; }
-      rows = data || []; legacy = true;
-    }
-    const ids = new Set(rows.map(u => u.id)); [...sel].forEach(id => { if (!ids.has(id)) sel.delete(id); });
-    $('#userWarn').innerHTML = legacy ? '<div class="adm-warn">⚠ ' + esc(MIGR) + ' Do tego czasu działa tylko część akcji (VIP, blokada, korekta salda).</div>' : '';
-    draw();
-  };
-
-  const visible = () => {
-    const mode = $('#userFilter').value, sort = $('#userSort').value;
-    const old = Date.now() - 30 * 864e5;
-    const out = rows.filter(u => mode === 'all' || (mode === 'vip' && u.vip) || (mode === 'banned' && u.banned) ||
-      (mode === 'admin' && u.role === 'admin') || (mode === 'unverified' && u.email_confirmed === false) ||
-      (mode === 'normal' && !u.vip && !u.banned && u.role !== 'admin') ||
-      (mode === 'inactive' && (!u.last_sign_in_at || new Date(u.last_sign_in_at) < old)) ||
-      (mode === 'rich' && Number(u.balance) >= 100000) || (mode === 'broke' && Number(u.balance) < 100));
-    const by = {
-      balance: (a, b) => Number(b.balance) - Number(a.balance),
-      games: (a, b) => Number(b.games_played) - Number(a.games_played),
-      login: (a, b) => new Date(b.last_sign_in_at || 0) - new Date(a.last_sign_in_at || 0),
-      name: (a, b) => String(a.username).localeCompare(String(b.username), 'pl'),
-      new: (a, b) => new Date(b.created_at) - new Date(a.created_at)
-    };
-    return out.sort(by[sort] || by.new);
-  };
-
-  const bulk = async (label, fn, ids) => {
-    ids = ids || [...sel]; if (!ids.length) return toast('Brak kont do operacji.', 1);
-    if (!confirm(label + ' — liczba kont: ' + ids.length + '. Kontynuować?')) return;
-    let ok = 0, bad = 0;
-    for (const id of ids) { try { await fn(id); ok++; } catch (_) { bad++; } }
-    toast(label + ': OK ' + ok + (bad ? ', błędy ' + bad : ''), bad ? 1 : 0);
-    sel.clear(); await load();
-  };
-  const renderBulk = () => {
-    const bar = $('#bulkBar');
-    if (!sel.size) { bar.innerHTML = ''; return; }
-    bar.innerHTML = '<div class="ap-bulk"><b>Zaznaczono: ' + sel.size + '</b>' +
-      '<button class="btn sm" data-b="vip1">✦ Nadaj VIP</button><button class="btn sm ghost" data-b="vip0">Odbierz VIP</button>' +
-      '<button class="btn sm ghost" data-b="bonus">🎁 Bonus</button><button class="btn sm danger" data-b="ban">⛔ Zablokuj</button><button class="btn sm ghost" data-b="unban">Odblokuj</button>' +
-      '<button class="btn sm ghost" data-b="csv">⬇ CSV zaznaczonych</button><button class="btn sm ghost" data-b="clear">Wyczyść</button></div>';
-    const chosen = () => rows.filter(u => sel.has(u.id));
-    bar.querySelectorAll('[data-b]').forEach(b => b.onclick = async () => {
-      const k = b.dataset.b;
-      if (k === 'clear') { sel.clear(); draw(); }
-      else if (k === 'vip1') bulk('Nadanie VIP', id => rpc('admin_set_vip', { p_user: id, p_vip: true }));
-      else if (k === 'vip0') bulk('Odebranie VIP', id => rpc('admin_set_vip', { p_user: id, p_vip: false }));
-      else if (k === 'unban') bulk('Odblokowanie', id => rpc('admin_ban_user', { p_user: id, p_banned: false, p_reason: null }), chosen().filter(u => u.banned).map(u => u.id));
-      else if (k === 'ban') {
-        const v = await ask('⛔ Blokada zaznaczonych', 'Admini i Twoje konto zostaną pominięte.', [{ id: 'why', label: 'Powód (opcjonalnie)', ph: 'np. oszustwo' }], 'Zablokuj');
-        if (v) bulk('Blokada', id => rpc('admin_ban_user', { p_user: id, p_banned: true, p_reason: v.why || null }), chosen().filter(u => !u.banned && u.role !== 'admin' && (!me || u.id !== me.id)).map(u => u.id));
-      } else if (k === 'bonus') {
-        const v = await ask('🎁 Bonus dla zaznaczonych', 'Dodaje kwotę do salda każdego zaznaczonego gracza.', [
-          { id: 'amt', label: 'Kwota (np. 500 lub -200)', ph: '500', check: s => (Number.isFinite(parseInt0(s)) && parseInt0(s) !== 0) ? '' : 'Wpisz liczbę całkowitą różną od zera.' },
-          { id: 'why', label: 'Powód', value: 'Bonus administratora', check: s => s.length >= 3 ? '' : 'Podaj powód (min. 3 znaki).' }], 'Zastosuj');
-        if (v) bulk('Zmiana salda ' + sgn(parseInt0(v.amt)), id => rpc('admin_adjust_balance', { p_user: id, p_amount: parseInt0(v.amt), p_reason: v.why }));
-      } else if (k === 'csv') exportCsv(chosen(), 'astra-zaznaczeni.csv');
-    });
-  };
-
-  const draw = () => {
-    const list = visible();
-    $('#userCount').textContent = list.length + ' / ' + rows.length + ' kont';
-    $('#userSummary').innerHTML = [
-      ['Konta', rows.length], ['VIP', rows.filter(u => u.vip).length], ['Zablokowane', rows.filter(u => u.banned).length],
-      ['Suma sald', fmtN(rows.reduce((s, u) => s + Number(u.balance || 0), 0)) + ' PLN']
-    ].map(c => '<span class="chip">' + c[0] + ': <b>' + (typeof c[1] === 'number' ? fmtN(c[1]) : c[1]) + '</b></span>').join('');
-    $('#ul').innerHTML = list.length
-      ? '<table class="users-table"><tr><th><input type="checkbox" id="selAll" aria-label="Zaznacz wszystkich"></th><th>Gracz</th><th>Rola</th><th>Saldo</th><th>Gry</th><th>W/P</th><th>Ostatnie logowanie</th><th>Status</th><th>Akcje</th></tr>' + list.map(u =>
-        '<tr data-user-row="' + esc(u.id) + '"><td><input type="checkbox" data-sel="' + esc(u.id) + '"' + (sel.has(u.id) ? ' checked' : '') + '></td><td><div class="u-cell"><span class="u-av">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b>' +
-          (u.email ? '<small>' + esc(u.email) + (u.email_confirmed === false ? ' · niepotwierdzony' : '') + '</small>' : '') + '</div></div></td>' +
-        '<td>' + (u.role === 'admin' ? '<span class="badge adm-b">ADMIN</span>' : 'user') + '</td>' +
-        '<td><b>' + fmtN(u.balance) + '</b></td><td>' + fmtN(u.games_played) + '</td><td>' + fmtN(u.wins) + '/' + fmtN(u.losses) + '</td>' +
-        '<td>' + (legacy ? '—' : fdate(u.last_sign_in_at)) + '</td>' +
-        '<td>' + (u.vip ? '<span class="badge vip-b">✦ VIP</span> ' : '') + (u.banned ? '<span class="badge ban-b">zablokowany</span>' : '<span class="mut">aktywny</span>') + '</td>' +
-        '<td class="u-actions"><button class="btn sm" data-manage="' + esc(u.id) + '">Zarządzaj</button> <button class="btn sm ghost" data-quick-bal="' + esc(u.id) + '">± Saldo</button> <button class="btn sm ghost" data-vip="' + esc(u.id) + '" data-v="' + !u.vip + '">' + (u.vip ? 'Odbierz VIP' : 'Nadaj VIP') + '</button></td></tr>'
-      ).join('') + '</table>'
-      : '<p class="mut">Brak użytkowników spełniających kryteria.</p>';
-    const find = id => rows.find(x => x.id === id);
-    $('#ul').querySelectorAll('[data-manage]').forEach(b => b.onclick = () => manage(find(b.dataset.manage)));
-    $('#ul').querySelectorAll('[data-quick-bal]').forEach(b => b.onclick = () => manage(find(b.dataset.quickBal), true));
-    $('#ul').querySelectorAll('[data-vip]').forEach(b => b.onclick = async () => {
-      b.disabled = true;
-      try { await rpc('admin_set_vip', { p_user: b.dataset.vip, p_vip: b.dataset.v == 'true' }); toast('Zmieniono rangę VIP.'); await load(); }
-      catch (x) { b.disabled = false; toast(dbErr(x), 1); }
-    });
-    $('#ul').querySelectorAll('[data-sel]').forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.sel) : sel.delete(c.dataset.sel); renderBulk(); });
-    const all = $('#selAll');
-    if (all) { all.checked = list.length > 0 && list.every(u => sel.has(u.id)); all.onchange = () => { list.forEach(u => all.checked ? sel.add(u.id) : sel.delete(u.id)); draw(); }; }
-    renderBulk();
-  };
-
-  // ---------- okno zarządzania jednym użytkownikiem ----------
-  async function manage(u0, focusBalance) {
-    if (!u0) return;
-    let u = u0;
-    const box = openModal('<p class="mut">Ładowanie…</p>');
-    const fetchDetails = async () => {
-      try { u = await rpc('admin_user_details', { p_user: u0.id }); }
-      catch (x) { if (legacy || /PGRST202|could not find/i.test((x && (x.code + x.message)) || '')) { const { data } = await sb.from('profiles').select('*').eq('id', u0.id).single(); u = data || u; } else throw x; }
-    };
-    const loadNotes = async () => {
-      const el = $('#mNotes'); if (!el) return;
-      try {
-        const notes = await rpc('admin_note_list', { p_user: u.id }) || [];
-        el.innerHTML = notes.length ? notes.map(n => '<div class="ap-note"><div>' + esc(n.body) + '<small>' + esc(n.author || 'admin') + ' · ' + fdate(n.created_at) + '</small></div><button class="btn sm ghost" data-ndel="' + n.id + '">✕</button></div>').join('') : '<p class="mut">Brak notatek.</p>';
-        el.querySelectorAll('[data-ndel]').forEach(b => b.onclick = async () => {
-          if (!confirm('Usunąć notatkę?')) return; b.disabled = true;
-          try { await rpc('admin_note_delete', { p_id: +b.dataset.ndel }); loadNotes(); } catch (x) { b.disabled = false; toast(dbErr(x), 1); }
-        });
-      } catch (x) { el.innerHTML = '<p class="mut">Notatki niedostępne: ' + esc(dbErr(x)) + '</p>'; const a = $('#mNoteAdd'); if (a) a.disabled = true; }
-    };
-    const render = () => {
-      const self = me && u.id === me.id, isAdm = u.role === 'admin';
-      box.innerHTML =
-        '<div class="adm-m-head"><div class="u-cell"><span class="u-av big">' + esc(u.avatar || '🦊') + '</span><div><h3>' + esc(u.username) + (isAdm ? ' <span class="badge adm-b">ADMIN</span>' : '') + (u.vip ? ' <span class="badge vip-b">✦ VIP</span>' : '') + (u.banned ? ' <span class="badge ban-b">zablokowany</span>' : '') + '</h3>' +
-          '<small class="mut">' + (u.email ? esc(u.email) + (u.email_confirmed === false ? ' (niepotwierdzony)' : '') : 'e-mail niedostępny (brak migracji 012)') + '</small></div></div><button class="adm-x" id="mClose" aria-label="Zamknij">✕</button></div>' +
-        '<div id="mErr" class="adm-err" hidden></div>' +
-        '<div class="adm-m-grid">' +
-          '<div class="adm-stat"><span>Saldo</span><b>' + fmtN(u.balance) + ' PLN</b></div>' +
-          '<div class="adm-stat"><span>Gry (W/P)</span><b>' + fmtN(u.games_played) + ' (' + fmtN(u.wins) + '/' + fmtN(u.losses) + ')</b></div>' +
-          '<div class="adm-stat"><span>Win-rate</span><b>' + (Number(u.games_played) ? (Number(u.wins) / Number(u.games_played) * 100).toFixed(1) + '%' : '—') + '</b></div>' +
-          '<div class="adm-stat"><span>Zysk w kasynie</span><b>' + fmtN(u.casino_profit) + '</b></div>' +
-          '<div class="adm-stat"><span>Konto od</span><b>' + fdate(u.created_at) + '</b></div>' +
-          '<div class="adm-stat"><span>Ostatnie logowanie</span><b>' + fdate(u.last_sign_in_at) + '</b></div>' +
-          '<div class="adm-stat"><span>ID</span><b class="idv" title="Kliknij, aby skopiować" id="copyId">' + esc(u.id.slice(0, 8)) + '…</b></div>' +
-        '</div>' +
-        (u.banned && u.ban_reason ? '<div class="adm-warn">Powód blokady: ' + esc(u.ban_reason) + '</div>' : '') +
-
-        '<section class="adm-sec"><h4>💰 Saldo</h4>' +
-          '<label>Powód (zapisywany w dzienniku)<input id="mReason" value="Korekta administratora" maxlength="200"></label>' +
-          '<div class="adm-row"><label>Dodaj / odejmij (np. 500 lub -200)<input id="mDelta" inputmode="numeric" placeholder="500"></label><button class="btn" id="mApply">Zastosuj</button></div>' +
-          '<div class="adm-chips">' + [100, 500, 1000, 5000, 10000, -100, -500, -1000].map(n => '<button type="button" class="chip-btn" data-d="' + n + '">' + (n > 0 ? '+' : '') + n + '</button>').join('') + '</div>' +
-          '<div class="adm-row"><label>Ustaw dokładne saldo<input id="mSet" inputmode="numeric" placeholder="1000"></label><button class="btn ghost" id="mSetBtn">Ustaw</button></div>' +
-          '<div class="adm-chips"><button type="button" class="chip-btn" data-s="0">Wyzeruj</button><button type="button" class="chip-btn" data-s="1000">Ustaw 1000</button></div>' +
-        '</section>' +
-
-        '<section class="adm-sec"><h4>⚙ Konto</h4><div class="adm-btns">' +
-          '<button class="btn ghost" id="mVip">' + (u.vip ? 'Odbierz VIP' : '✦ Nadaj VIP') + '</button>' +
-          '<button class="btn ghost" id="mRole"' + (self ? ' disabled title="Nie możesz zmienić własnej roli"' : '') + '>' + (isAdm ? 'Odbierz admina' : 'Nadaj admina') + '</button>' +
-          '<button class="btn ghost" id="mStats">Resetuj statystyki</button></div>' +
-          '<div class="adm-row"><label>Zmień nick (3–16: litery, cyfry, _)<input id="mName" value="' + esc(u.username) + '" maxlength="16"></label><button class="btn ghost" id="mNameBtn">Zmień</button></div>' +
-        '</section>' +
-
-        '<section class="adm-sec"><h4>⛔ Blokada</h4>' +
-          (u.banned
-            ? '<button class="btn" id="mBan" data-v="false">Odblokuj konto</button>'
-            : '<div class="adm-row"><label>Powód blokady (opcjonalnie)<input id="mBanWhy" maxlength="300" placeholder="np. oszustwo, wulgaryzmy"></label><button class="btn danger" id="mBan" data-v="true"' + (isAdm ? ' disabled title="Nie można zablokować administratora"' : '') + '>Zablokuj</button></div>') +
-        '</section>' +
-
-        '<section class="adm-sec"><h4>📝 Notatki admina</h4><div id="mNotes"><p class="mut">Ładowanie…</p></div>' +
-          '<div class="adm-row"><label>Nowa notatka (widoczna tylko dla adminów)<input id="mNote" maxlength="1000" placeholder="np. ostrzeżony za wulgaryzmy 12.03"></label><button class="btn ghost" id="mNoteAdd">Dodaj</button></div></section>' +
-
-        (u.wallet ? '<section class="adm-sec"><h4>🧾 Ostatnie zmiany salda</h4>' + (u.wallet.length ? '<div class="tw"><table><tr><th>Data</th><th>Typ</th><th>Zmiana</th><th>Saldo po</th></tr>' + u.wallet.map(t =>
-          '<tr><td>' + fdate(t.created_at) + '</td><td>' + esc(WREASON[t.reason] || t.reason) + '</td><td class="' + (t.amount >= 0 ? 'win' : 'lose') + '">' + (t.amount >= 0 ? '+' : '') + fmtN(t.amount) + '</td><td>' + fmtN(t.balance_after) + '</td></tr>').join('') + '</table></div>' : '<p class="mut">Brak wpisów.</p>') + '</section>' : '') +
-        (u.rounds && u.rounds.length ? '<section class="adm-sec"><h4>🎰 Ostatnie rundy w kasynie</h4><div class="tw"><table><tr><th>Data</th><th>Gra</th><th>Wynik</th><th>Zysk</th></tr>' + u.rounds.map(r =>
-          '<tr><td>' + fdate(r.created_at) + '</td><td>' + esc(r.game_type) + '</td><td>' + (r.won ? '<span class="win">wygrana</span>' : '<span class="lose">przegrana</span>') + '</td><td class="' + (r.profit >= 0 ? 'win' : 'lose') + '">' + (r.profit >= 0 ? '+' : '') + fmtN(r.profit) + '</td></tr>').join('') + '</table></div></section>' : '');
-      wire(); loadNotes();
-      if (focusBalance) { focusBalance = false; const d = $('#mDelta'); if (d) d.focus(); }
-    };
-    const showErr = m => { const e = $('#mErr'); if (e) { e.textContent = m; e.hidden = !m; } };
-    const act = async (btn, fn, okMsg) => {
-      showErr(''); btn.disabled = true;
-      try { await fn(); toast(okMsg); await fetchDetails(); render(); load(); }
-      catch (x) { btn.disabled = false; const m = dbErr(x); showErr(m); toast(m, 1); }
-    };
-    const wire = () => {
-      $('#mClose').onclick = closeModal;
-      $('#copyId').onclick = () => { try { navigator.clipboard.writeText(u.id); toast('ID skopiowane.'); } catch (_) { toast(u.id); } };
-      const reason = () => ($('#mReason').value || '').trim();
-      document.querySelectorAll('#admModal [data-d]').forEach(c => c.onclick = () => { $('#mDelta').value = c.dataset.d; $('#mDelta').focus(); });
-      document.querySelectorAll('#admModal [data-s]').forEach(c => c.onclick = () => { $('#mSet').value = c.dataset.s; $('#mSet').focus(); });
-      $('#mApply').onclick = e => {
-        const n = parseInt0($('#mDelta').value);
-        if (!Number.isFinite(n) || n === 0) return showErr('Wpisz kwotę jako liczbę całkowitą (np. 500 lub -200).');
-        if (reason().length < 3) return showErr('Podaj powód (min. 3 znaki).');
-        act(e.currentTarget, () => rpc('admin_adjust_balance', { p_user: u.id, p_amount: n, p_reason: reason() }), 'Saldo zmienione o ' + sgn(n) + '.');
-      };
-      $('#mSetBtn').onclick = e => {
-        const n = parseInt0($('#mSet').value);
-        if (!Number.isFinite(n) || n < 0) return showErr('Wpisz docelowe saldo (liczba całkowita, min. 0).');
-        if (reason().length < 3) return showErr('Podaj powód (min. 3 znaki).');
-        if (!confirm('Ustawić saldo gracza ' + u.username + ' na ' + fmtN(n) + ' PLN?')) return;
-        act(e.currentTarget, () => rpc('admin_set_balance', { p_user: u.id, p_balance: n, p_reason: reason() }), 'Saldo ustawione na ' + fmtN(n) + '.');
-      };
-      $('#mVip').onclick = e => act(e.currentTarget, () => rpc('admin_set_vip', { p_user: u.id, p_vip: !u.vip }), 'Zmieniono rangę VIP.');
-      $('#mRole').onclick = e => {
-        const to = u.role === 'admin' ? 'user' : 'admin';
-        if (!confirm((to === 'admin' ? 'Nadać uprawnienia administratora graczowi ' : 'Odebrać uprawnienia administratora graczowi ') + u.username + '?')) return;
-        act(e.currentTarget, () => rpc('admin_set_role', { p_user: u.id, p_role: to }), 'Zmieniono rolę.');
-      };
-      $('#mStats').onclick = e => {
-        if (!confirm('Wyzerować statystyki (gry, wygrane, przegrane, zysk) gracza ' + u.username + '? Saldo zostanie bez zmian.')) return;
-        act(e.currentTarget, () => rpc('admin_reset_stats', { p_user: u.id }), 'Statystyki wyzerowane.');
-      };
-      $('#mNameBtn').onclick = e => {
-        const nm = $('#mName').value.trim();
-        if (!/^[A-Za-z0-9_]{3,16}$/.test(nm)) return showErr('Nick: 3–16 znaków (litery, cyfry, _).');
-        if (nm === u.username) return showErr('To już jest obecny nick.');
-        act(e.currentTarget, () => rpc('admin_set_username', { p_user: u.id, p_name: nm }), 'Nick zmieniony.');
-      };
-      $('#mBan').onclick = e => {
-        const ban = e.currentTarget.dataset.v == 'true';
-        if (!confirm('Czy na pewno chcesz ' + (ban ? 'zablokować' : 'odblokować') + ' gracza ' + u.username + '?')) return;
-        const why = ban ? ($('#mBanWhy').value || '').trim() : null;
-        act(e.currentTarget, () => rpc('admin_ban_user', { p_user: u.id, p_banned: ban, p_reason: why }).catch(x => {
-          if (dbErr(x) === MIGR) return rpc('admin_set_banned', { p_user: u.id, p_banned: ban });
-          throw x;
-        }), ban ? 'Konto zablokowane.' : 'Konto odblokowane.');
-      };
-      $('#mNoteAdd').onclick = async e => {
-        const body = $('#mNote').value.trim();
-        if (!body) return showErr('Wpisz treść notatki.');
-        const b = e.currentTarget; b.disabled = true; showErr('');
-        try { await rpc('admin_note_add', { p_user: u.id, p_body: body }); $('#mNote').value = ''; toast('Notatka dodana.'); loadNotes(); }
-        catch (x) { showErr(dbErr(x)); }
-        b.disabled = false;
-      };
-    };
-    try { await fetchDetails(); render(); } catch (x) { box.innerHTML = '<p class="lose">' + esc(dbErr(x)) + '</p><button class="btn ghost" id="mClose">Zamknij</button>'; $('#mClose').onclick = closeModal; }
-  }
-
-  // ---------- bonus dla wszystkich ----------
-  $('#bonusAll').onclick = () => {
-    openModal('<div class="adm-m-head"><h3>🎁 Bonus dla wszystkich</h3><button class="adm-x" id="mClose" aria-label="Zamknij">✕</button></div>' +
-      '<p class="mut">Dodaje podaną kwotę każdemu niezablokowanemu graczowi (max 100 000 na osobę). Operacja trafia do dziennika.</p><div id="mErr" class="adm-err" hidden></div>' +
-      '<label>Kwota na gracza<input id="bAmt" inputmode="numeric" placeholder="np. 500"></label><label>Powód<input id="bWhy" value="Bonus dla wszystkich" maxlength="200"></label>' +
-      '<div class="adm-btns"><button class="btn" id="bGo">Wyślij bonus</button><button class="btn ghost" id="bCancel">Anuluj</button></div>');
-    $('#mClose').onclick = $('#bCancel').onclick = closeModal;
-    $('#bGo').onclick = async e => {
-      const n = parseInt0($('#bAmt').value), why = $('#bWhy').value.trim(), err = $('#mErr'), b = e.currentTarget;
-      const bad = m => { err.textContent = m; err.hidden = false; };
-      if (!Number.isFinite(n) || n < 1 || n > 100000) return bad('Kwota musi być liczbą od 1 do 100 000.');
-      if (why.length < 3) return bad('Podaj powód (min. 3 znaki).');
-      if (!confirm('Dodać ' + fmtN(n) + ' PLN każdemu niezablokowanemu graczowi?')) return;
-      b.disabled = true;
-      try { const cnt = await rpc('admin_bonus_all', { p_amount: n, p_reason: why }); toast('Bonus ' + fmtN(n) + ' PLN dodany ' + fmtN(cnt) + ' graczom.'); closeModal(); load(); }
-      catch (x) { b.disabled = false; bad(dbErr(x)); }
-    };
-  };
-
-  // ---------- eksport CSV ----------
-  const exportCsv = (list, name) => dlCsv(name, ['nick', 'email', 'rola', 'vip', 'saldo', 'gry', 'wygrane', 'przegrane', 'zablokowany', 'konto_od', 'ostatnie_logowanie'],
-    list.map(u => [u.username, u.email || '', u.role, u.vip ? 'tak' : 'nie', Number(u.balance), Number(u.games_played), Number(u.wins), Number(u.losses), u.banned ? 'tak' : 'nie', u.created_at, u.last_sign_in_at || '']));
-  $('#csvBtn').onclick = () => exportCsv(visible(), 'astra-uzytkownicy.csv');
-
-  const reload = debounce(load, 300);
-  $('#q').oninput = reload;
-  $('#userFilter').onchange = $('#userSort').onchange = draw;
-  await load();
-}
-
-// ---------- GRY ----------
-async function games() {
-  const { data, error } = await sb.from('games').select('*').order('created_at', { ascending: false }).limit(300);
-  if (error) throw error;
-  const ids = [...new Set(data.flatMap(g => [g.creator_id, g.winner_id, g.loser_id].filter(Boolean)))];
-  const { data: ps } = ids.length ? await sb.from('profiles').select('id,username').in('id', ids) : { data: [] };
-  const nm = Object.fromEntries((ps || []).map(p => [p.id, p.username]));
-  const types = [...new Set(data.map(g => g.game_type))].sort();
-  $('#view').innerHTML =
-    '<div class="ap-toolbar"><label>Status<select id="gStatus"><option value="all">Wszystkie</option><option value="waiting">Oczekujące</option><option value="active">W grze</option><option value="finished">Zakończone</option><option value="cancelled">Anulowane</option></select></label>' +
-    '<label>Typ<select id="gType"><option value="all">Wszystkie</option>' + types.map(t => '<option value="' + esc(t) + '">' + esc(t) + '</option>').join('') + '</select></label>' +
-    '<label>Szukaj (kod / nick)<input id="gQ" placeholder="np. AB12 lub anna" autocomplete="off"></label>' +
-    '<button class="btn sm ghost" id="gCsv">⬇ CSV</button><span class="admin-result-count" id="gCount"></span></div><div class="card tw" id="gTable"></div>';
-  const shown = () => {
-    const st = $('#gStatus').value, ty = $('#gType').value, q = $('#gQ').value.trim().toLowerCase();
-    return data.filter(g => (st === 'all' || g.status === st) && (ty === 'all' || g.game_type === ty) &&
-      (!q || [g.room_code, nm[g.creator_id], nm[g.winner_id], nm[g.loser_id]].join(' ').toLowerCase().includes(q)));
-  };
-  const draw = () => {
-    const list = shown();
-    $('#gCount').textContent = list.length + ' / ' + data.length + ' gier';
-    $('#gTable').innerHTML = list.length ? '<table><tr><th>Kod</th><th>Typ</th><th>Status</th><th>Stawka</th><th>Twórca</th><th>Zwycięzca</th><th>Przegrany</th><th>Start</th><th>Koniec</th></tr>' + list.map(g =>
-      '<tr><td>' + esc(g.room_code) + '</td><td>' + esc(g.game_type) + '</td><td>' + esc(g.status) + '</td><td>' + fmtN(g.stake) + '</td><td>' + esc(nm[g.creator_id] || '—') + '</td><td>' + esc(nm[g.winner_id] || '—') + '</td><td>' + esc(nm[g.loser_id] || '—') + '</td><td>' + fdate(g.started_at) + '</td><td>' + fdate(g.finished_at) + '</td></tr>').join('') + '</table>' : '<p class="mut">Brak gier.</p>';
-  };
-  $('#gStatus').onchange = $('#gType').onchange = draw; $('#gQ').oninput = debounce(draw, 200);
-  $('#gCsv').onclick = () => dlCsv('astra-gry.csv', ['kod', 'typ', 'status', 'stawka', 'tworca', 'zwyciezca', 'przegrany', 'start', 'koniec'],
-    shown().map(g => [g.room_code, g.game_type, g.status, Number(g.stake), nm[g.creator_id] || '', nm[g.winner_id] || '', nm[g.loser_id] || '', g.started_at || '', g.finished_at || '']));
-  draw();
-}
-
-// ---------- POKOJE ----------
-const RST = { waiting: 'OCZEKUJE', active: 'W GRZE', finished: 'ZAKOŃCZONY', cancelled: 'ANULOWANY' };
-async function rooms() {
-  clearInterval(roomTimer);
-  const types = new Set();
-  $('#view').innerHTML =
-    '<div class="ap-toolbar">' +
-      '<label>Status<select id="rmStatus"><option value="all">Wszystkie</option><option value="stuck">⚠ Zawieszone</option><option value="waiting">Oczekujące</option><option value="active">W grze</option><option value="finished">Zakończone</option><option value="cancelled">Anulowane</option></select></label>' +
-      '<label>Typ gry<select id="rmType"><option value="all">Wszystkie</option></select></label>' +
-      '<label>Szukaj (kod / nick)<input id="rmQ" placeholder="np. AB12 lub anna" autocomplete="off"></label>' +
-      '<label class="ap-check"><input type="checkbox" id="rmAuto" checked> Auto-odświeżanie (15 s)</label>' +
-      '<button class="btn sm ghost" id="rmRefresh">↻ Odśwież</button>' +
-      '<button class="btn sm danger" id="rmCloseStuck">Zamknij wszystkie zawieszone</button>' +
-      '<span class="admin-result-count" id="rmCount"></span>' +
-    '</div><div class="card tw" id="apRooms"><p class="mut">Ładowanie…</p></div>';
-  const load = async quiet => {
-    const typeSel = $('#rmType'); if (!typeSel) return;
-    try {
-      const data = await rpc('admin_plus_rooms', { p_status: $('#rmStatus').value, p_type: typeSel.value, p_q: $('#rmQ').value.trim() }) || [];
-      data.forEach(r => types.add(r.type));
-      const cur = typeSel.value;
-      typeSel.innerHTML = '<option value="all">Wszystkie</option>' + [...types].sort().map(t => '<option value="' + esc(t) + '"' + (t === cur ? ' selected' : '') + '>' + esc(t) + '</option>').join('');
-      $('#rmCount').textContent = data.length + ' pokoi' + (data.length >= 150 ? ' (limit 150)' : '');
-      $('#apRooms').innerHTML = data.length
-        ? '<table><tr><th>Kod</th><th>Typ</th><th>Status</th><th>Stawka</th><th>Gracze</th><th>Twórca</th><th>Utworzono</th><th>Aktywność</th><th></th></tr>' + data.map(r =>
-          '<tr><td><b>' + esc(r.code) + '</b></td><td>' + esc(r.type) + (r.series > 1 ? ' <small class="mut">' + r.game_no + '/' + r.series + '</small>' : '') + '</td>' +
-          '<td><span class="ap-st ' + esc(r.status) + '">' + (RST[r.status] || esc(r.status)) + '</span>' + (r.stuck ? ' <span class="ap-st stuck">ZAWIESZONY</span>' : '') + '</td>' +
-          '<td>' + fmtN(r.stake) + '</td>' +
-          '<td>' + ((r.players || []).map(p => '<span class="' + (p.left ? 'ap-left' : '') + '">' + esc(p.u) + '</span>').join(', ') || '—') + ' <small class="mut">(' + (r.players || []).length + '/' + r.max + ')</small></td>' +
-          '<td>' + esc(r.creator || '—') + '</td><td>' + fdate(r.created_at) + '</td><td>' + fdate(r.touched_at) + '</td>' +
-          '<td>' + (r.status === 'waiting' || r.status === 'active' ? '<button class="btn sm danger" data-close="' + esc(r.id) + '" data-code="' + esc(r.code) + '" data-stake="' + Number(r.stake) + '">Zamknij</button>' : '') + '</td></tr>').join('') + '</table>'
-        : '<p class="mut">Brak pokoi spełniających kryteria.</p>';
-      $('#apRooms').querySelectorAll('[data-close]').forEach(b => b.onclick = async () => {
-        if (!confirm('Zamknąć pokój ' + b.dataset.code + '?' + (Number(b.dataset.stake) > 0 ? ' Stawki zostaną zwrócone graczom.' : ''))) return;
-        b.disabled = true;
-        try { await rpc('admin_plus_close_game', { p_game: b.dataset.close, p_reason: 'Zamknięte przez admina' }); toast('Pokój zamknięty.'); load(); }
-        catch (x) { b.disabled = false; toast(dbErr(x), 1); }
-      });
-    } catch (x) { if (!quiet) toast(dbErr(x), 1); }
-  };
-  $('#rmStatus').onchange = $('#rmType').onchange = () => load();
-  $('#rmRefresh').onclick = () => load();
-  $('#rmQ').oninput = debounce(load, 300);
-  $('#rmCloseStuck').onclick = async e => {
-    if (!confirm('Zamknąć WSZYSTKIE zawieszone pokoje i zwrócić stawki?')) return;
-    const b = e.currentTarget; b.disabled = true;
-    try { const n = await rpc('admin_plus_close_stuck'); toast('Zamknięto pokoi: ' + fmtN(n) + '.'); await load(); }
-    catch (x) { toast(dbErr(x), 1); }
-    b.disabled = false;
-  };
-  roomTimer = setInterval(() => {
-    if (!document.getElementById('apRooms')) return clearInterval(roomTimer);
-    if ($('#rmAuto') && $('#rmAuto').checked) load(true);
-  }, 15000);
-  await load();
-}
-
-// ---------- EKONOMIA ----------
-async function economy() {
-  const e = await rpc('admin_plus_economy');
-  const per = e.per_game || [];
-  const total = per.reduce((s, r) => s + Number(r.profit), 0);
-  const floe = e.floe || {};
-  $('#view').innerHTML =
-    '<div class="ap-grid">' +
-      kpi('🎰', 'Rundy w kasynie', fmtN(per.reduce((s, r) => s + Number(r.rounds), 0)), 'Wszystkie gry', null) +
-      kpi('Σ', 'Wynik graczy', sgn(total), total > 0 ? 'Gracze są do przodu (koszt dla kasyna)' : 'Kasyno jest do przodu', null, total > 0 ? 'warn' : 'good') +
-      kpi('✈', 'Floe — obrót', fmtN(floe.wagered), 'Wypłacono ' + fmtN(floe.paid) + ' · rund ' + fmtN(floe.rounds), null) +
-    '</div>' +
-    '<section class="ap-sec"><h3>Wyniki według gry</h3><p class="mut">Zysk graczy; wartość ujemna = zysk kasyna.</p><div class="tw"><table><tr><th>Gra</th><th>Rundy</th><th>Wygrane</th><th>% wygranych</th><th>Wynik graczy</th><th>Na rundę</th></tr>' +
-      per.map(r => '<tr><td>' + esc(r.game_type) + '</td><td>' + fmtN(r.rounds) + '</td><td>' + fmtN(r.wins) + '</td><td>' + (r.rounds ? (r.wins / r.rounds * 100).toFixed(1) : '0') + '%</td><td class="' + (r.profit >= 0 ? 'win' : 'lose') + '">' + sgn(r.profit) + '</td><td>' + (r.rounds ? (r.profit / r.rounds).toFixed(2) : '0') + '</td></tr>').join('') +
-    '</table></div></section>' +
-    '<div class="ap-grid two">' +
-      '<section class="ap-sec"><h3>Rozkład sald</h3><p class="mut">Liczba kont w przedziałach</p>' + hbars(e.buckets || [], r => r.l, r => r.n) + '</section>' +
-      '<section class="ap-sec"><h3>Najbogatsi</h3><p class="mut">Top 10 sald</p>' + rank(e.top_balance || [], r => fmtN(r.v) + ' PLN', true) + '</section>' +
-      '<section class="ap-sec"><h3>Najwięksi wygrani</h3><p class="mut">Łączny zysk w kasynie</p>' + rank(e.top_profit || [], r => '<span class="win">' + sgn(r.v) + '</span>', true) + '</section>' +
-      '<section class="ap-sec"><h3>Najwięksi przegrani</h3><p class="mut">Łączna strata w kasynie</p>' + rank(e.top_loss || [], r => '<span class="lose">' + sgn(r.v) + '</span>', true) + '</section>' +
-    '</div>';
-  wireJumps($('#view'));
-}
-
-// ---------- PODEJRZANE ----------
-async function suspects() {
-  const s = await rpc('admin_plus_suspects');
-  $('#view').innerHTML =
-    '<p class="mut">To tylko sygnały do ręcznej weryfikacji — wysoki wynik nie oznacza oszustwa.</p><div class="ap-grid two">' +
-      '<section class="ap-sec"><h3>Podejrzanie wysoki win-rate</h3><p class="mut">Min. 15 gier i ≥ 80% wygranych</p>' + rank(s.winrate || [], r => fmtN(r.w) + '/' + fmtN(r.g) + ' (' + (r.w / r.g * 100).toFixed(0) + '%)', true) + '</section>' +
-      '<section class="ap-sec"><h3>Perfekcyjne wyniki</h3><p class="mut">Max punktów w grach umiejętnościowych (min. 3 razy)</p>' + rank(s.perfect || [], r => fmtN(r.n) + '× max', true) + '</section>' +
-    '</div><section class="ap-sec"><h3>Największe wygrane (7 dni)</h3><div class="tw"><table><tr><th>Gracz</th><th>Gra</th><th>Zysk</th><th>Kiedy</th><th></th></tr>' +
-      ((s.bigwins || []).map(r => '<tr><td><b>' + esc(r.u) + '</b></td><td>' + esc(r.game_type) + '</td><td class="win">' + sgn(r.profit) + '</td><td>' + fdate(r.created_at) + '</td><td><button class="btn sm ghost" data-find="' + esc(r.u) + '">Znajdź</button></td></tr>').join('') || '<tr><td colspan="5" class="mut">Brak danych.</td></tr>') +
-    '</table></div></section>';
-  wireJumps($('#view'));
-}
-
-// ---------- ZGŁOSZENIA ----------
-const TPL = [
-  ['Przyjęto zgłoszenie', 'Dziękujemy za zgłoszenie — zajmujemy się sprawą i wrócimy z odpowiedzią.'],
-  ['Potrzebne szczegóły', 'Czy możesz podać więcej szczegółów (kod pokoju, godzina, co dokładnie się stało)?'],
-  ['Rozwiązano', 'Problem został rozwiązany. Dziękujemy za cierpliwość!'],
-  ['Odrzucono', 'Po weryfikacji nie stwierdziliśmy błędu ani naruszenia, dlatego zgłoszenie zamykamy.']
-];
-async function reports() {
-  const { data, error } = await sb.from('reports').select('*,profiles(username),report_messages(*)').order('created_at', { ascending: false }).limit(200);
-  if (error) throw error;
-  const cnt = k => data.filter(r => r.status === k).length;
-  $('#view').innerHTML =
-    '<div class="user-summary">' + Object.entries(STL).map(([k, l]) => '<span class="chip">' + l + ': <b>' + cnt(k) + '</b></span>').join('') + '</div>' +
-    '<div class="admin-list-toolbar"><label>⌕ Szukaj zgłoszenia<input id="reportSearch" placeholder="Numer, nick lub tytuł…"></label><label>Filtr statusu<select id="reportFilter"><option value="all">Wszystkie statusy</option><option value="new">Nowe</option><option value="in_progress">W trakcie</option><option value="resolved">Rozwiązane</option><option value="rejected">Odrzucone</option></select></label><label>Sortuj<select id="reportSort"><option value="new">Najnowsze</option><option value="old">Najstarsze</option></select></label><span class="admin-result-count" id="reportCount"></span></div><div id="reportList">' + (data.length ? data.map(r => {
-    const msgs = (r.report_messages || []).sort((a, b) => a.id - b.id)
-      .map(m => '<div class="msg ' + (m.is_admin ? 'adm' : '') + '">' + (m.is_admin ? '<b>Admin:</b> ' : '<b>Gracz:</b> ') + esc(m.body) + '</div>').join('');
-    const claim = r.status === 'new' ? '<button class="btn sm" data-claim="' + r.id + '">Przejmij · ustaw W TRAKCIE</button>' : '';
-    return '<article class="card admin-ticket" data-ticket="' + r.id + '"><div class="ticket-head"><div><span class="badge ' + r.status + '">' + STL[r.status] + '</span> <b>#' + r.id + ' ' + esc(r.title) + '</b><div class="mut">' + esc(r.profiles && r.profiles.username) + ' · ' + esc(r.category) + ' · ' + esc(r.priority) + ' · ' + fdate(r.created_at) + '</div></div>' + claim + '</div><div class="msg">' + esc(r.description) + '</div><div class="ticket-thread">' + msgs + '</div><div class="ticket-reply"><label>Odpowiedź do gracza<select data-tpl="' + r.id + '"><option value="">— szablon odpowiedzi —</option>' + TPL.map((t, i) => '<option value="' + i + '">' + esc(t[0]) + '</option>').join('') + '</select><textarea data-reply="' + r.id + '" placeholder="Napisz odpowiedź… (nie musisz zmieniać statusu osobno)" maxlength="2000"></textarea></label><button class="btn sm" data-send="' + r.id + '">Wyślij odpowiedź</button> <button class="btn sm ghost" data-find="' + esc(r.profiles && r.profiles.username) + '">Profil gracza</button></div><div class="ticket-actions"><span class="mut">Zmień status:</span>' + Object.entries(STL).map(([k, l]) => '<button class="btn sm ghost" data-status="' + r.id + '|' + k + '">' + l + '</button>').join('') + '<button class="btn sm danger" data-delete="' + r.id + '">Usuń zgłoszenie</button></div></article>';
-  }).join('') : '<div class="card"><p class="mut">Brak zgłoszeń.</p></div>') + '</div>';
-  const applyReportFilters = () => {
-    const q = ($('#reportSearch')?.value || '').trim().toLowerCase();
-    const st = $('#reportFilter')?.value || 'all';
-    const list = $('#reportList'), cards = [...list.querySelectorAll('[data-ticket]')];
-    if ($('#reportSort').value === 'old') cards.reverse();
-    cards.forEach(c => list.appendChild(c));
-    let shown = 0;
-    cards.forEach(card => {
-      const row = data.find(r => String(r.id) === card.dataset.ticket);
-      const hay = [row && row.id, row && row.title, row && row.description, row && row.profiles && row.profiles.username].join(' ').toLowerCase();
-      const ok = (st === 'all' || (row && row.status === st)) && (!q || hay.includes(q));
-      card.hidden = !ok; if (ok) shown++;
-    });
-    $('#reportCount').textContent = shown + ' / ' + data.length + ' zgłoszeń';
-  };
-  $('#reportSearch').oninput = applyReportFilters;
-  $('#reportFilter').onchange = $('#reportSort').onchange = applyReportFilters;
-  applyReportFilters();
-  wireJumps($('#view'));
-
-  const reload = async () => { await reports(); };
-  $('#view').querySelectorAll('[data-tpl]').forEach(s => s.onchange = () => {
-    if (s.value === '') return;
-    const area = $('#view').querySelector('[data-reply="' + s.dataset.tpl + '"]');
-    area.value = TPL[+s.value][1]; area.focus();
-  });
-  $('#view').querySelectorAll('[data-claim]').forEach(b => b.onclick = async () => {
-    b.disabled = true;
-    try { await rpc('admin_set_report', { p_id: +b.dataset.claim, p_status: 'in_progress', p_reply: null }); toast('Zgłoszenie przejęte. Status: W TRAKCIE.'); await reload(); }
-    catch (x) { b.disabled = false; toast(errMsg(x), 1); }
-  });
-  $('#view').querySelectorAll('[data-send]').forEach(b => b.onclick = async () => {
-    const id = +b.dataset.send, area = $('#view').querySelector('[data-reply="' + id + '"]');
-    const reply = area.value.trim();
-    if (!reply) return toast('Wpisz treść odpowiedzi.', 1);
-    b.disabled = true;
-    try {
-      const ticket = data.find(x => x.id === id);
-      const nextStatus = ticket && ticket.status === 'new' ? 'in_progress' : ticket.status;
-      await rpc('admin_set_report', { p_id: id, p_status: nextStatus, p_reply: reply });
-      toast('Odpowiedź wysłana.'); await reload();
-    } catch (x) { b.disabled = false; toast(errMsg(x), 1); }
-  });
-  $('#view').querySelectorAll('[data-status]').forEach(b => b.onclick = async () => {
-    const [id, st] = b.dataset.status.split('|');
-    b.disabled = true;
-    try { await rpc('admin_set_report', { p_id: +id, p_status: st, p_reply: null }); toast('Status zgłoszenia zmieniony.'); await reload(); }
-    catch (x) { b.disabled = false; toast(errMsg(x), 1); }
-  });
-  $('#view').querySelectorAll('[data-delete]').forEach(b => b.onclick = async () => {
-    const id = +b.dataset.delete;
-    if (!confirm('Usunąć zgłoszenie #' + id + ' wraz z całą rozmową?')) return;
-    b.disabled = true;
-    try { await rpc('admin_delete_report', { p_id: id }); toast('Zgłoszenie usunięte.'); await reload(); }
-    catch (x) { b.disabled = false; toast(errMsg(x), 1); }
-  });
-}
-
-// ---------- NOWOŚCI ----------
-async function news() {
-  const { data, error } = await sb.from('news').select('*').order('id', { ascending: false }).limit(50);
-  if (error) throw error;
-  $('#view').innerHTML =
-    '<section class="card admin-panel-card narrow"><div class="panel-heading"><div><span class="admin-kicker">AKTUALIZACJE</span><h3>Dodaj nowość</h3></div><span class="panel-icon">✨</span></div>' +
-    '<p class="mut">Gracze zobaczą ją raz w oknie „Co nowego” po wejściu na stronę.</p>' +
-    '<label>Emoji<input id="nEmoji" value="✨" maxlength="4"></label>' +
-    '<label>Tytuł<input id="nTitle" maxlength="80" placeholder="np. Nowa gra: Plinko"></label>' +
-    '<label>Opis<textarea id="nBody" maxlength="400" placeholder="Co się zmieniło?"></textarea></label>' +
-    '<div id="nPrev" class="ap-banner info" hidden></div>' +
-    '<button class="btn" id="nAdd">Opublikuj</button></section>' +
-    '<div class="card tw"><table><tr><th>Data</th><th>Wpis</th><th></th></tr>' + data.map(n =>
-      '<tr><td>' + fdate(n.created_at) + '</td><td>' + esc(n.emoji) + ' <b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small></td><td><button class="btn sm danger" data-del="' + n.id + '">Usuń</button></td></tr>'
-    ).join('') + '</table></div>';
-  const prev = () => { const p = $('#nPrev'), t = $('#nTitle').value.trim(); p.hidden = !t; p.innerHTML = esc($('#nEmoji').value) + ' <b>' + esc(t) + '</b><br>' + esc($('#nBody').value); };
-  $('#nEmoji').oninput = $('#nTitle').oninput = $('#nBody').oninput = prev;
-  $('#nAdd').onclick = async e => {
-    const b = e.currentTarget, title = $('#nTitle').value.trim();
-    if (title.length < 2) return toast('Podaj tytuł.', 1);
-    b.disabled = true;
-    try {
-      await rpc('admin_news_add', { p_emoji: $('#nEmoji').value.trim(), p_title: title, p_body: $('#nBody').value.trim() });
-      toast('Nowość opublikowana.'); await news();
-    } catch (x) { b.disabled = false; toast(errMsg(x), 1); }
-  };
-  $('#view').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    if (!confirm('Usunąć ten wpis?')) return;
-    b.disabled = true;
-    try { await rpc('admin_news_delete', { p_id: +b.dataset.del }); toast('Usunięto.'); await news(); }
-    catch (x) { b.disabled = false; toast(errMsg(x), 1); }
-  });
-}
-
-// ---------- OGŁOSZENIE ----------
-async function announcement() {
-  const a = (await rpc('get_announcement')) || { text: '', level: 'info', active: false };
-  $('#view').innerHTML =
-    '<section class="ap-sec"><h3>Ogłoszenie na stronie</h3><p class="mut">Pasek widoczny dla wszystkich graczy (wymaga podłączenia w głównej aplikacji — patrz instrukcja).</p>' +
-    '<div class="ap-form">' +
-      '<label>Treść (max 300 znaków)<textarea id="anText" maxlength="300"></textarea><small class="mut" id="anCount"></small></label>' +
-      '<label>Poziom<select id="anLevel"><option value="info">Informacja</option><option value="warn">Ostrzeżenie</option><option value="danger">Pilne</option></select></label>' +
-      '<label class="ap-check"><input type="checkbox" id="anActive"> Ogłoszenie aktywne</label>' +
-      '<div><span class="mut">Podgląd:</span><div id="anPreview"></div></div>' +
-      '<div class="adm-btns"><button class="btn" id="anSave">Zapisz</button><button class="btn ghost" id="anOff">Wyłącz ogłoszenie</button></div>' +
-    '</div></section>';
-  $('#anText').value = a.text || ''; $('#anLevel').value = a.level || 'info'; $('#anActive').checked = !!a.active;
-  const prev = () => {
-    const t = $('#anText').value.trim();
-    $('#anCount').textContent = $('#anText').value.length + ' / 300';
-    $('#anPreview').innerHTML = t ? '<div class="ap-banner ' + esc($('#anLevel').value) + '">' + esc(t) + '</div>' : '<p class="mut">Pusto.</p>';
-  };
-  $('#anText').oninput = $('#anLevel').onchange = prev; prev();
-  const save = async (btn, active) => {
-    btn.disabled = true;
-    try {
-      await rpc('admin_plus_set_announcement', { p_text: $('#anText').value, p_level: $('#anLevel').value, p_active: active });
-      $('#anActive').checked = active;
-      toast(active ? 'Ogłoszenie zapisane i aktywne.' : 'Ogłoszenie zapisane (wyłączone).');
-    } catch (x) { toast(dbErr(x), 1); }
-    btn.disabled = false;
-  };
-  $('#anSave').onclick = e => {
-    if ($('#anActive').checked && !$('#anText').value.trim()) return toast('Wpisz treść ogłoszenia.', 1);
-    save(e.currentTarget, $('#anActive').checked);
-  };
-  $('#anOff').onclick = e => save(e.currentTarget, false);
-}
-
-// ---------- PRZERWA TECHNICZNA ----------
-async function maintenance() {
-  const { data, error } = await sb.from('app_settings').select('value').eq('key', 'maintenance').single();
-  if (error) throw error;
-  let on = !!data.value;
-  const view = $('#view');
-  const draw = () => {
-    view.innerHTML =
-      '<section class="card admin-panel-card narrow">' +
-        '<div class="panel-heading"><div><span class="admin-kicker">SYSTEM</span><h3>Przerwa techniczna</h3></div><span class="panel-icon">⚙</span></div>' +
-        '<p>Status: <span class="badge ' + (on ? 'ban-b' : 'vip-b') + '">' + (on ? 'WŁĄCZONA' : 'WYŁĄCZONA') + '</span></p>' +
-        '<p class="mut">Po włączeniu wszyscy gracze od razu zobaczą ekran ładowania z napisem „Przerwa techniczna" i nie wejdą do gry. Administratorzy nie są blokowani.</p>' +
-        '<button class="btn ' + (on ? '' : 'danger') + '" id="maintBtn">' + (on ? 'Wyłącz przerwę techniczną' : 'Włącz przerwę techniczną') + '</button>' +
-      '</section>';
-    $('#maintBtn').onclick = async e => {
-      const next = !on;
-      if (next && !confirm('Włączyć przerwę techniczną? Wszyscy gracze zostaną wyrzuceni na ekran ładowania.')) return;
-      const b = e.currentTarget; b.disabled = true;
-      try { await rpc('admin_set_maintenance', { p_on: next }); on = next; toast(on ? 'Przerwa techniczna WŁĄCZONA.' : 'Przerwa techniczna wyłączona.'); }
-      catch (x) { toast(errMsg(x), 1); }
-      draw();
-    };
-  };
-  draw();
-}
-
-// ---------- DZIENNIK ----------
-async function logs() {
-  const { data, error } = await sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(500);
-  if (error) throw error;
-  const actions = [...new Set(data.map(l => l.action))].sort();
-  $('#view').innerHTML =
-    '<div class="ap-toolbar"><label>Akcja<select id="lAct"><option value="all">Wszystkie</option>' + actions.map(a => '<option value="' + esc(a) + '">' + esc(a) + '</option>').join('') + '</select></label>' +
-    '<label>Szukaj w dzienniku<input id="lQ" placeholder="ID, nick, fragment szczegółów…" autocomplete="off"></label>' +
-    '<button class="btn sm ghost" id="lCsv">⬇ CSV</button><span class="admin-result-count" id="lCount"></span></div><div class="card tw" id="lTable"></div>';
-  const shown = () => {
-    const a = $('#lAct').value, q = $('#lQ').value.trim().toLowerCase();
-    return data.filter(l => (a === 'all' || l.action === a) && (!q || [l.action, l.target_type, l.target_id, JSON.stringify(l.details)].join(' ').toLowerCase().includes(q)));
-  };
-  const draw = () => {
-    const list = shown();
-    $('#lCount').textContent = list.length + ' / ' + data.length + ' wpisów';
-    $('#lTable').innerHTML = list.length ? '<table><tr><th>Data</th><th>Akcja</th><th>Cel</th><th>Szczegóły</th></tr>' + list.map(l =>
-      '<tr><td>' + fdate(l.created_at) + '</td><td><b>' + esc(l.action) + '</b></td><td>' + esc(l.target_type) + ' <span class="ap-code">' + esc(l.target_id) + '</span></td><td class="ap-code">' + esc(JSON.stringify(l.details)) + '</td></tr>').join('') + '</table>' : '<p class="mut">Brak wpisów.</p>';
-  };
-  $('#lAct').onchange = draw; $('#lQ').oninput = debounce(draw, 200);
-  $('#lCsv').onclick = () => dlCsv('astra-dziennik.csv', ['data', 'akcja', 'typ_celu', 'id_celu', 'szczegoly'], shown().map(l => [l.created_at, l.action, l.target_type, l.target_id, JSON.stringify(l.details)]));
-  draw();
-}
-
 boot();
 })();
