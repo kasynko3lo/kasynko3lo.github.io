@@ -301,6 +301,15 @@ button.ax-stat{cursor:pointer}
  .ax-form2{grid-template-columns:minmax(0,1fr)}
  .ax-bars{height:170px}
 }
+.ax-cards{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ax-rc{background:var(--p2);border:1px solid var(--bd);border-radius:14px;padding:12px 14px;min-width:0;overflow:hidden}
+.ax-rc-h{padding-bottom:10px;margin-bottom:6px;border-bottom:1px solid var(--bd);min-width:0}
+.ax-rl{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;min-width:0}
+.ax-rl>span{color:var(--mut);font-size:12.5px;flex:none}
+.ax-rl>div{min-width:0;text-align:right;overflow-wrap:anywhere}
+.ax-rc .ax-act{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.ax-rc .ax-act .ax-btn{width:100%;min-width:0}
+.ax-rc .ax-act .ax-btn:first-child{grid-column:1/-1}
 /* ---------- tabele jako karty ---------- */
 @media (max-width:760px){
  .ax-tw{overflow:hidden;width:100%;max-width:100%}
@@ -344,8 +353,30 @@ button.ax-stat{cursor:pointer}
 const skeleton = () => '<div class="ax-grid">' + [0, 1, 2, 3].map(() => '<div class="ax-skel" style="height:112px"></div>').join('') + '</div><div class="ax-grid g2"><div class="ax-skel" style="height:260px"></div><div class="ax-skel" style="height:260px"></div></div>';
 const skelRows = n => Array.from({ length: n || 5 }, () => '<div class="ax-skel" style="height:44px;margin-bottom:8px"></div>').join('');
 const errBox = m => '<div class="ax-err">' + esc(m) + '</div>';
-const table = (heads, rows, cls) => '<div class="ax-tw"><table class="ax-table ' + (cls || '') + '"><thead><tr>' + heads.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
-  rows.map(r => '<tr' + (r.a ? ' ' + r.a : '') + '>' + r.c.map((c, i) => '<td data-l="' + esc(String(heads[i] || '').replace(/<[^>]*>/g, '').replace(/ [↑↓]$/, '')) + '">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+/* ======================= POMOCNICY UI ======================= */
+const skeleton = () => '<div class="ax-grid">' + [0, 1, 2, 3].map(() => '<div class="ax-skel" style="height:112px"></div>').join('') + '</div><div class="ax-grid g2"><div class="ax-skel" style="height:260px"></div><div class="ax-skel" style="height:260px"></div></div>';
+const skelRows = n => Array.from({ length: n || 5 }, () => '<div class="ax-skel" style="height:44px;margin-bottom:8px"></div>').join('');
+const errBox = m => '<div class="ax-err">' + esc(m) + '</div>';
+const isPhone = () => !!(window.matchMedia && matchMedia('(max-width:760px)').matches);
+const hLabel = h => String(h || '').replace(/<[^>]*>/g, '').replace(/ [↑↓]$/, '');
+const table = (heads, rows, cls) => {
+  if (isPhone()) {
+    return '<div class="ax-cards">' + rows.map(r => {
+      let head = '', acts = '', lines = '';
+      r.c.forEach((c, i) => {
+        if (i === 0) head = '<div class="ax-rc-h">' + c + '</div>';
+        else if (String(c).indexOf('ax-act') !== -1) acts += c;
+        else {
+          const l = hLabel(heads[i]);
+          lines += '<div class="ax-rl">' + (l ? '<span>' + esc(l) + '</span>' : '') + '<div>' + c + '</div></div>';
+        }
+      });
+      return '<div class="ax-rc"' + (r.a ? ' ' + r.a : '') + '>' + head + lines + acts + '</div>';
+    }).join('') + '</div>';
+  }
+  return '<div class="ax-tw"><table class="ax-table ' + (cls || '') + '"><thead><tr>' + heads.map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr' + (r.a ? ' ' + r.a : '') + '>' + r.c.map((c, i) => '<td data-l="' + esc(hLabel(heads[i])) + '">' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+};
 const pager = (total, page, per) => { const n = Math.max(1, Math.ceil(total / per)); return '<div class="ax-pager"><span class="mut">' + (total ? page * per + 1 : 0) + '–' + Math.min(total, (page + 1) * per) + ' z ' + fmtN(total) + '</span><div><button class="ax-btn ghost sm" data-pg="' + (page - 1) + '"' + (page <= 0 ? ' disabled' : '') + '>←</button><span>Strona ' + (page + 1) + ' / ' + n + '</span><button class="ax-btn ghost sm" data-pg="' + (page + 1) + '"' + (page >= n - 1 ? ' disabled' : '') + '>→</button></div></div>'; };
 const wirePager = (root, cb) => qa('[data-pg]', root).forEach(b => b.onclick = () => cb(Number(b.dataset.pg)));
 const statCard = (icon, label, val, sub, o) => { o = o || {}; const click = !!o.go; return '<' + (click ? 'button' : 'div') + ' class="ax-stat"' + (click ? ' data-go="' + o.go + '"' : '') + ' style="--i:' + (o.i || 0) + '"><div class="ax-stat-top"><span class="ax-stat-ic">' + ICON(icon) + '</span><span class="ax-stat-l">' + label + '</span></div><strong' + (val == null ? '>—' : ' data-count="' + (Number(val) || 0) + '"' + (o.suf ? ' data-suf="' + o.suf + '"' : '') + (o.dec ? ' data-dec="' + o.dec + '"' : '') + '>0') + '</strong><small>' + sub + '</small></' + (click ? 'button' : 'div') + '>'; };
@@ -1438,5 +1469,6 @@ async function boot() {
   shell();
   go(tab);
 }
+try { matchMedia('(max-width:760px)').addEventListener('change', () => { if (qs('#ax')) go(tab); }); } catch (_) {}
 boot();
 })();
