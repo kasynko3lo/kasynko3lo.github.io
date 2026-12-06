@@ -581,19 +581,11 @@ class Jackpot extends Table {
     if (r.phase === 'betting') this.paint();
   }
 }
-/* =====================================================================
-   GIEŁDA (Stock Ticker) — WKLEJ TĘ KLASĘ tuż przed:
-   /* ---------- hub i montowanie ---------- */
-   Kontrakt z serwerem (mp_state dla game='stocks'):
-     round.px   = tablica cen (1 próbka co round.step ms, domyślnie 500) od startu sesji
-     round.step = ms między próbkami, round.dur = długość sesji w ms
-     round.result = { final, chg } po zakończeniu
-     history[]  = { final, chg } (chg w %)
-     bets[] (na gracza): u,a,me, m=wpłata, cs=gotówka, un=liczba akcji,
-                         tr=[{i:indeks próbki, s:'b'|'s'}], p=wypłata po sesji
-   RPC: mp_stock_bet({p_amount}), mp_stock_buy({}), mp_stock_sell({})
-        buy/sell zwracają {price}. Cenę transakcji ustala WYŁĄCZNIE serwer.
-   ===================================================================== */
+// =====================================================================
+// GIEŁDA (Stock Ticker). Wklej ten kod tuż PRZED komentarzem "hub i montowanie".
+// Kontrakt z serwerem: patrz mp_stocks.sql
+//   RPC: mp_stock_bet({p_amount}), mp_stock_buy({}), mp_stock_sell({})
+// =====================================================================
 const STOCK_K = 4; // próbek na jedną świecę
 class Stocks extends Table {
   constructor() { super('stocks'); this.tip = null; this.lo = null; this.hi = null; this.keep = null; this.lastN = 0; this.hover = null; this.pt = 0; this.tapeKey = ''; }
@@ -779,7 +771,6 @@ class Stocks extends Table {
     this.eqUi(tip); this.paint();
   }
 }
-
 
 /* ---------- hub i montowanie ---------- */
 function hub() {
