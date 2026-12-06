@@ -311,17 +311,17 @@ class Crash extends Table {
    ===================================================================== */
 class Roulette extends Table {
   constructor() { super('roulette'); }
-  build() {
-    let nums = '';
-    for (let row = 0; row < 3; row++) for (let c = 0; c < 12; c++) { const n = c * 3 + (3 - row); nums += '<button type="button" class="mp-c ' + numCol(n) + '" data-k="n' + n + '"><span>' + n + '</span><i class="mp-st"></i></button>'; }
-    const out = (k, t, cls, sm) => '<button type="button" class="mp-c ' + (cls || 'o') + '" data-k="' + k + '"><span>' + t + (sm ? '<small>' + sm + '</small>' : '') + '</span><i class="mp-st"></i></button>';
+    build() {
+    const cell = (k, t, cls, style) => '<button type="button" class="mp-c ' + (cls || '') + '" data-k="' + k + '"' + (style ? ' style="' + style + '"' : '') + '><span>' + t + '</span><i class="mp-st"></i></button>';
+    let cells = cell('n0', '0', 'g z');
+    for (let n = 1; n <= 36; n++) { const c = Math.ceil(n / 3), w = 3 - ((n - 1) % 3); cells += cell('n' + n, n, numCol(n), '--c:' + (c + 1) + ';--r:' + w + ';--vc:' + ((n - 1) % 3 + 2) + ';--vr:' + (c + 1)); }
+    ['1. tuzin', '2. tuzin', '3. tuzin'].forEach((t, i) => cells += cell('d' + (i + 1), t, 'o dz', '--c:' + (2 + i * 4) + ';--i:' + i));
+    [['low', '1–18'], ['even', 'Parzyste'], ['red', '◆', 'r'], ['black', '◆', 'b'], ['odd', 'Niepar.'], ['high', '19–36']].forEach((o, i) => cells += cell(o[0], o[1], 'out ' + (o[2] || 'o'), '--c:' + (2 + i * 2) + ';--i:' + i));
     this.el.innerHTML =
       '<div class="mp-grid"><div class="mp-main">' +
       '<div class="mp-stage roul" id="st" data-ph="betting"><canvas id="cv"></canvas><div class="mp-ring" id="rg">' + RING + '</div><div class="mp-rnum" id="rn"><span></span></div></div>' +
       '<div class="mp-hist" id="hs"></div>' +
-      '<div class="mp-panel"><div class="mp-board" id="bd"><button type="button" class="mp-c g z" data-k="n0"><span>0</span><i class="mp-st"></i></button>' + nums + '</div>' +
-      '<div class="mp-out">' + out('d1', '1–12', '', '×3') + out('d2', '13–24', '', '×3') + out('d3', '25–36', '', '×3') + '</div>' +
-      '<div class="mp-out six">' + out('low', '1–18') + out('even', 'Parzyste') + out('red', 'Czerwone', 'r') + out('black', 'Czarne', 'b') + out('odd', 'Nieparz.') + out('high', '19–36') + '</div></div>' +
+      '<div class="mp-panel mp-felt"><div class="mp-board" id="bd">' + cells + '</div></div>' +
       '</div><aside class="mp-side"><div class="mp-panel"><label>Wartość żetonu (PLN*)<input id="am" type="number" min="1" max="10000" value="25" inputmode="numeric"></label>' + QUICK +
       '<div class="mp-info"><span>Twoje zakłady</span><b id="my">0 PLN*</b></div><div class="mp-info"><span>Pula stołu</span><b id="pt">0 PLN*</b></div><small class="mp-empty" id="hint">Kliknij pole, aby postawić żeton. Wygrane wypłaca serwer po losowaniu.</small></div>' +
       '<div class="mp-panel"><div class="mp-ph"><span>Gracze przy stole</span><b id="pc">0</b></div><div class="mp-list" id="pl"></div></div></aside></div>';
