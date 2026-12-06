@@ -64,6 +64,7 @@
 .mp-rack button[data-t="4"]{--cc:#2a2a33;--cd:#000;color:#fff}.mp-rack button[data-t="5"]{--cc:#7a3bd1;--cd:#401a80;color:#fff}.mp-rack button[data-t="6"]{--cc:#f0b429;--cd:#8a5e08;color:#2c1d00}
 .mp-flychip{position:fixed;z-index:100003;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;pointer-events:none;border:3px dashed #ffffffcc;background:var(--cc,#fff);box-shadow:0 6px 10px #000b}
 .mp-tot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 4px 0;padding:8px 14px;border-radius:99px;background:#0008;border:1px solid #d4af5566;color:#e8c97a;font-weight:800;font-size:13px}
+.mp-clear{padding:8px 14px;border-radius:99px;border:1px solid #ff8a9c88;background:#3a1220;color:#ffb3c0;font:800 12px Figtree,system-ui,sans-serif;cursor:pointer;white-space:nowrap}.mp-clear:disabled{opacity:.4;cursor:not-allowed}.mp-clear:active:not(:disabled){transform:scale(.95)}
 .mp-tot b{color:#fff;font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:reduce){.mp .mp-felt .mp-c .mp-st{animation:none}}
 `;document.head.appendChild(s);}
@@ -391,7 +392,7 @@ class Roulette extends Table {
       '<div class="mp-hist" id="hs"></div>' +
       '<div class="mp-panel mp-casino"><div class="mp-felt"><div class="mp-board" id="bd">' + cells + '</div></div>' +
       '<div class="mp-rack" id="rk">' + CHIPS.map(v => '<button type="button" data-v="' + v + '" data-t="' + tier(v) + '" aria-label="Żeton ' + v + '">' + v + '</button>').join('') + '</div>' +
-      '<div class="mp-tot"><span>Twoje żetony na stole</span><b id="mt">0 PLN*</b></div></div>' +
+      '<div class="mp-tot"><span>Twoje żetony</span><b id="mt">0 PLN*</b><button type="button" class="mp-clear" id="clr" disabled>🧹 Wyczyść stół</button></div></div>' +
       '</div><aside class="mp-side"><div class="mp-panel"><label>Wartość żetonu (PLN*)<input id="am" type="number" min="1" max="10000" value="25" inputmode="numeric"></label>' + QUICK +
       '<div class="mp-info"><span>Twoje zakłady</span><b id="my">0 PLN*</b></div><div class="mp-info"><span>Pula stołu</span><b id="pt">0 PLN*</b></div><small class="mp-empty" id="hint">Kliknij pole, aby postawić żeton. Wygrane wypłaca serwer po losowaniu.</small></div>' +
       '<div class="mp-panel"><div class="mp-ph"><span>Gracze przy stole</span><b id="pc">0</b></div><div class="mp-list" id="pl"></div></div></aside></div>';
@@ -400,6 +401,7 @@ class Roulette extends Table {
     const rack = q('#rk', this.el), syncRack = () => { const v = Math.floor(+this.am.value || 0); rack.querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.v === v)); };
     rack.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; this.am.value = b.dataset.v; syncRack(); C.sfx('click'); });
     this.am.addEventListener('input', syncRack); this.am.value = 25; syncRack();
+    this.clr = q('#clr', this.el); this.clr.onclick = () => this.act(async () => { const x = await C.rpc('mp_roulette_clear', {}); C.toast('Zwrócono ' + fmt(x.refund) + ' PLN* na saldo'); return x; }, 'click');
     const board = q('#bd', this.el), setCov = (k, on) => { const set = on ? covers(k) : []; board.querySelectorAll('.mp-c').forEach(c => { const m = /^n(\d+)$/.exec(c.dataset.k); c.classList.toggle('cov', !!m && set.includes(+m[1])); c.classList.toggle('hov', on && c.dataset.k === k); }); };
     board.addEventListener('pointerover', e => { const b = e.target.closest('.mp-c'); if (e.pointerType !== 'touch') setCov(b && !b.disabled ? b.dataset.k : '', !!(b && !b.disabled)); });
     board.addEventListener('pointerleave', () => setCov('', false));
@@ -419,6 +421,7 @@ class Roulette extends Table {
     const an = d.animate([{ transform: 'translate(0,0) scale(1.5)' }, { transform: 'translate(' + dx * .5 + 'px,' + (dy * .5 - 50) + 'px) scale(1.2)', offset: .55 }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,.6,.4,1)' });
     an.onfinish = () => d.remove(); setTimeout(() => d.remove(), 600);
   }
+  paint() { if (!this.s || !this.clr) return; const r = this.s.round; this.clr.disabled = !(r.phase === 'betting' && r.bet_end && now() < r.bet_end) || !this.mine().length || !!this.acting; }
   launchTxt() { launch(this.st, 'KRĘCIMY!', 'Zakłady zamknięte'); }
   phase(from, to, prev) { C.sfx(to === 'running' ? 'roll' : 'click'); super.phase(from, to, prev); }
   render() {
@@ -432,7 +435,7 @@ class Roulette extends Table {
       const win = r.phase !== 'betting' && r.result && Number(r.result.n);
       c.classList.toggle('hit', r.phase === 'done' && c.dataset.k === 'n' + win);
     });
-    q('#my', this.el).textContent = fmt(mine.reduce((a, b) => a + b.m, 0)) + ' PLN*'; q('#mt', this.el).textContent = fmt(mine.reduce((a, b) => a + b.m, 0)) + ' PLN*';
+    q('#my', this.el).textContent = fmt(mine.reduce((a, b) => a + b.m, 0)) + ' PLN*'; q('#mt', this.el).textContent = fmt(mine.reduce((a, b) => a + b.m, 0)) + ' PLN*'; this.paint();
     q('#pt', this.el).textContent = fmt(r.pot) + ' PLN*';
     // gracze (zagregowani)
     const by = new Map(); s.bets.forEach(b => { const o = by.get(b.u) || { b, total: 0, pay: 0, n: 0 }; o.total += b.m; o.pay += b.p || 0; o.n++; by.set(b.u, o); });
