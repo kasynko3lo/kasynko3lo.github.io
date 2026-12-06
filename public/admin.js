@@ -10,14 +10,7 @@
 /* ======================= KONFIGURACJA ======================= */
 // Nazwy tabel opcjonalnych sekcji. Ustaw null, aby wyłączyć sondowanie danej tabeli.
 // Jeśli tabela nie istnieje albo RLS jej nie udostępnia, sekcja pokazuje "wymaga konfiguracji".
-const CFG = {
-  wallet: 'wallet_transactions',
-  shop: 'shop_items',
-  crates: 'crates',
-  inventory: 'user_items',
-  badges: 'badges',
-  titles: 'titles'
-};
+const CFG = { wallet: 'wallet_transactions' }; // opcjonalna globalna tabela transakcji (jeśli istnieje)
 const USER_LIMIT = 300;
 const TZ = 'Europe/Warsaw';
 
@@ -274,6 +267,47 @@ button.ax-stat{cursor:pointer}
  .ax-top-r{width:100%}.ax-top-r .ax-btn{margin-left:auto}
 }
 @media (prefers-reduced-motion:reduce){.ax *,.ax-modal-bg *,.ax,.ax-modal-bg{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}.ax-skel{animation:none}}
+/* ---- czytelność: wyższy kontrast i większe elementy ---- */
+.ax,.ax-modal-bg{--mut:#a9b5cb;--tx:#f3f6fc;--bd:rgba(148,163,184,.2);--bd2:rgba(148,163,184,.32)}
+.ax{font-size:15px;line-height:1.5}
+.ax-card{padding:20px}
+.ax-table{font-size:14.5px}.ax-table th{font-size:12px;color:#b4bfd3}
+.ax-stat strong{font-size:clamp(26px,3vw,34px)}.ax-stat-l{font-size:13.5px;color:#b4bfd3}.ax-stat small{font-size:12.5px}
+.ax-nav button{padding:11px 12px;font-size:14.5px}
+.ax-f,.ax-modal label{font-size:13px}
+.ax-modal input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;accent-color:var(--ac);flex:none}
+.ax-modal label.ax-chk{flex-direction:row;align-items:center;gap:9px;color:var(--tx);font-size:14.5px;margin:0}
+.ax-modal h3{font-size:19px}
+@media (min-width:1400px){.ax{font-size:15.5px;padding:22px;gap:26px}.ax-side{width:272px}.ax-card{padding:24px}}
+@media (max-width:900px){
+ .ax-top{position:sticky;top:0;z-index:25;background:rgba(6,10,19,.94);backdrop-filter:blur(12px);margin:-10px -10px 14px;padding:10px 12px;border-bottom:1px solid var(--bd)}
+ .ax input,.ax select,.ax textarea,.ax-modal input,.ax-modal select,.ax-modal textarea{font-size:16px}
+ .ax-ico-btn{width:42px;height:42px}
+ .ax-nav button{min-height:46px}
+}
+@media (max-width:600px){
+ .ax{padding:8px}
+ .ax-top{margin:-8px -8px 12px}
+ .ax-title h1{font-size:20px}
+ .ax-live{display:none}
+ .ax-card{padding:16px;border-radius:14px}
+ .ax-grid{gap:10px}
+ .ax-grid:not(.g2):not(.g3){grid-template-columns:1fr 1fr}
+ .ax-stat{padding:13px}.ax-stat strong{font-size:23px}.ax-stat-top{gap:8px}.ax-stat-ic{width:30px;height:30px}
+ .ax-grid.g2,.ax-grid.g3{grid-template-columns:minmax(0,1fr)}
+ .ax-toolbar .ax-f{min-width:100%}
+ .ax-modal-bg{align-items:flex-end;padding:0}
+ .ax-modal,.ax-modal.ax-wide,.ax-modal.ax-sm{width:100%;max-height:92vh;border-radius:20px 20px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom,0px))}
+ .ax-modal.ax-sm{border-radius:20px}
+ .ax-modal-bg.ax-confirm-bg{align-items:center;padding:14px}
+ .ax-btns .ax-btn,.ax-row .ax-btn{flex:1 1 auto}
+ .ax-row label{min-width:100%}
+ .ax-seg{display:flex;width:100%}.ax-seg button{flex:1;padding:10px 4px}
+ .ax-table td:has(.ax-act){flex-direction:column;align-items:stretch;text-align:left}
+ .ax-act .ax-btn{flex:1 1 auto}
+ .ax-mgrid{grid-template-columns:1fr 1fr}
+ .ax-pager{justify-content:center}
+}
 `;
   document.head.appendChild(st);
 }
@@ -584,10 +618,16 @@ function bonusAll(onDone) {
 async function manage(u0, onChange, focusBalance) {
   if (!u0) return;
   let u = u0, mt = 'over';
+  let ext = { ok: false, mute: null, notes: [], err: '' };
+  const fetchExt = async () => {
+    const [m, n] = await Promise.all([sb.from('user_mutes').select('*').eq('user_id', u0.id).maybeSingle(), sb.from('admin_notes').select('*').eq('user_id', u0.id).order('created_at', { ascending: false }).limit(50)]);
+    ext = { ok: !m.error && !n.error, mute: m.data && new Date(m.data.muted_until) > new Date() ? m.data : null, notes: n.data || [], err: ((m.error || n.error) || {}).message || '' };
+  };
   const box = openModal('<div class="ax-skel" style="height:60px;margin-bottom:12px"></div>' + skelRows(4), true);
   const fetchDetails = async () => {
     try { u = await rpc('admin_user_details', { p_user: u0.id }); }
     catch (x) { if (isMissingFn(x)) { const { data } = await sb.from('profiles').select('*').eq('id', u0.id).single(); u = data || u; } else throw x; }
+    await fetchExt();
   };
   const showErr = m => { const e = qs('#mErr', box); if (e) { e.textContent = m; e.hidden = !m; } };
   const act = async (btn, fn, okMsg) => {
@@ -625,14 +665,19 @@ async function manage(u0, onChange, focusBalance) {
         '<section class="ax-sec"><h4>🧾 Historia zmian salda</h4>' + (u.wallet ? (u.wallet.length ? table(['Data', 'Typ', 'Zmiana', 'Saldo po'], u.wallet.map(t => ({ c: [fdate(t.created_at), esc(WREASON[t.reason] || t.reason), '<span class="' + (t.amount >= 0 ? 'win' : 'lose') + '">' + (t.amount >= 0 ? '+' : '') + fmtN(t.amount) + '</span>', fmtN(t.balance_after)] }))) : '<p class="mut">Brak wpisów.</p>') : '<p class="mut">Historia salda niedostępna (brak migracji 012).</p>') + '</section>' +
         '<section class="ax-sec"><h4>🎰 Historia aktywności – ostatnie rundy w kasynie</h4>' + (u.rounds && u.rounds.length ? table(['Data', 'Gra', 'Wynik', 'Zysk'], u.rounds.map(r => ({ c: [fdate(r.created_at), esc(r.game_type), r.won ? '<span class="win">wygrana</span>' : '<span class="lose">przegrana</span>', '<span class="' + (r.profit >= 0 ? 'win' : 'lose') + '">' + (r.profit >= 0 ? '+' : '') + fmtN(r.profit) + '</span>'] }))) : '<p class="mut">Brak rund do wyświetlenia.</p>') + '</section>';
     } else if (mt === 'mod') {
+      const canMod = !isAdm && !self;
       body =
         '<section class="ax-sec"><h4>⛔ Blokada konta</h4>' + (u.banned && u.ban_reason ? '<div class="ax-warn">Powód blokady: ' + esc(u.ban_reason) + '</div>' : '') +
           (u.banned ? '<button class="ax-btn" id="mBan" data-v="false">Odblokuj konto</button>'
-            : '<div class="ax-row"><label>Powód blokady (opcjonalnie)<input id="mBanWhy" maxlength="300" placeholder="np. oszustwo, wulgaryzmy"></label><button class="ax-btn danger" id="mBan" data-v="true"' + (isAdm || self ? ' disabled title="Nie można zablokować administratora"' : '') + '>Zablokuj</button></div>') + '</section>' +
-        '<section class="ax-sec">' + notReady('Wyciszanie użytkownika', 'W bazie nie ma jeszcze funkcji wyciszania (mute), więc przycisk jest nieaktywny.', ['Kolumna muted_until w profiles lub osobna tabela kar', 'Funkcja admin_mute_user(p_user, p_until, p_reason) z kontrolą roli admin']) + '<button class="ax-btn ghost" disabled>Wycisz (nieaktywne)</button></section>' +
-        '<section class="ax-sec">' + notReady('Notatki administracyjne', 'Brak tabeli notatek – nic nie jest zapisywane.', ['Tabela admin_notes (user_id, author_id, body, created_at) z RLS tylko dla adminów', 'Funkcja admin_add_note(p_user, p_body)']) + '</section>';
+            : '<div class="ax-row"><label>Powód blokady (opcjonalnie)<input id="mBanWhy" maxlength="300" placeholder="np. oszustwo, wulgaryzmy"></label><button class="ax-btn danger" id="mBan" data-v="true"' + (canMod ? '' : ' disabled title="Nie można zablokować administratora"') + '>Zablokuj</button></div>') + '</section>' +
+        '<section class="ax-sec"><h4>🔇 Wyciszenie</h4>' + (!ext.ok ? needSqlBox('Wyciszanie', ext.err) :
+          ext.mute ? '<div class="ax-warn">Wyciszony do ' + fdate(ext.mute.muted_until) + (ext.mute.reason ? ' · ' + esc(ext.mute.reason) : '') + '</div><button class="ax-btn" id="mUnmute">Zdejmij wyciszenie</button>'
+          : '<div class="ax-row"><label>Czas<select id="mMin"><option value="15">15 minut</option><option value="60">1 godzina</option><option value="1440" selected>24 godziny</option><option value="10080">7 dni</option><option value="43200">30 dni</option></select></label><label>Powód (opcjonalnie)<input id="mMuteWhy" maxlength="200"></label><button class="ax-btn" id="mMute"' + (canMod ? '' : ' disabled') + '>Wycisz</button></div>') + '</section>' +
+        '<section class="ax-sec"><h4>📝 Notatki administracyjne</h4>' + (!ext.ok ? needSqlBox('Notatki', ext.err) :
+          '<label>Nowa notatka (widoczna tylko dla adminów)<textarea id="mNote" maxlength="1000"></textarea></label><button class="ax-btn sm" id="mNoteAdd">Dodaj notatkę</button><div style="margin-top:12px">' +
+          (ext.notes.length ? ext.notes.map(n => '<div class="ax-msg"><b>' + esc(n.author_name || 'Admin') + '</b> · <span class="mut">' + fdate(n.created_at) + '</span><br>' + esc(n.body) + '<div style="margin-top:8px"><button class="ax-btn ghost sm" data-nd="' + n.id + '">Usuń</button></div></div>').join('') : '<p class="mut">Brak notatek.</p>') + '</div>') + '</section>';
     } else {
-      body = '<section class="ax-sec">' + notReady('Odznaki, tytuły i ekwipunek gracza', 'Nadawanie odznak i zarządzanie ekwipunkiem wymaga funkcji w bazie. Nic nie zostanie zapisane z tego okna.', ['Tabele odznak / tytułów / przedmiotów gracza (patrz CFG na górze pliku)', 'Funkcje admin_grant_badge, admin_set_title, admin_grant_item chronione rolą admin']) + '</section>';
+      body = '<div id="mInv"></div>';
     }
     box.innerHTML =
       '<div class="ax-mh"><div class="ax-ucell"><span class="ax-uav big">' + esc(u.avatar || '🦊') + '</span><div><h3>' + esc(u.username) + (isAdm ? ' <span class="ax-badge adm">ADMIN</span>' : '') + (u.vip ? ' <span class="ax-badge vip">✦ VIP</span>' : '') + (u.banned ? ' <span class="ax-badge ban">ZABLOKOWANY</span>' : '') + '</h3>' +
@@ -640,6 +685,7 @@ async function manage(u0, onChange, focusBalance) {
       '<div class="ax-mtabs">' + [['over', 'Przegląd'], ['hist', 'Historia'], ['mod', 'Moderacja'], ['items', 'Ekwipunek']].map(t => '<button data-mt="' + t[0] + '" class="' + (mt === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>' +
       '<div id="mErr" class="ax-err" hidden></div>' + body;
     wire();
+    if (mt === 'items') invPanel(qs('#mInv', box), u);
     if (focusBalance) { focusBalance = false; const d = qs('#mDelta', box); if (d) d.focus(); }
   };
   const wire = () => {
@@ -647,6 +693,10 @@ async function manage(u0, onChange, focusBalance) {
     qa('[data-mt]', box).forEach(b => b.onclick = () => { mt = b.dataset.mt; render(); });
     const on = (id, fn) => { const el = qs(id, box); if (el) el.onclick = fn; };
     const reason = () => (qs('#mReason', box).value || '').trim();
+    on('#mMute', e => { const mins = Number(qs('#mMin', box).value); act(e.currentTarget, () => rpc2('admin_mute_user', { p_user: u.id, p_minutes: mins, p_reason: (qs('#mMuteWhy', box).value || '').trim() || null }), 'Użytkownik wyciszony.'); });
+    on('#mUnmute', e => act(e.currentTarget, () => rpc2('admin_mute_user', { p_user: u.id, p_minutes: 0, p_reason: null }), 'Wyciszenie zdjęte.'));
+    on('#mNoteAdd', e => { const t = (qs('#mNote', box).value || '').trim(); if (!t) return showErr('Wpisz treść notatki.'); act(e.currentTarget, () => rpc2('admin_add_note', { p_user: u.id, p_body: t }), 'Notatka dodana.'); });
+    qa('[data-nd]', box).forEach(b => b.onclick = async () => { if (!await ask('Usunąć notatkę?', 'Tej operacji nie można cofnąć.', { danger: true, ok: 'Usuń' })) return; act(b, () => rpc2('admin_delete_note', { p_id: +b.dataset.nd }), 'Notatka usunięta.'); });
     on('#copyId', () => { try { navigator.clipboard.writeText(u.id); toast('ID skopiowane.'); } catch (_) { toast(u.id); } });
     qa('[data-d]', box).forEach(c => c.onclick = () => { qs('#mDelta', box).value = c.dataset.d; qs('#mDelta', box).focus(); });
     qa('[data-s]', box).forEach(c => c.onclick = () => { qs('#mSet', box).value = c.dataset.s; qs('#mSet', box).focus(); });
@@ -767,10 +817,182 @@ async function vip(v) {
   await load();
 }
 
-/* ======================= SKLEP / EKWIPUNEK / ODZNAKI ======================= */
-const shop = v => dataPage(v, { title: 'Sklep i skrzynki', icon: 'shop', text: 'Zarządzanie przedmiotami, skrzynkami, cenami i nagrodami wymaga tabel i funkcji w bazie. Panel pokaże dane, gdy tylko tabele będą dostępne.', needs: ['Tabela przedmiotów sklepu (CFG.shop) i skrzynek (CFG.crates)', 'Funkcje admin_* do zmiany cen, dodawania i usuwania przedmiotów (avatary, tła profilu, przedmioty VIP)'], tables: [['Przedmioty sklepu', CFG.shop], ['Skrzynki', CFG.crates]] });
-const inventory = v => dataPage(v, { title: 'Ekwipunek graczy', icon: 'inv', text: 'Podgląd i zarządzanie ekwipunkiem wymaga tabeli przedmiotów graczy oraz funkcji administracyjnych.', needs: ['Tabela ekwipunku (CFG.inventory)', 'Funkcje admin_grant_item / admin_revoke_item chronione rolą admin'], tables: [['Ekwipunek graczy', CFG.inventory]] });
-const badges = v => dataPage(v, { title: 'Odznaki i tytuły', icon: 'badge', text: 'Odznaki i tytuły nie mają jeszcze backendu w tej instalacji.', needs: ['Tabele odznak (CFG.badges) i tytułów (CFG.titles)', 'Funkcje admin_grant_badge / admin_set_title'], tables: [['Odznaki', CFG.badges], ['Tytuły', CFG.titles]] });
+/* ======================= SKLEP / EKWIPUNEK / ODZNAKI (wymaga admin_panel_setup.sql) ======================= */
+const NEEDSQL = 'Brak tabel lub funkcji panelu w bazie. Uruchom w Supabase (SQL Editor) plik admin_panel_setup.sql.';
+const sqlMissing = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table|schema cache/i.test(e.message || ''));
+const rpc2 = (n, a) => rpc(n, a).catch(x => { if (isMissingFn(x) || sqlMissing(x)) throw new Error(NEEDSQL); throw x; });
+const needSqlBox = (title, err) => notReady(title, NEEDSQL, ['Wklej cały plik admin_panel_setup.sql w Supabase → SQL Editor → Run', 'Następnie odśwież panel'], err);
+const KIND = { item: 'Przedmiot', avatar: 'Avatar', background: 'Tło profilu', title: 'Tytuł', badge: 'Odznaka', vip_item: 'Przedmiot VIP' };
+async function catalogLoad() {
+  const { data, error } = await sb.from('catalog_items').select('*').order('id', { ascending: false }).limit(500);
+  if (error) throw error;
+  return data || [];
+}
+const chk = (id, label, on) => '<label class="ax-chk"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '> ' + label + '</label>';
+
+function itemForm(it, kinds, done) {
+  const box = openModal('<div class="ax-mh"><h3>' + (it ? 'Edytuj element' : 'Dodaj element') + '</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div><div id="mErr" class="ax-err" hidden></div>' +
+    '<label>Typ<select id="fK">' + kinds.map(k => '<option value="' + k + '"' + (it && it.kind === k ? ' selected' : '') + '>' + KIND[k] + '</option>').join('') + '</select></label>' +
+    '<label>Nazwa<input id="fN" maxlength="60" value="' + esc(it ? it.name : '') + '"></label>' +
+    '<div class="ax-row"><label>Emoji<input id="fE" maxlength="4" value="' + esc(it ? it.emoji : '🎁') + '"></label><label>Cena (PLN)<input id="fP" inputmode="numeric" value="' + (it ? Number(it.price) : 0) + '"></label></div>' +
+    '<label>Opis<textarea id="fD" maxlength="200">' + esc(it ? it.description : '') + '</textarea></label>' +
+    '<div class="ax-btns" style="margin-bottom:14px">' + chk('fV', 'Tylko dla VIP', it && it.vip_only) + chk('fS', 'W sprzedaży', it ? it.for_sale : true) + chk('fA', 'Aktywny', it ? it.active : true) + '</div>' +
+    '<div class="ax-btns end"><button class="ax-btn ghost" id="fC">Anuluj</button><button class="ax-btn" id="fOk">Zapisz</button></div>');
+  qs('#mClose', box).onclick = qs('#fC', box).onclick = () => closeModal();
+  qs('#fOk', box).onclick = e => {
+    const err = qs('#mErr', box), bad = m => { err.textContent = m; err.hidden = false; };
+    const name = qs('#fN', box).value.trim(), price = parseInt0(qs('#fP', box).value);
+    if (!name) return bad('Podaj nazwę.');
+    if (!Number.isFinite(price) || price < 0) return bad('Cena musi być liczbą całkowitą ≥ 0.');
+    busy(e.currentTarget, async () => {
+      try {
+        await rpc2('admin_item_save', { p_id: it ? it.id : null, p_kind: qs('#fK', box).value, p_name: name, p_emoji: qs('#fE', box).value.trim(), p_description: qs('#fD', box).value.trim(), p_price: price, p_vip_only: qs('#fV', box).checked, p_for_sale: qs('#fS', box).checked, p_active: qs('#fA', box).checked });
+        toast('Zapisano.'); closeModal(); done();
+      } catch (x) { bad(dbErr(x)); }
+    });
+  };
+}
+
+function crateForm(c, done) {
+  const box = openModal('<div class="ax-mh"><h3>' + (c ? 'Edytuj skrzynkę' : 'Dodaj skrzynkę') + '</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div><div id="mErr" class="ax-err" hidden></div>' +
+    '<label>Nazwa<input id="cN" maxlength="60" value="' + esc(c ? c.name : '') + '"></label>' +
+    '<div class="ax-row"><label>Emoji<input id="cE" maxlength="4" value="' + esc(c ? c.emoji : '📦') + '"></label><label>Cena (PLN)<input id="cP" inputmode="numeric" value="' + (c ? Number(c.price) : 0) + '"></label></div>' +
+    '<div class="ax-btns" style="margin-bottom:14px">' + chk('cA', 'Aktywna', c ? c.active : true) + '</div>' +
+    '<div class="ax-btns end"><button class="ax-btn ghost" id="cC">Anuluj</button><button class="ax-btn" id="cOk">Zapisz</button></div>');
+  qs('#mClose', box).onclick = qs('#cC', box).onclick = () => closeModal();
+  qs('#cOk', box).onclick = e => {
+    const err = qs('#mErr', box), bad = m => { err.textContent = m; err.hidden = false; };
+    const name = qs('#cN', box).value.trim(), price = parseInt0(qs('#cP', box).value);
+    if (!name) return bad('Podaj nazwę.');
+    if (!Number.isFinite(price) || price < 0) return bad('Cena musi być liczbą całkowitą ≥ 0.');
+    busy(e.currentTarget, async () => {
+      try { await rpc2('admin_crate_save', { p_id: c ? c.id : null, p_name: name, p_emoji: qs('#cE', box).value.trim(), p_price: price, p_active: qs('#cA', box).checked }); toast('Zapisano.'); closeModal(); done(); }
+      catch (x) { bad(dbErr(x)); }
+    });
+  };
+}
+
+async function itemsManager(v, o) {
+  let items;
+  try { items = await catalogLoad(); } catch (x) { v.innerHTML = needSqlBox(o.title, errMsg(x)); return; }
+  let crates = null, rewards = [];
+  if (o.crates) {
+    const [c, r] = await Promise.all([sb.from('crates').select('*').order('id', { ascending: false }), sb.from('crate_rewards').select('*').order('id')]);
+    if (!c.error && !r.error) { crates = c.data || []; rewards = r.data || []; }
+  }
+  const pool = items.filter(i => o.kinds.includes(i.kind));
+  const reload = () => itemsManager(v, o);
+  v.innerHTML =
+    '<div class="ax-chips"><span class="ax-chip">Elementy: <b>' + pool.length + '</b></span><span class="ax-chip">Aktywne: <b>' + pool.filter(i => i.active).length + '</b></span><span class="ax-chip">Tylko VIP: <b>' + pool.filter(i => i.vip_only).length + '</b></span>' + (o.note ? '<span class="ax-chip">' + o.note + '</span>' : '') + '</div>' +
+    '<div class="ax-toolbar"><label class="ax-f grow">⌕ Szukaj<input id="iq" placeholder="Nazwa lub opis…"></label><label class="ax-f">Typ<select id="ik"><option value="all">Wszystkie</option>' + o.kinds.map(k => '<option value="' + k + '">' + KIND[k] + '</option>').join('') + '</select></label><div class="ax-tools"><button class="ax-btn" id="iAdd">+ Dodaj</button></div></div>' +
+    '<section class="ax-card" style="margin-bottom:16px"><div id="il"></div></section>' + (o.crates ? '<section class="ax-card" id="cs"></section>' : '');
+  const draw = () => {
+    const q = qs('#iq', v).value.trim().toLowerCase(), k = qs('#ik', v).value;
+    const list = pool.filter(i => (k === 'all' || i.kind === k) && (!q || (i.name + ' ' + i.description).toLowerCase().includes(q)));
+    qs('#il', v).innerHTML = list.length ? table(['Element', 'Typ', 'Cena', 'Flagi', 'Akcje'], list.map(i => ({ c: [
+      '<div class="ax-ucell"><span class="ax-uav">' + esc(i.emoji) + '</span><div><b>' + esc(i.name) + '</b><small>' + esc(i.description || '') + '</small></div></div>', esc(KIND[i.kind] || i.kind), fmtN(i.price) + ' PLN',
+      (i.vip_only ? '<span class="ax-badge vip">VIP</span> ' : '') + (i.for_sale ? '<span class="ax-badge ok">W SPRZEDAŻY</span> ' : '') + (i.active ? '' : '<span class="ax-badge ban">WYŁĄCZONY</span>'),
+      '<div class="ax-act"><button class="ax-btn ghost sm" data-ie="' + i.id + '">Edytuj</button><button class="ax-btn danger sm" data-idl="' + i.id + '">Usuń</button></div>'] }))) : '<p class="ax-empty">Brak elementów. Dodaj pierwszy przyciskiem „+ Dodaj”.</p>';
+    const find = id => items.find(i => String(i.id) === String(id));
+    qa('[data-ie]', v).forEach(b => b.onclick = () => itemForm(find(b.dataset.ie), o.kinds, reload));
+    qa('[data-idl]', v).forEach(b => b.onclick = async () => {
+      const it = find(b.dataset.idl);
+      if (!await ask('Usunąć element?', '„' + it.name + '” zniknie z katalogu i z ekwipunków graczy.', { danger: true, ok: 'Usuń' })) return;
+      busy(b, async () => { try { await rpc2('admin_item_delete', { p_id: it.id }); toast('Usunięto.'); await reload(); } catch (x) { toast(dbErr(x), 1); } });
+    });
+  };
+  qs('#iq', v).oninput = draw; qs('#ik', v).onchange = draw;
+  qs('#iAdd', v).onclick = () => itemForm(null, o.kinds, reload);
+  draw();
+
+  const rewardsModal = crate => {
+    const box = openModal('<div class="ax-skel" style="height:80px"></div>', true);
+    const render = () => {
+      const rs = rewards.filter(r => r.crate_id === crate.id), tw = rs.reduce((a, r) => a + r.weight, 0) || 1;
+      const nameOf = r => { const it = items.find(i => i.id === r.item_id); return (it ? esc(it.emoji) + ' ' + esc(it.name) : '') + (r.pln_amount ? (it ? ' + ' : '') + fmtN(r.pln_amount) + ' PLN' : ''); };
+      box.innerHTML = '<div class="ax-mh"><h3>' + esc(crate.emoji) + ' ' + esc(crate.name) + ' – nagrody</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div><div id="mErr" class="ax-err" hidden></div>' +
+        (rs.length ? table(['Nagroda', 'Waga', 'Szansa', ''], rs.map(r => ({ c: [nameOf(r), fmtN(r.weight), (r.weight / tw * 100).toFixed(1) + '%', '<button class="ax-btn danger sm" data-rd="' + r.id + '">Usuń</button>'] }))) : '<p class="ax-empty">Ta skrzynka nie ma jeszcze nagród.</p>') +
+        '<section class="ax-sec" style="margin-top:14px"><h4>Dodaj nagrodę</h4><label>Przedmiot (opcjonalnie)<select id="rI"><option value="">— brak (tylko PLN) —</option>' + items.map(i => '<option value="' + i.id + '">' + esc(i.emoji) + ' ' + esc(i.name) + '</option>').join('') + '</select></label>' +
+        '<div class="ax-row"><label>PLN (opcjonalnie)<input id="rP" inputmode="numeric" value="0"></label><label>Waga (≥ 1)<input id="rW" inputmode="numeric" value="10"></label><button class="ax-btn" id="rAdd">Dodaj</button></div></section>';
+      const err = m => { const e = qs('#mErr', box); e.textContent = m; e.hidden = !m; };
+      const refetch = async () => { const rr = await sb.from('crate_rewards').select('*').order('id'); if (!rr.error) rewards = rr.data || []; render(); drawCrates(); };
+      qs('#mClose', box).onclick = () => closeModal();
+      qs('#rAdd', box).onclick = e => {
+        const pln = parseInt0(qs('#rP', box).value), w = parseInt0(qs('#rW', box).value), it = qs('#rI', box).value;
+        if (!Number.isFinite(w) || w < 1) return err('Waga musi być liczbą ≥ 1.');
+        if (!Number.isFinite(pln) || pln < 0) return err('Kwota PLN musi być liczbą ≥ 0.');
+        if (!it && pln <= 0) return err('Wybierz przedmiot lub podaj kwotę PLN.');
+        busy(e.currentTarget, async () => { try { await rpc2('admin_reward_save', { p_id: null, p_crate_id: crate.id, p_item_id: it ? +it : null, p_pln: pln, p_weight: w }); toast('Nagroda dodana.'); await refetch(); } catch (x) { err(dbErr(x)); } });
+      };
+      qa('[data-rd]', box).forEach(b => b.onclick = async () => {
+        if (!await ask('Usunąć nagrodę?', 'Nagroda zostanie usunięta ze skrzynki.', { danger: true, ok: 'Usuń' })) return;
+        busy(b, async () => { try { await rpc2('admin_reward_delete', { p_id: +b.dataset.rd }); toast('Usunięto.'); await refetch(); } catch (x) { err(dbErr(x)); } });
+      });
+    };
+    render();
+  };
+  function drawCrates() {
+    const el = qs('#cs', v); if (!el) return;
+    el.innerHTML = cardHead('SKRZYNKI', 'Skrzynki i nagrody', 'shop', 'Szansa nagrody = jej waga / suma wag skrzynki') + '<div class="ax-toolbar"><div class="ax-tools"><button class="ax-btn sm" id="cAdd">+ Skrzynka</button></div></div>' +
+      (crates === null ? needSqlBox('Skrzynki') : crates.length ? table(['Skrzynka', 'Cena', 'Nagrody', 'Status', 'Akcje'], crates.map(c => ({ c: [
+        '<div class="ax-ucell"><span class="ax-uav">' + esc(c.emoji) + '</span><b>' + esc(c.name) + '</b></div>', fmtN(c.price) + ' PLN', fmtN(rewards.filter(r => r.crate_id === c.id).length),
+        c.active ? '<span class="ax-badge ok">AKTYWNA</span>' : '<span class="ax-badge ban">WYŁĄCZONA</span>',
+        '<div class="ax-act"><button class="ax-btn sm" data-cr="' + c.id + '">Nagrody</button><button class="ax-btn ghost sm" data-ce="' + c.id + '">Edytuj</button><button class="ax-btn danger sm" data-cd="' + c.id + '">Usuń</button></div>'] }))) : '<p class="ax-empty">Brak skrzynek.</p>');
+    const find = id => crates.find(c => String(c.id) === String(id));
+    const add = qs('#cAdd', el); if (add) add.onclick = () => crateForm(null, reload);
+    qa('[data-cr]', el).forEach(b => b.onclick = () => rewardsModal(find(b.dataset.cr)));
+    qa('[data-ce]', el).forEach(b => b.onclick = () => crateForm(find(b.dataset.ce), reload));
+    qa('[data-cd]', el).forEach(b => b.onclick = async () => {
+      const c = find(b.dataset.cd);
+      if (!await ask('Usunąć skrzynkę?', '„' + c.name + '” zostanie usunięta razem z nagrodami.', { danger: true, ok: 'Usuń' })) return;
+      busy(b, async () => { try { await rpc2('admin_crate_delete', { p_id: c.id }); toast('Usunięto.'); await reload(); } catch (x) { toast(dbErr(x), 1); } });
+    });
+  }
+  drawCrates();
+}
+
+// Ekwipunek jednego gracza: podgląd, nadawanie i odbieranie elementów katalogu.
+async function invPanel(el, u) {
+  el.innerHTML = skelRows(3);
+  const [inv, cat] = await Promise.all([
+    sb.from('user_inventory').select('*,catalog_items(name,emoji,kind)').eq('user_id', u.id).order('acquired_at', { ascending: false }),
+    sb.from('catalog_items').select('id,name,emoji,kind').order('name')
+  ]);
+  if (inv.error || cat.error) { el.innerHTML = needSqlBox('Ekwipunek', (inv.error || cat.error).message); return; }
+  const rows = inv.data || [], items = cat.data || [];
+  el.innerHTML =
+    '<section class="ax-sec"><h4>🎒 Ekwipunek: ' + esc(u.username) + '</h4>' + (rows.length ? table(['Element', 'Typ', 'Ilość', 'Od', 'Akcje'], rows.map(r => ({ c: [
+      esc((r.catalog_items && r.catalog_items.emoji) || '') + ' <b>' + esc((r.catalog_items && r.catalog_items.name) || '—') + '</b>', esc(KIND[r.catalog_items && r.catalog_items.kind] || '—'), fmtN(r.qty), fdate(r.acquired_at),
+      '<div class="ax-act"><button class="ax-btn danger sm" data-rv="' + r.item_id + '">Odbierz</button></div>'] }))) : '<p class="mut">Ekwipunek jest pusty.</p>') + '</section>' +
+    '<section class="ax-sec"><h4>Nadaj element (przedmiot, odznakę, tytuł…)</h4>' + (items.length ? '<div class="ax-row"><label>Element<select id="gI">' + items.map(i => '<option value="' + i.id + '">' + esc(i.emoji) + ' ' + esc(i.name) + ' · ' + esc(KIND[i.kind] || i.kind) + '</option>').join('') + '</select></label><label style="max-width:120px;min-width:90px">Ilość<input id="gQ" inputmode="numeric" value="1"></label><button class="ax-btn" id="gGo">Nadaj</button></div>' : '<p class="mut">Katalog jest pusty. Dodaj elementy w zakładkach Sklep lub Odznaki.</p>') + '</section>';
+  const go2 = qs('#gGo', el);
+  if (go2) go2.onclick = e => {
+    const q = parseInt0(qs('#gQ', el).value);
+    if (!Number.isFinite(q) || q < 1) return toast('Ilość musi być liczbą ≥ 1.', 1);
+    busy(e.currentTarget, async () => { try { await rpc2('admin_grant_item', { p_user: u.id, p_item: +qs('#gI', el).value, p_qty: q }); toast('Nadano element.'); await invPanel(el, u); } catch (x) { toast(dbErr(x), 1); } });
+  };
+  qa('[data-rv]', el).forEach(b => b.onclick = async () => {
+    if (!await ask('Odebrać element?', 'Element zostanie usunięty z ekwipunku gracza ' + u.username + '.', { danger: true, ok: 'Odbierz' })) return;
+    busy(b, async () => { try { await rpc2('admin_revoke_item', { p_user: u.id, p_item: +b.dataset.rv }); toast('Odebrano.'); await invPanel(el, u); } catch (x) { toast(dbErr(x), 1); } });
+  });
+}
+
+const shop = v => itemsManager(v, { title: 'Sklep i skrzynki', kinds: ['item', 'avatar', 'background', 'vip_item'], crates: true, note: 'Sklep: ceny, avatary, tła, przedmioty VIP' });
+const badges = v => itemsManager(v, { title: 'Odznaki i tytuły', kinds: ['badge', 'title'], note: 'Nadawanie: zakładka Ekwipunek lub profil gracza' });
+async function inventory(v) {
+  const p = await sb.from('catalog_items').select('id', { count: 'exact', head: true });
+  if (p.error) { v.innerHTML = needSqlBox('Ekwipunek graczy', p.error.message); return; }
+  v.innerHTML = '<div class="ax-grid g2"><section class="ax-card">' + cardHead('GRACZ', 'Wybierz gracza', 'users') + '<label class="ax-f">Szukaj (nick, e-mail, ID)<input id="iu" autocomplete="off" placeholder="Zacznij pisać…"></label><div id="ir" class="ax-list" style="margin-top:10px"></div></section>' +
+    '<div class="ax-card" id="ip"><p class="ax-empty">Wybierz gracza z listy, aby zobaczyć i zmienić jego ekwipunek.</p></div></div>';
+  let timer, found = [];
+  const search = async () => {
+    try { found = (await fetchUsers(qs('#iu', v).value.trim())).rows.slice(0, 8); } catch (x) { toast(errMsg(x), 1); return; }
+    qs('#ir', v).innerHTML = found.length ? found.map(u => '<button class="ax-li" style="background:none;border:0;border-bottom:1px solid rgba(148,163,184,.1);cursor:pointer;color:inherit;text-align:left;width:100%" data-pick="' + esc(u.id) + '"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b><small>' + fmtN(u.balance) + ' PLN</small></div><span>→</span></button>').join('') : '<p class="ax-empty">Brak wyników.</p>';
+    qa('[data-pick]', v).forEach(b => b.onclick = () => invPanel(qs('#ip', v), found.find(u => u.id === b.dataset.pick)));
+  };
+  qs('#iu', v).oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
+  await search();
+}
 
 /* ======================= RANKINGI ======================= */
 async function rankings(v) {
@@ -801,7 +1023,7 @@ async function reports(v) {
         '<div class="ax-msg">' + esc(r.description) + '</div><div>' + msgs + '</div>' +
         '<label class="ax-f" style="margin-top:10px">Odpowiedź do gracza<textarea data-reply="' + r.id + '" placeholder="Napisz odpowiedź… (nie musisz zmieniać statusu osobno)" maxlength="2000"></textarea></label><button class="ax-btn sm" data-send="' + r.id + '">Wyślij odpowiedź</button>' +
         '<div class="ax-tact"><span class="mut">Zmień status:</span>' + Object.entries(STL).map(([k, l]) => '<button class="ax-btn ghost sm" data-status="' + r.id + '|' + k + '"' + (r.status === k ? ' disabled' : '') + '>' + l + '</button>').join('') + '<button class="ax-btn danger sm" data-delete="' + r.id + '" style="margin-left:auto">Usuń zgłoszenie</button></div>' +
-        '<div class="ax-tact ax-dis"><span class="mut">Notatka wewnętrzna – nieaktywna (wymaga tabeli admin_notes)</span></div></article>';
+        '</article>';
     }).join('') : '<div class="ax-card"><p class="ax-empty">Brak zgłoszeń.</p></div>') + '</div>';
   const filt = () => {
     const q = (qs('#reportSearch', v).value || '').trim().toLowerCase(), st = qs('#reportFilter', v).value || 'all'; let shown = 0;
@@ -832,15 +1054,24 @@ async function reports(v) {
 
 /* ======================= MODERACJA ======================= */
 async function moderation(v) {
-  const [U, L] = await Promise.all([fetchUsers(''), sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(300)]);
+  const [U, L, M, N] = await Promise.all([
+    fetchUsers(''),
+    sb.from('admin_logs').select('*').order('created_at', { ascending: false }).limit(300),
+    sb.from('user_mutes').select('*').order('created_at', { ascending: false }),
+    sb.from('admin_notes').select('*').order('created_at', { ascending: false }).limit(30)
+  ]);
+  const nm = Object.fromEntries(U.rows.map(u => [u.id, u.username]));
+  const who = id => esc(nm[id] || String(id).slice(0, 8) + '…');
   const banned = U.rows.filter(u => u.banned);
   const pen = L.error ? null : (L.data || []).filter(l => /ban|mute|warn|kick/i.test(l.action || '')).slice(0, 30);
+  const mutes = M.error ? null : (M.data || []).filter(m => new Date(m.muted_until) > new Date());
+  const notes = N.error ? null : (N.data || []);
   v.innerHTML =
-    '<div class="ax-grid">' + statCard('mod', 'Zablokowani', banned.length, 'Aktywne blokady', { i: 0 }) + statCard('log', 'Kary w dzienniku', pen ? pen.length : null, 'Ostatnie wpisy (ban/odban)', { i: 1 }) + '</div>' +
+    '<div class="ax-grid">' + statCard('mod', 'Zablokowani', banned.length, 'Aktywne blokady', { i: 0 }) + statCard('mod', 'Wyciszeni', mutes ? mutes.length : null, 'Aktywne wyciszenia', { i: 1 }) + statCard('log', 'Kary w dzienniku', pen ? pen.length : null, 'Ostatnie wpisy', { i: 2 }) + statCard('report', 'Notatki adminów', notes ? notes.length : null, 'Ostatnie 30', { i: 3 }) + '</div>' +
     '<section class="ax-card" style="margin-bottom:16px">' + cardHead('BLOKADY', 'Zbanowani użytkownicy', 'mod') + (banned.length ? table(['Gracz', 'Powód', 'Saldo', 'Akcje'], banned.map(u => ({ c: [userCell(u), esc(u.ban_reason || '—'), fmtN(u.balance), '<div class="ax-act"><button class="ax-btn sm" data-unban="' + esc(u.id) + '">Odblokuj</button><button class="ax-btn ghost sm" data-open="' + esc(u.id) + '">Profil</button></div>'] }))) : '<p class="ax-empty">Brak zablokowanych użytkowników.</p>') + '</section>' +
+    '<section class="ax-card" style="margin-bottom:16px">' + cardHead('WYCISZENIA', 'Wyciszeni użytkownicy', 'mod') + (mutes ? (mutes.length ? table(['Gracz', 'Do kiedy', 'Powód', 'Akcje'], mutes.map(m => ({ c: [who(m.user_id), fdate(m.muted_until), esc(m.reason || '—'), '<div class="ax-act"><button class="ax-btn sm" data-unmute="' + esc(m.user_id) + '">Zdejmij</button></div>'] }))) : '<p class="ax-empty">Nikt nie jest wyciszony.</p>') : needSqlBox('Wyciszenia', M.error && M.error.message)) + '</section>' +
     '<section class="ax-card" style="margin-bottom:16px">' + cardHead('HISTORIA', 'Historia kar i działań moderatorów', 'log') + (pen ? (pen.length ? table(['Data', 'Akcja', 'Cel', 'Szczegóły'], pen.map(l => ({ c: [fdate(l.created_at), esc(l.action), esc(l.target_type) + ' ' + esc(short(l.target_id, 12)), '<small class="mut">' + esc(short(JSON.stringify(l.details), 120)) + '</small>'] }))) : '<p class="ax-empty">Brak wpisów kar.</p>') : '<p class="ax-empty">Dziennik niedostępny.</p>') + '</section>' +
-    '<div class="ax-grid g2">' + notReady('Wyciszanie i ostrzeżenia', 'Wyciszanie (mute) i ostrzeżenia nie mają jeszcze backendu.', ['Tabela kar / kolumna muted_until', 'Funkcje admin_mute_user, admin_warn_user']) + notReady('Notatki administracyjne', 'Notatki o graczach nie są jeszcze zapisywane.', ['Tabela admin_notes z RLS tylko dla adminów', 'Funkcja admin_add_note']) + '</div>' +
-    '<p class="mut" style="font-size:13px">Zgłoszenia graczy obsłużysz w zakładce „Raporty”.</p>';
+    '<section class="ax-card">' + cardHead('NOTATKI', 'Ostatnie notatki administracyjne', 'report', 'Notatki dodasz w profilu gracza (Użytkownicy → Zarządzaj → Moderacja).') + (notes ? (notes.length ? '<div class="ax-list">' + notes.map(n => '<div class="ax-li"><div><b style="white-space:normal">' + who(n.user_id) + ': ' + esc(short(n.body, 200)) + '</b><small>' + esc(n.author_name || 'Admin') + ' · ' + fdate(n.created_at) + '</small></div><button class="ax-btn ghost sm" data-nd="' + n.id + '">Usuń</button></div>').join('') + '</div>' : '<p class="ax-empty">Brak notatek.</p>') : needSqlBox('Notatki', N.error && N.error.message)) + '</section>';
   animateNums(v);
   qa('[data-unban]', v).forEach(b => b.onclick = async () => {
     if (!await ask('Odblokować konto?', 'Gracz odzyska dostęp do platformy.', { ok: 'Odblokuj' })) return;
@@ -849,17 +1080,26 @@ async function moderation(v) {
       catch (x) { toast(dbErr(x), 1); }
     });
   });
+  qa('[data-unmute]', v).forEach(b => b.onclick = () => busy(b, async () => { try { await rpc2('admin_mute_user', { p_user: b.dataset.unmute, p_minutes: 0, p_reason: null }); toast('Wyciszenie zdjęte.'); await moderation(v); } catch (x) { toast(dbErr(x), 1); } }));
+  qa('[data-nd]', v).forEach(b => b.onclick = async () => {
+    if (!await ask('Usunąć notatkę?', 'Tej operacji nie można cofnąć.', { danger: true, ok: 'Usuń' })) return;
+    busy(b, async () => { try { await rpc2('admin_delete_note', { p_id: +b.dataset.nd }); toast('Notatka usunięta.'); await moderation(v); } catch (x) { toast(dbErr(x), 1); } });
+  });
   qa('[data-open]', v).forEach(b => b.onclick = () => manage(U.rows.find(u => u.id === b.dataset.open), () => moderation(v)));
 }
 
-/* ======================= POWIADOMIENIA (NOWOŚCI) ======================= */
+/* ======================= POWIADOMIENIA I NOWOŚCI ======================= */
 async function notify(v) {
-  const { data, error } = await sb.from('news').select('*').order('id', { ascending: false }).limit(50);
-  if (error) throw error;
+  const [N, P] = await Promise.all([sb.from('news').select('*').order('id', { ascending: false }).limit(50), sb.from('notifications').select('*').order('id', { ascending: false }).limit(30)]);
+  if (N.error) throw N.error;
+  const data = N.data || [], notifs = P.error ? null : (P.data || []);
   v.innerHTML =
     '<div class="ax-grid g2"><section class="ax-card">' + cardHead('AKTUALIZACJE', 'Dodaj nowość', 'bell', 'Gracze zobaczą ją raz w oknie „Co nowego” po wejściu na stronę.') +
     '<label class="ax-f" style="margin-bottom:10px">Emoji<input id="nEmoji" value="✨" maxlength="4"></label><label class="ax-f" style="margin-bottom:10px">Tytuł<input id="nTitle" maxlength="80" placeholder="np. Nowa gra: Plinko"></label><label class="ax-f" style="margin-bottom:12px">Opis<textarea id="nBody" maxlength="400" placeholder="Co się zmieniło?"></textarea></label><button class="ax-btn" id="nAdd">Opublikuj</button></section>' +
-    notReady('Powiadomienia indywidualne i push', 'Wysyłanie wiadomości do pojedynczych graczy lub grup nie ma jeszcze backendu.', ['Tabela notifications (user_id, title, body, read_at)', 'Funkcja admin_notify(p_user, p_title, p_body)']) + '</div>' +
+    '<section class="ax-card">' + cardHead('WIADOMOŚĆ', 'Powiadomienie dla graczy', 'bell', 'Puste pole nicku = do wszystkich graczy.') +
+    (notifs === null ? needSqlBox('Powiadomienia', P.error && P.error.message) :
+      '<label class="ax-f" style="margin-bottom:10px">Nick gracza (opcjonalnie)<input id="pU" maxlength="16" placeholder="puste = wszyscy"></label><label class="ax-f" style="margin-bottom:10px">Tytuł<input id="pT" maxlength="100"></label><label class="ax-f" style="margin-bottom:12px">Treść<textarea id="pB" maxlength="500"></textarea></label><button class="ax-btn" id="pSend">Wyślij powiadomienie</button>') + '</section></div>' +
+    (notifs ? '<section class="ax-card" style="margin-bottom:16px">' + cardHead('HISTORIA', 'Wysłane powiadomienia', 'log') + (notifs.length ? table(['Data', 'Odbiorca', 'Wiadomość', ''], notifs.map(n => ({ c: [fdate(n.created_at), n.user_id ? esc(String(n.user_id).slice(0, 8)) + '…' : '<span class="ax-badge ok">WSZYSCY</span>', '<b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small>', '<button class="ax-btn danger sm" data-pd="' + n.id + '">Usuń</button>'] }))) : '<p class="ax-empty">Brak wysłanych powiadomień.</p>') + '</section>' : '') +
     '<section class="ax-card">' + cardHead('ARCHIWUM', 'Opublikowane nowości', 'log') + (data.length ? table(['Data', 'Wpis', ''], data.map(n => ({ c: [fdate(n.created_at), esc(n.emoji) + ' <b>' + esc(n.title) + '</b><br><small class="mut">' + esc(n.body) + '</small>', '<button class="ax-btn danger sm" data-del="' + n.id + '">Usuń</button>'] }))) : '<p class="ax-empty">Brak wpisów.</p>') + '</section>';
   qs('#nAdd', v).onclick = e => {
     const title = qs('#nTitle', v).value.trim();
@@ -869,6 +1109,27 @@ async function notify(v) {
   qa('[data-del]', v).forEach(b => b.onclick = async () => {
     if (!await ask('Usunąć wpis?', 'Nowość zniknie z archiwum.', { danger: true, ok: 'Usuń' })) return;
     busy(b, async () => { try { await rpc('admin_news_delete', { p_id: +b.dataset.del }); toast('Usunięto.'); await notify(v); } catch (x) { toast(errMsg(x), 1); } });
+  });
+  const send = qs('#pSend', v);
+  if (send) send.onclick = e => {
+    const nick = qs('#pU', v).value.trim(), title = qs('#pT', v).value.trim(), body = qs('#pB', v).value.trim();
+    if (title.length < 2) return toast('Podaj tytuł powiadomienia.', 1);
+    busy(e.currentTarget, async () => {
+      try {
+        let uid = null;
+        if (nick) {
+          const r = (await fetchUsers(nick)).rows.find(u => String(u.username).toLowerCase() === nick.toLowerCase());
+          if (!r) return toast('Nie znaleziono gracza o nicku „' + nick + '”.', 1);
+          uid = r.id;
+        } else if (!await ask('Wysłać do wszystkich?', 'Powiadomienie zobaczą wszyscy gracze.', { ok: 'Wyślij' })) return;
+        await rpc2('admin_notify', { p_user: uid, p_title: title, p_body: body });
+        toast('Powiadomienie wysłane.'); await notify(v);
+      } catch (x) { toast(dbErr(x), 1); }
+    });
+  };
+  qa('[data-pd]', v).forEach(b => b.onclick = async () => {
+    if (!await ask('Usunąć powiadomienie?', 'Zniknie także u graczy.', { danger: true, ok: 'Usuń' })) return;
+    busy(b, async () => { try { await rpc2('admin_delete_notification', { p_id: +b.dataset.pd }); toast('Usunięto.'); await notify(v); } catch (x) { toast(dbErr(x), 1); } });
   });
 }
 
