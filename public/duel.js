@@ -634,8 +634,7 @@ async function showGame(id) {
     if (!$('#pvpWait')) v.innerHTML = '<div class="card center" id="pvpWait"><div class="mut">Następna gra za chwilę…</div></div>';
     return;
   }
-  if (playing && g.type == 'bj_duel' && g.players.length == 2 && !rolled[mine] && !meP.left) {
-      if (playing && g.type === 'live_floe' && !meP.left) {
+  if (playing && g.type === 'live_floe' && !meP.left) {
     if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
     gk = '';
     if (liveMounted !== id) {
@@ -646,6 +645,7 @@ async function showGame(id) {
     }
     return;
   }
+  if (playing && g.type == 'bj_duel' && g.players.length == 2 && !rolled[mine] && !meP.left) {
     if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
     gk = '';
     return bjParty(id, tok, g);
