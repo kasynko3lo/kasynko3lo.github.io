@@ -27,14 +27,50 @@
 .mp .mp-felt .mp-c .mp-st{display:none;right:auto;bottom:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;min-width:0;padding:0;border-radius:50%;background:#ffd04a;color:#222;border:3px dashed #fff;font:800 10px Figtree,system-ui,sans-serif;box-shadow:0 2px 5px #000a;pointer-events:none;z-index:1;writing-mode:horizontal-tb}
 .mp .mp-felt .mp-c .mp-st.has{display:grid;place-items:center}
 @container (max-width:520px){
+.mp .mp-felt .mp-c.dz .mp-st,.mp .mp-felt .mp-c.out .mp-st{left:50%;top:84%}
+.mp .mp-felt .mp-c.cl .mp-st{left:50%;top:50%}
 .mp .mp-felt .mp-board{grid-template-columns:44px repeat(3,minmax(0,1fr)) 44px;grid-auto-rows:34px;max-width:360px;margin:0 auto}
 .mp .mp-felt .mp-c{grid-column:var(--vc);grid-row:var(--vr)}
 .mp .mp-felt .mp-c.z{grid-column:2/span 3;grid-row:1}
 .mp .mp-felt .mp-c.cl{grid-column:var(--vc);grid-row:var(--vr)}
 .mp .mp-felt .mp-c.dz{grid-column:1;grid-row:calc(2 + var(--i)*4)/span 4;writing-mode:vertical-rl;margin-top:0}
 .mp .mp-felt .mp-c.out{grid-column:5;grid-row:calc(2 + var(--i)*2)/span 2;writing-mode:vertical-rl}
-}`;document.head.appendChild(s);}
+}
+.mp .mp-casino{position:relative;padding:22px 16px 14px;border-radius:26px;background:linear-gradient(180deg,#8a5a2b,#4a2810 40%,#2a1407);box-shadow:0 30px 60px -20px #000,inset 0 2px 0 #d9a066,inset 0 -3px 6px #000a;border:0}
+.mp .mp-casino:before{content:"";position:absolute;inset:0;border-radius:26px;pointer-events:none;background:repeating-linear-gradient(92deg,#ffffff08 0 2px,transparent 2px 7px),repeating-linear-gradient(88deg,#0000001a 0 1px,transparent 1px 11px)}
+.mp .mp-casino .mp-felt{position:relative;margin:0;border:0;border-radius:16px;padding:14px 10px 18px;background:radial-gradient(120% 90% at 50% 20%,#14925a,#0b6b3a 55%,#064427),#0b6b3a;box-shadow:inset 0 0 0 2px #d4af55,inset 0 0 0 5px #0b6b3a,inset 0 0 0 6px #d4af5588,inset 0 10px 40px #000a}
+.mp .mp-casino .mp-felt:before{content:"ASTRA  ROULETTE";display:block;text-align:center;font:900 12px Figtree,system-ui,sans-serif;letter-spacing:.5em;color:#e8c97a;opacity:.75;margin:0 0 10px;text-shadow:0 1px 0 #000a}
+.mp .mp-felt .mp-c.cov{filter:brightness(1.5) saturate(1.2);box-shadow:0 0 0 2px #ffd76a,0 0 14px #ffd76acc;z-index:2}
+.mp .mp-felt .mp-c.hov{outline:2px solid #ffd76a;outline-offset:-2px}
+.mp .mp-felt .mp-c{cursor:pointer}
+.mp .mp-felt .mp-c:disabled{cursor:not-allowed;opacity:.55}
+.mp .mp-felt .mp-c .mp-st{width:30px;height:30px;border-radius:50%;border:3px dashed #ffffffcc;font:900 10px Figtree,system-ui,sans-serif;color:#111;background:var(--cc,#f5f5f5);box-shadow:0 1px 0 #0008,0 3px 0 var(--cd,#999),0 5px 6px #000a,inset 0 0 0 2px var(--cc,#fff);animation:mpChipIn .35s cubic-bezier(.2,1.6,.4,1)}
+.mp .mp-felt .mp-c.dz .mp-st,.mp .mp-felt .mp-c.out .mp-st,.mp .mp-felt .mp-c.cl .mp-st{left:84%}
+.mp .mp-felt .mp-c .mp-st[data-t="1"]{--cc:#f2f2f2;--cd:#9a9a9a}
+.mp .mp-felt .mp-c .mp-st[data-t="2"]{--cc:#e23b3b;--cd:#8a1515;color:#fff}
+.mp .mp-felt .mp-c .mp-st[data-t="3"]{--cc:#2a9d4b;--cd:#0d5a24;color:#fff}
+.mp .mp-felt .mp-c .mp-st[data-t="4"]{--cc:#2a2a33;--cd:#000;color:#fff}
+.mp .mp-felt .mp-c .mp-st[data-t="5"]{--cc:#7a3bd1;--cd:#401a80;color:#fff}
+.mp .mp-felt .mp-c .mp-st[data-t="6"]{--cc:#f0b429;--cd:#8a5e08;color:#2c1d00}
+.mp .mp-felt .mp-c .mp-st.big{box-shadow:0 1px 0 #0008,0 3px 0 var(--cd),0 6px 0 var(--cc),0 8px 0 var(--cd),0 11px 8px #000a,inset 0 0 0 2px var(--cc)}
+@keyframes mpChipIn{from{transform:translate(-50%,-190%) scale(1.5);opacity:0}}
+.mp-rack{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 10px;padding:14px 8px 4px;position:relative}
+.mp-rack button{--cc:#f2f2f2;--cd:#9a9a9a;position:relative;width:52px;height:52px;border-radius:50%;padding:0;cursor:pointer;border:4px dashed #ffffffd9;background:var(--cc);color:#111;font:900 13px Figtree,system-ui,sans-serif;
+  box-shadow:0 4px 0 var(--cd),0 8px 10px #000b,inset 0 0 0 3px var(--cc),inset 0 0 0 5px #00000022;transition:transform .15s,box-shadow .15s}
+.mp-rack button:before{content:"";position:absolute;inset:7px;border-radius:50%;border:1px solid #00000033}
+.mp-rack button:hover{transform:translateY(-4px)}
+.mp-rack button.on{transform:translateY(-8px) scale(1.12);box-shadow:0 4px 0 var(--cd),0 14px 16px #000c,0 0 0 3px #ffd76a,0 0 22px #ffd76a}
+.mp-rack button[data-t="2"]{--cc:#e23b3b;--cd:#8a1515;color:#fff}.mp-rack button[data-t="3"]{--cc:#2a9d4b;--cd:#0d5a24;color:#fff}
+.mp-rack button[data-t="4"]{--cc:#2a2a33;--cd:#000;color:#fff}.mp-rack button[data-t="5"]{--cc:#7a3bd1;--cd:#401a80;color:#fff}.mp-rack button[data-t="6"]{--cc:#f0b429;--cd:#8a5e08;color:#2c1d00}
+.mp-flychip{position:fixed;z-index:100003;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;pointer-events:none;border:3px dashed #ffffffcc;background:var(--cc,#fff);box-shadow:0 6px 10px #000b}
+.mp-tot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:10px 4px 0;padding:8px 14px;border-radius:99px;background:#0008;border:1px solid #d4af5566;color:#e8c97a;font-weight:800;font-size:13px}
+.mp-tot b{color:#fff;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.mp .mp-felt .mp-c .mp-st{animation:none}}
+`;document.head.appendChild(s);}
 
+const CHIPS = [1, 5, 10, 25, 100, 500];
+const tier = v => v >= 1000 ? 6 : v >= 500 ? 5 : v >= 100 ? 4 : v >= 25 ? 3 : v >= 5 ? 2 : 1;
+const chipTxt = v => v >= 10000 ? Math.round(v / 1000) + 'k' : v >= 1000 ? Math.round(v / 100) / 10 + 'k' : String(v);
 const GAMES = [
   { id: 'crash', ico: '🚀', name: 'Crash', cls: 'g-crash', tag: 'Rakieta leci, mnożnik rośnie. Wypłać zanim eksploduje, a wszyscy gracze lecą razem.' },
   { id: 'roulette', ico: '🎡', name: 'Ruletka Live', cls: 'g-roulette', tag: 'Jeden wspólny stół, jedno losowanie dla wszystkich. Europejska, 37 pól.' },
@@ -45,6 +81,9 @@ const SPIN_MS = { roulette: 8000, jackpot: 7000 };
 const PALETTE = ['#ff5a72', '#ffd76a', '#5dffa0', '#8fe8ff', '#c06bff', '#ff9f5a', '#5db3ff', '#ff7ac8', '#b6ff00', '#7dffc8', '#ffb347', '#9b5cff'];
 const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
 const RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const covers = k => { let a = []; const m = /^n(\d+)$/.exec(k); if (m) return [+m[1]];
+  for (let n = 1; n <= 36; n++) { const ok = k === 'red' ? RED.has(n) : k === 'black' ? !RED.has(n) : k === 'even' ? n % 2 === 0 : k === 'odd' ? n % 2 === 1 : k === 'low' ? n <= 18 : k === 'high' ? n >= 19 : k === 'd1' ? n <= 12 : k === 'd2' ? n > 12 && n <= 24 : k === 'd3' ? n > 24 : k === 'c1' ? n % 3 === 1 : k === 'c2' ? n % 3 === 2 : k === 'c3' ? n % 3 === 0 : false; if (ok) a.push(n); }
+  return a; };
 const numCol = n => n === 0 ? 'g' : RED.has(n) ? 'r' : 'b';
 const ERR = {
   insufficient_funds: 'Za mało salda.', mp_closed: 'Zakłady są już zamknięte.', bad_amount: 'Stawka musi mieścić się w przedziale 1–10 000 PLN*.',
@@ -350,16 +389,35 @@ class Roulette extends Table {
       '<div class="mp-grid"><div class="mp-main">' +
       '<div class="mp-stage roul" id="st" data-ph="betting"><canvas id="cv"></canvas><div class="mp-ring" id="rg">' + RING + '</div><div class="mp-rnum" id="rn"><span></span></div></div>' +
       '<div class="mp-hist" id="hs"></div>' +
-      '<div class="mp-panel mp-felt"><div class="mp-board" id="bd">' + cells + '</div></div>' +
+      '<div class="mp-panel mp-casino"><div class="mp-felt"><div class="mp-board" id="bd">' + cells + '</div></div>' +
+      '<div class="mp-rack" id="rk">' + CHIPS.map(v => '<button type="button" data-v="' + v + '" data-t="' + tier(v) + '" aria-label="Żeton ' + v + '">' + v + '</button>').join('') + '</div>' +
+      '<div class="mp-tot"><span>Twoje żetony na stole</span><b id="mt">0 PLN*</b></div></div>' +
       '</div><aside class="mp-side"><div class="mp-panel"><label>Wartość żetonu (PLN*)<input id="am" type="number" min="1" max="10000" value="25" inputmode="numeric"></label>' + QUICK +
       '<div class="mp-info"><span>Twoje zakłady</span><b id="my">0 PLN*</b></div><div class="mp-info"><span>Pula stołu</span><b id="pt">0 PLN*</b></div><small class="mp-empty" id="hint">Kliknij pole, aby postawić żeton. Wygrane wypłaca serwer po losowaniu.</small></div>' +
       '<div class="mp-panel"><div class="mp-ph"><span>Gracze przy stole</span><b id="pc">0</b></div><div class="mp-list" id="pl"></div></div></aside></div>';
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.rg = q('#rg', this.el); this.rn = q('#rn', this.el); this.hs = q('#hs', this.el); this.pl = q('#pl', this.el);
     this.am = q('#am', this.el); wireQuick(q('.mp-quick', this.el), this.am);
+    const rack = q('#rk', this.el), syncRack = () => { const v = Math.floor(+this.am.value || 0); rack.querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.v === v)); };
+    rack.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; this.am.value = b.dataset.v; syncRack(); C.sfx('click'); });
+    this.am.addEventListener('input', syncRack); this.am.value = 25; syncRack();
+    const board = q('#bd', this.el), setCov = (k, on) => { const set = on ? covers(k) : []; board.querySelectorAll('.mp-c').forEach(c => { const m = /^n(\d+)$/.exec(c.dataset.k); c.classList.toggle('cov', !!m && set.includes(+m[1])); c.classList.toggle('hov', on && c.dataset.k === k); }); };
+    board.addEventListener('pointerover', e => { const b = e.target.closest('.mp-c'); if (e.pointerType !== 'touch') setCov(b && !b.disabled ? b.dataset.k : '', !!(b && !b.disabled)); });
+    board.addEventListener('pointerleave', () => setCov('', false));
     this.el.addEventListener('click', e => {
       const b = e.target.closest('.mp-c'); if (!b || b.disabled || !this.s) return;
-      this.act(async () => { await C.rpc('mp_roulette_bet', { p_kind: b.dataset.k, p_amount: Math.floor(+this.am.value || 0) }); b.classList.add('drop'); }, 'flip');
+      const amt = Math.floor(+this.am.value || 0), from = rack.querySelector('button.on') || rack.firstChild;
+      this.fly(from, b, amt);
+      this.act(async () => { await C.rpc('mp_roulette_bet', { p_kind: b.dataset.k, p_amount: amt }); }, 'flip');
     });
+  }
+  fly(from, to, amt) {
+    if (reduce() || !from) return;
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), d = document.createElement('div');
+    d.className = 'mp-flychip'; d.style.setProperty('--cc', getComputedStyle(from).getPropertyValue('--cc') || '#fff');
+    d.style.left = a.left + a.width / 2 + 'px'; d.style.top = a.top + a.height / 2 + 'px'; document.body.appendChild(d);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const an = d.animate([{ transform: 'translate(0,0) scale(1.5)' }, { transform: 'translate(' + dx * .5 + 'px,' + (dy * .5 - 50) + 'px) scale(1.2)', offset: .55 }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1)' }], { duration: 380, easing: 'cubic-bezier(.3,.6,.4,1)' });
+    an.onfinish = () => d.remove(); setTimeout(() => d.remove(), 600);
   }
   launchTxt() { launch(this.st, 'KRĘCIMY!', 'Zakłady zamknięte'); }
   phase(from, to, prev) { C.sfx(to === 'running' ? 'roll' : 'click'); super.phase(from, to, prev); }
@@ -369,12 +427,12 @@ class Roulette extends Table {
     const byKind = {}; mine.forEach(b => byKind[b.k] = b.m);
     this.el.querySelectorAll('.mp-c').forEach(c => {
       const v = byKind[c.dataset.k], i = c.querySelector('.mp-st');
-      i.textContent = v ? (v >= 1000 ? Math.round(v / 100) / 10 + 'k' : v) : ''; i.classList.toggle('has', !!v);
+      i.textContent = v ? chipTxt(v) : ''; i.classList.toggle('has', !!v); i.classList.toggle('big', v >= 100); if (v) i.dataset.t = tier(v);
       c.disabled = !open;
       const win = r.phase !== 'betting' && r.result && Number(r.result.n);
       c.classList.toggle('hit', r.phase === 'done' && c.dataset.k === 'n' + win);
     });
-    q('#my', this.el).textContent = fmt(mine.reduce((a, b) => a + b.m, 0)) + ' PLN*';
+    q('#my', this.el).textContent = fmt(mine.reduce((a, b) => a + b.m, 0)) + ' PLN*'; q('#mt', this.el).textContent = fmt(mine.reduce((a, b) => a + b.m, 0)) + ' PLN*';
     q('#pt', this.el).textContent = fmt(r.pot) + ' PLN*';
     // gracze (zagregowani)
     const by = new Map(); s.bets.forEach(b => { const o = by.get(b.u) || { b, total: 0, pay: 0, n: 0 }; o.total += b.m; o.pay += b.p || 0; o.n++; by.set(b.u, o); });
