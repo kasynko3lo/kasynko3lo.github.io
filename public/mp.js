@@ -678,10 +678,10 @@ class Stocks extends Table {
       '<div class="mp-stage stock" id="st" data-ph="betting"><div class="mp-tape"><div class="mp-tape-in" id="tp"></div></div><canvas id="cv"></canvas>' +
       '<div class="mp-prog"><i id="pg"></i></div><div class="mp-msgs" id="mg"></div>' +
       '<div class="mp-ring" id="rg">' + RING + '</div></div>' +
-      '<div class="mp-trade top"><button type="button" class="mp-buy" id="by" disabled><span class="ic">▲</span><b>KUP</b><small id="byS">za całą gotówkę</small></button><button type="button" class="mp-sell" id="sl" disabled><span class="ic">▼</span><b>SPRZEDAJ</b><small id="slS">brak akcji</small></button></div>' +
+      '<div class="mp-dock" id="dk"><button class="mp-cta" id="go" type="button">Wejdź na sesję</button>' +
+      '<div class="mp-trade"><button type="button" class="mp-buy" id="by" disabled><span class="ic">▲</span><b>KUP</b><small id="byS">za całą gotówkę</small></button><button type="button" class="mp-sell" id="sl" disabled><span class="ic">▼</span><b>SPRZEDAJ</b><small id="slS">brak akcji</small></button></div></div>' +
       '<div class="mp-hist" id="hs"></div></div>' +
       '<aside class="mp-side"><div class="mp-panel"><label>Kapitał na sesję (PLN*)<input id="am" type="number" min="1" max="10000" value="100" inputmode="numeric"></label>' + QUICK +
-      '<button class="mp-cta" id="go" type="button">Wejdź na sesję</button>' +
       '<div class="mp-info"><span>Wartość portfela</span><b id="eq">0 PLN*</b></div>' +
       '<div class="mp-info"><span>Zysk / strata</span><b id="pn">0 PLN*</b></div>' +
       '<div class="mp-info"><span>Gotówka</span><b id="cs">0 PLN*</b></div>' +
@@ -691,6 +691,7 @@ class Stocks extends Table {
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.rg = q('#rg', this.el); this.hs = q('#hs', this.el); this.pl = q('#pl', this.el);
     this.am = q('#am', this.el); this.go = q('#go', this.el); this.buy = q('#by', this.el); this.sell = q('#sl', this.el);
     this.pg = q('#pg', this.el); this.mg = q('#mg', this.el); this.byS = q('#byS', this.el); this.slS = q('#slS', this.el); this.tp = q('#tp', this.el);
+    this.dk = q('#dk', this.el);
     wireQuick(q('.mp-quick', this.el), this.am);
     this.am.addEventListener('input', () => this.paint());
     this.go.onclick = () => this.act(() => C.rpc('mp_stock_bet', { p_amount: Math.floor(+this.am.value || 0) }), 'open');
@@ -757,6 +758,7 @@ class Stocks extends Table {
     if (this.go.disabled !== dis) this.go.disabled = dis;
     const run = r.phase === 'running' && me && !this.acting, hold = me && Number(me.un) > 0;
     this.buy.disabled = !(run && !hold); this.sell.disabled = !(run && hold);
+    if (this.dk) this.dk.classList.toggle('in', !!me);
   }
   eqUi(p) {
     const me = this.mine()[0], set = (id, t) => { const e = q(id, this.el); if (e && e.textContent !== t) e.textContent = t; };
@@ -873,7 +875,6 @@ class Stocks extends Table {
     this.eqUi(tip); this.paint();
   }
 }
-
 /* =====================================================================
    ROSYJSKA RULETKA
    Serwer: mp_russian.sql. RPC: mp_rr_bet({p_amount}), mp_rr_refund({})
