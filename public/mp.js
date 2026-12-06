@@ -1074,8 +1074,7 @@ function hub() {
   root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => open(b.dataset.g));
 }
 function open(id) {
-  const K = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian }[id] || (EXT[id] && EXT[id].K),
-      meta = GAMES.find(g => g.id === id);
+  const K = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian }[id], meta = GAMES.find(g => g.id === id);
           meta = GAMES.find(g => g.id === id) || (EXT[id] && EXT[id].meta);
   root.innerHTML = '<div class="mp"><div class="mp-bar"><button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button><b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
   lastBal = null; syncBal();
@@ -1085,11 +1084,11 @@ function open(id) {
 function mount(host, ctx) { unmount(); C = ctx; root = host; hub(); }
 function unmount() { if (game) { game.destroy(); game = null; } }
 
-const EXT = {};
-window.AstraMP = {
-  mount, unmount,
-  register(def) { EXT[def.meta.id] = def; },
-  kit: { Table, q, fmt, clamp, reduce, burst, flash, launch, popNum, RING, ringSet, QUICK, wireQuick, avatar, em, sleep, now, syncBal,
-         setOff: v => { off = v; }, get C() { return C; } }
-};
+    const EXT = {};
+    window.AstraMP = {
+      mount, unmount,
+      register(def) { EXT[def.meta.id] = def; },
+      kit: { Table, q, fmt, clamp, reduce, burst, flash, launch, popNum, RING, ringSet, QUICK, wireQuick, avatar, em, sleep, now, syncBal,
+             setOff: v => { off = v; }, get C() { return C; } }
+    };
 })();
