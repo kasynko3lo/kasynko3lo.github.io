@@ -1069,11 +1069,12 @@ class Russian extends Table {
 function hub() {
   if (game) { game.destroy(); game = null; }
   root.innerHTML = '<div class="mp"><section class="mp-hero"><span class="mp-live">NA ŻYWO</span><h2>ASTRA <i>Live</i></h2><p>Gry multiplayer w czasie rzeczywistym. Wszyscy gracze widzą ten sam stół, a wynik losuje i rozlicza serwer.</p><small>* PLN to wyłącznie wirtualne punkty w grze, bez wpłat i wypłat.</small></section>' +
-    '<div class="mp-tiles">' + GAMES.map(g => '<button type="button" class="mp-tile ' + g.cls + '" data-g="' + g.id + '"><span class="ico">' + g.ico + '</span><b>' + g.name + '</b><span class="tg">' + g.tag + '</span><span class="cta-t">Dołącz do stołu</span></button>').join('') + '</div></div>';
+    '<div class="mp-tiles">' + GAMES.concat(Object.values(EXT).map(e => e.meta)).map(g => '<button type="button" class="mp-tile ' + g.cls + '" data-g="' + g.id + '"><span class="ico">' + g.ico + '</span><b>' + g.name + '</b><span class="tg">' + g.tag + '</span><span class="cta-t">Dołącz do stołu</span></button>').join('') + '</div></div>';
   root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => open(b.dataset.g));
 }
 function open(id) {
-  const K = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian }[id], meta = GAMES.find(g => g.id === id);
+  const K = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian }[id] || (EXT[id] && EXT[id].K),
+          meta = GAMES.find(g => g.id === id) || (EXT[id] && EXT[id].meta);
   root.innerHTML = '<div class="mp"><div class="mp-bar"><button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button><b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
   lastBal = null; syncBal();
   q('#mpBack').onclick = hub;
@@ -1082,5 +1083,11 @@ function open(id) {
 function mount(host, ctx) { unmount(); C = ctx; root = host; hub(); }
 function unmount() { if (game) { game.destroy(); game = null; } }
 
-window.AstraMP = { mount, unmount };
+const EXT = {};
+    window.AstraMP = {
+      mount, unmount,
+      register(def) { EXT[def.meta.id] = def; },
+      kit: { Table, q, fmt, clamp, reduce, burst, flash, launch, popNum, RING, ringSet, QUICK, wireQuick, avatar, em, sleep, now, syncBal,
+             setOff: v => { off = v; }, get C() { return C; } }
+    };
 })();
