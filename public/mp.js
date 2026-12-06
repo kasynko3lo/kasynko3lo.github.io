@@ -47,6 +47,16 @@
 .mp-trade.top button{padding:10px 6px 8px;border-radius:14px}
 .mp-trade.top button .ic{display:none}
 .mp-trade.top button b{font-size:16px}
+.mp-main{min-width:0}
+.mp-dock{margin:12px 0 0;display:grid;gap:14px}
+.mp-dock .mp-cta{width:100%;margin:0 0 6px}
+.mp-dock.in .mp-cta{display:none}
+.mp-dock:not(.in) .mp-trade{display:none}
+.mp-dock .mp-trade{margin:0;gap:12px}
+@media(max-width:600px){
+.mp-stage.stock{aspect-ratio:auto;width:100%;min-width:0;height:min(40vh,270px);min-height:220px}
+.mp-trade button .ic{display:none}
+.mp-trade button{padding:10px 6px 8px;border-radius:14px}
 }
 `;document.head.appendChild(s);}
 
