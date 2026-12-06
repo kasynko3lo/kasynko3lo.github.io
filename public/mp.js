@@ -397,6 +397,7 @@ class Crash extends Table {
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.mm = q('#mm', this.el); this.ms = q('#ms', this.el); this.rg = q('#rg', this.el);
     this.am = q('#am', this.el); this.au = q('#au', this.el); this.go = q('#go', this.el); this.pl = q('#pl', this.el); this.hs = q('#hs', this.el);
     wireQuick(q('.mp-quick', this.el), this.am);
+    if (C.roomStake > 0) { this.am.value = C.roomStake; this.am.readOnly = true; q('.mp-quick', this.el).style.display = 'none'; }
     this.am.addEventListener('input', () => this.paint());
     this.go.onclick = () => {
       const r = this.s && this.s.round; if (!r) return;
@@ -1426,7 +1427,7 @@ function open(id, direct) {
 function mount(host, ctx, opts) {
   unmount(); opts = opts || {};
   // w pokoju wszystkie wywołania mp_floe_* dostają p_room, a stół jest prywatny
-  C = opts.room ? Object.assign({}, ctx, { rpc: (fn, a) => ctx.rpc(fn, /^mp_floe/.test(fn) ? Object.assign({}, a || {}, { p_room: opts.room }) : a) }) : ctx;
+  C = opts.room ? Object.assign({}, ctx, { roomStake: opts.stake || 0, rpc: (fn, a) => ctx.rpc(fn, /^mp_floe/.test(fn) ? Object.assign({}, a || {}, { p_room: opts.room }) : a) }) : ctx;
   root = host;
   if (opts.game) open(opts.game, true); else hub();
 }
