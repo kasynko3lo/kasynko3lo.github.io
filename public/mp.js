@@ -1,11 +1,46 @@
 /* =====================================================================
-   ASTRA LIVE · klient gier multiplayer: Crash, Ruletka Live, Jackpot Royale
-   Cała logika wyniku, losowanie i salda są po stronie bazy (mp_live.sql).
+   ASTRA LIVE · klient gier multiplayer: Crash, Ruletka Live, Jackpot Royale, Giełda
+   Cała logika wyniku, losowanie i salda są po stronie bazy (mp_live.sql, mp_stocks.sql).
    Ten plik tylko wyświetla stan serwera i wysyła zakłady.
    API: AstraMP.mount(containerEl, ctx), AstraMP.unmount()
    ===================================================================== */
 (() => {
 'use strict';
+
+{const s=document.createElement('style');s.textContent=`
+.mp-tile.g-stocks{--g:#ffd76a44;--gb:#ffd76aaa}
+.mp-stage.stock{aspect-ratio:16/10;min-height:340px;background:radial-gradient(120% 90% at 50% 100%,#0e3a2a55,transparent 70%),linear-gradient(180deg,#08131c,#050c13)}
+@media(max-width:600px){.mp-stage.stock{aspect-ratio:4/3;min-height:300px}}
+.mp-tape{position:absolute;left:0;right:0;top:0;height:30px;overflow:hidden;z-index:4;background:#000a;border-bottom:1px solid #ffffff1a;pointer-events:none;display:flex;align-items:center}
+.mp-tape-in{display:flex;gap:28px;white-space:nowrap;padding-left:16px;animation:mpTape 38s linear infinite;font:800 12px ui-monospace,Menlo,Consolas,monospace;will-change:transform}
+.mp-tape-in .up{color:#00e701}.mp-tape-in .dn{color:#ed4163}
+@keyframes mpTape{to{transform:translateX(-25%)}}
+.mp-prog{position:absolute;left:0;right:0;top:30px;height:3px;background:#ffffff14;z-index:4;pointer-events:none}
+.mp-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#5dffa0,#ffd76a);box-shadow:0 0 10px #5dffa0aa;transition:width .25s linear}
+.mp-stage.stock .mp-ring{top:56%}
+.mp-msgs{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:9;display:grid;gap:10px;justify-items:center;pointer-events:none;width:max-content;max-width:92%}
+.mp-msg{--c:#8fe8ff;min-width:200px;max-width:100%;padding:12px 24px;border-radius:18px;text-align:center;background:#0a1826f2;border:2px solid var(--c);
+  box-shadow:0 0 0 5px color-mix(in srgb,var(--c) 16%,transparent),0 0 40px color-mix(in srgb,var(--c) 50%,transparent);animation:mpMsg 2.5s cubic-bezier(.2,.9,.3,1.1) forwards}
+.mp-msg.up{--c:#00e701}.mp-msg.dn{--c:#ed4163}.mp-msg.be{--c:#8fe8ff}.mp-msg.buy{--c:#5dffa0}.mp-msg.sell{--c:#ffd76a}
+.mp-msg b{display:block;font-size:clamp(15px,3.6vw,20px);font-weight:900;letter-spacing:.06em;color:var(--c);text-shadow:0 0 16px var(--c)}
+.mp-msg small{display:block;margin-top:3px;font:800 13px ui-monospace,Menlo,Consolas,monospace;color:#e6f1ff}
+@keyframes mpMsg{0%{opacity:0;transform:scale(.6) translateY(14px)}12%{opacity:1;transform:scale(1.06)}20%{transform:scale(1)}82%{opacity:1}100%{opacity:0;transform:scale(.97) translateY(-14px)}}
+.mp-trade{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:2px 0 4px}
+.mp-trade button{position:relative;overflow:hidden;display:grid;justify-items:center;gap:2px;padding:14px 8px 12px;border:0;border-radius:18px;cursor:pointer;font-family:inherit;color:#fff;
+  transition:transform .12s,box-shadow .12s,filter .2s,opacity .2s}
+.mp-trade button .ic{font-size:20px;line-height:1}
+.mp-trade button b{font-size:17px;font-weight:900;letter-spacing:.05em}
+.mp-trade button small{font-size:11px;font-weight:800;opacity:.85}
+.mp-trade button:before{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,#ffffff55 50%,transparent 65%);transform:translateX(-130%);animation:mpSweep 2.6s ease-in-out infinite}
+.mp-trade .mp-buy{color:#032210;background:linear-gradient(180deg,#8dffae,#12b347 55%,#0b8a34);box-shadow:0 6px 0 #0a5e24,0 14px 28px -8px #00e70099,inset 0 2px 0 #ffffff77}
+.mp-trade .mp-sell{background:linear-gradient(180deg,#ff9fae,#e2344f 55%,#b81f3a);box-shadow:0 6px 0 #7a0f22,0 14px 28px -8px #ed416399,inset 0 2px 0 #ffffff66}
+.mp-trade .mp-sell.profit{color:#2c1d00;background:linear-gradient(180deg,#fff0a8,#f0ad2e 55%,#c98512);box-shadow:0 6px 0 #8a5a08,0 0 36px #ffd76acc,inset 0 2px 0 #ffffff88}
+.mp-trade button:not(:disabled):hover{filter:brightness(1.08);transform:translateY(-2px)}
+.mp-trade button:not(:disabled):active{transform:translateY(5px);box-shadow:0 1px 0 #0008,inset 0 2px 0 #ffffff44}
+.mp-trade button:disabled{opacity:.38;cursor:not-allowed;filter:grayscale(.7);box-shadow:0 4px 0 #0006}
+.mp-trade button:disabled:before{display:none}
+@media(prefers-reduced-motion:reduce){.mp-tape-in,.mp-trade button:before{animation:none}}
+`;document.head.appendChild(s);}
 
 /* Stół ruletki jak na stronie głównej (styl wstrzykiwany z JS, żeby nie zależeć od cache CSS) */
 {const s=document.createElement('style');s.textContent=`
@@ -583,6 +618,7 @@ class Jackpot extends Table {
     if (r.phase === 'betting') this.paint();
   }
 }
+
 // =====================================================================
 // GIEŁDA (Stock Ticker). Wklej ten kod tuż PRZED komentarzem "hub i montowanie".
 // Kontrakt z serwerem: patrz mp_stocks.sql
@@ -590,18 +626,18 @@ class Jackpot extends Table {
 // =====================================================================
 const STOCK_K = 4; // próbek na jedną świecę
 class Stocks extends Table {
-  constructor() { super('stocks'); this.tip = null; this.lo = null; this.hi = null; this.keep = null; this.lastN = 0; this.hover = null; this.pt = 0; this.tapeKey = ''; }
+  constructor() { super('stocks'); this.tip = null; this.lo = null; this.hi = null; this.keep = null; this.lastN = 0; this.hover = null; this.pt = 0; this.tapeKey = ''; this.sign = null; this.lastMsg = 0; }
   interval() { const r = this.s && this.s.round; return r && r.phase === 'running' ? 400 : 1500; }
   build() {
     this.el.innerHTML =
       '<div class="mp-grid"><div class="mp-main">' +
       '<div class="mp-stage stock" id="st" data-ph="betting"><div class="mp-tape"><div class="mp-tape-in" id="tp"></div></div><canvas id="cv"></canvas>' +
-      '<div class="mp-sq"><small>ASTRA CORP · AST</small><span id="sp">100.00</span><em id="sc">+0.00%</em><i id="sr"></i></div>' +
+      '<div class="mp-prog"><i id="pg"></i></div><div class="mp-msgs" id="mg"></div>' +
       '<div class="mp-ring" id="rg">' + RING + '</div></div>' +
       '<div class="mp-hist" id="hs"></div></div>' +
       '<aside class="mp-side"><div class="mp-panel"><label>Kapitał na sesję (PLN*)<input id="am" type="number" min="1" max="10000" value="100" inputmode="numeric"></label>' + QUICK +
       '<button class="mp-cta" id="go" type="button">Wejdź na sesję</button>' +
-      '<div class="mp-trade"><button type="button" class="mp-buy" id="by" disabled>▲ KUP</button><button type="button" class="mp-sell" id="sl" disabled>▼ SPRZEDAJ</button></div>' +
+      '<div class="mp-trade"><button type="button" class="mp-buy" id="by" disabled><span class="ic">▲</span><b>KUP</b><small id="byS">za całą gotówkę</small></button><button type="button" class="mp-sell" id="sl" disabled><span class="ic">▼</span><b>SPRZEDAJ</b><small id="slS">brak akcji</small></button></div>' +
       '<div class="mp-info"><span>Wartość portfela</span><b id="eq">0 PLN*</b></div>' +
       '<div class="mp-info"><span>Zysk / strata</span><b id="pn">0 PLN*</b></div>' +
       '<div class="mp-info"><span>Gotówka</span><b id="cs">0 PLN*</b></div>' +
@@ -610,16 +646,16 @@ class Stocks extends Table {
       '<div class="mp-panel"><div class="mp-ph"><span>Inwestorzy</span><b id="pc">0</b></div><div class="mp-info"><span>Kapitał w grze</span><b id="pt">0</b></div><div class="mp-list" id="pl"></div></div></aside></div>';
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.rg = q('#rg', this.el); this.hs = q('#hs', this.el); this.pl = q('#pl', this.el);
     this.am = q('#am', this.el); this.go = q('#go', this.el); this.buy = q('#by', this.el); this.sell = q('#sl', this.el);
-    this.sp = q('#sp', this.el); this.sc = q('#sc', this.el); this.sr = q('#sr', this.el); this.tp = q('#tp', this.el);
+    this.pg = q('#pg', this.el); this.mg = q('#mg', this.el); this.byS = q('#byS', this.el); this.slS = q('#slS', this.el); this.tp = q('#tp', this.el);
     wireQuick(q('.mp-quick', this.el), this.am);
     this.am.addEventListener('input', () => this.paint());
     this.go.onclick = () => this.act(() => C.rpc('mp_stock_bet', { p_amount: Math.floor(+this.am.value || 0) }), 'open');
-    this.buy.onclick = () => this.act(async () => { const x = await C.rpc('mp_stock_buy', {}); C.sfx('gem'); this.floatTxt('▲ KUPNO @ ' + Number((x && x.price) || this.tip).toFixed(2)); return x; });
-    this.sell.onclick = () => this.act(async () => { const x = await C.rpc('mp_stock_sell', {}); C.sfx('flip'); this.floatTxt('▼ SPRZEDAŻ @ ' + Number((x && x.price) || this.tip).toFixed(2)); return x; });
+    this.buy.onclick = () => this.act(async () => { const x = await C.rpc('mp_stock_buy', {}); C.sfx('gem'); this.msg('buy', 'KUPIONO', '@ ' + Number((x && x.price) || this.tip).toFixed(2) + ' · ' + Number((x && x.units) || 0).toFixed(3) + ' akcji'); return x; });
+    this.sell.onclick = () => this.act(async () => { const x = await C.rpc('mp_stock_sell', {}); C.sfx('flip'); const me = this.mine()[0], bil = x && x.cash != null && me ? Number(x.cash) - Number(me.m) : 0; this.msg(bil >= 0 ? 'up' : 'dn', 'SPRZEDANO', '@ ' + Number((x && x.price) || this.tip).toFixed(2) + ' · bilans ' + (bil >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(bil))) + ' PLN*'); return x; });
     this.cv.addEventListener('pointermove', e => { const b = this.cv.getBoundingClientRect(); this.hover = { x: e.clientX - b.left, y: e.clientY - b.top }; });
     this.cv.addEventListener('pointerleave', () => { this.hover = null; });
   }
-  newRound() { this.tip = null; this.lo = this.hi = null; this.lastN = 0; }
+  newRound() { this.tip = null; this.lo = this.hi = null; this.lastN = 0; this.sign = null; }
   onState(s) {
     const pr = this.s && this.s.round; if (pr && pr.px && pr.px.length) this.keep = pr.px;
     super.onState(s);
@@ -632,10 +668,33 @@ class Stocks extends Table {
   }
   news(d) {
     const up = d > 0, T = up ? ['Rajd na AST!', 'Fundusze skupują akcje', 'Rekordowe wyniki spółki'] : ['Panika na parkiecie!', 'Wyprzedaż akcji AST', 'Duży gracz wychodzi z rynku'];
-    const n = document.createElement('div'); n.className = 'mp-news ' + (up ? 'up' : 'dn');
-    n.innerHTML = '<small>📰 BREAKING</small><b>' + T[Math.floor(Math.random() * T.length)] + '</b><em>' + (up ? '+' : '') + d.toFixed(1) + '%</em>';
-    this.st.appendChild(n); setTimeout(() => n.remove(), 2600);
+    this.msg(up ? 'up' : 'dn', '📰 ' + T[Math.floor(Math.random() * T.length)], (up ? '+' : '') + d.toFixed(1) + '%');
     C.sfx(up ? 'success' : 'error');
+  }
+  msg(kind, title, sub) {
+    while (this.mg.children.length >= 2) this.mg.firstChild.remove();
+    const d = document.createElement('div'); d.className = 'mp-msg ' + kind;
+    d.innerHTML = '<b>' + C.esc(title) + '</b><small>' + C.esc(sub || '') + '</small>';
+    this.mg.appendChild(d); setTimeout(() => d.remove(), 2500);
+  }
+  btnUi(me, p, pn) {
+    const r = this.s && this.s.round; if (!r || !this.byS) return;
+    const hold = me && Number(me.un) > 0, set = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+    set(this.byS, hold ? 'masz już akcje' : 'po ' + Number(p).toFixed(2));
+    let sl = 'brak akcji';
+    if (hold) { const v = Number(me.un) * p * 0.995 + Number(me.cs || 0) - Number(me.m); sl = (v >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(v))) + ' PLN* po sprzedaży'; }
+    set(this.slS, sl);
+    this.sell.classList.toggle('profit', !!hold && pn > 0);
+    if (me && r.phase === 'running') {
+      const th = Math.max(.5, Number(me.m) * .002), sg = pn > th ? 1 : pn < -th ? -1 : 0;
+      if (this.sign != null && sg !== this.sign && Date.now() - this.lastMsg > 2500) {
+        this.lastMsg = Date.now();
+        if (sg === 0) this.msg('be', 'BREAK-EVEN', 'Jesteś na zero');
+        else if (sg === 1 && this.sign === -1) this.msg('up', 'NA PLUSIE', 'Zysk +' + fmt(Math.floor(pn)) + ' PLN*');
+        else if (sg === -1 && this.sign === 1) this.msg('dn', 'PONIŻEJ BREAK-EVEN', 'Strata −' + fmt(Math.floor(-pn)) + ' PLN*');
+      }
+      this.sign = sg;
+    }
   }
   launchTxt() { launch(this.st, 'DZWONEK!', 'Sesja otwarta'); }
   phase(from, to, prev) {
@@ -643,7 +702,7 @@ class Stocks extends Table {
     super.phase(from, to, prev);
     if (to === 'done' && from === 'running') launch(this.st, 'ZAMKNIĘCIE', 'Sesja zakończona');
   }
-  eqOf(b, p) { return this.s && this.s.round.phase === 'done' && b.p != null ? Number(b.p) : Number(b.cs || 0) + Number(b.un || 0) * p; }
+  eqOf(b, p) { return this.s && this.s.round.phase === 'done' && b.p != null ? Number(b.p) : Number(b.cs || 0) + Number(b.un || 0) * p * 0.995; }
   paint() {
     if (!this.s) return;
     const r = this.s.round, me = this.mine()[0], open = r.phase === 'betting' && (!r.bet_end || now() < r.bet_end);
@@ -657,10 +716,11 @@ class Stocks extends Table {
   }
   eqUi(p) {
     const me = this.mine()[0], set = (id, t) => { const e = q(id, this.el); if (e && e.textContent !== t) e.textContent = t; };
-    if (!me) { set('#eq', '0 PLN*'); set('#pn', '0 PLN*'); set('#cs', '0 PLN*'); set('#sh', '0'); return; }
+    if (!me) { set('#eq', '0 PLN*'); set('#pn', '0 PLN*'); set('#cs', '0 PLN*'); set('#sh', '0'); this.btnUi(null, p); return; }
     const eq = this.eqOf(me, p), pn = eq - Number(me.m);
     set('#eq', fmt(Math.floor(eq)) + ' PLN*'); set('#cs', fmt(Math.floor(Number(me.cs || 0))) + ' PLN*'); set('#sh', Number(me.un || 0).toFixed(3));
     const e = q('#pn', this.el); set('#pn', (pn >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(pn))) + ' PLN*'); e.style.color = pn >= 0 ? '#5dffa0' : '#ff8a9c';
+    this.btnUi(me, p, pn);
   }
   render() {
     const s = this.s, r = s.round, p = this.tip || (r.px && r.px.length ? Number(r.px[r.px.length - 1]) : 100);
@@ -699,7 +759,7 @@ class Stocks extends Table {
     const tip = this.tip, step = r.step || 500, dur = r.dur || 60000, total = Math.max(16, Math.ceil(dur / step / K));
     const C2 = this.candles(px);
     if (live && C2.length) { const c = C2[C2.length - 1]; c.c = tip; c.h = Math.max(c.h, tip); c.l = Math.min(c.l, tip); }
-    const padL = 12, padR = 64, padT = 78, padB = 24, volH = 34, cw = W - padL - padR, chh = H - padT - padB - volH, slot = cw / total;
+    const padL = 12, padR = 64, padT = 44, padB = 24, volH = 34, cw = W - padL - padR, chh = H - padT - padB - volH, slot = cw / total;
     let lo = Infinity, hi = -Infinity, maxR = 0;
     for (const c of C2) { lo = Math.min(lo, c.l); hi = Math.max(hi, c.h); maxR = Math.max(maxR, c.h - c.l); }
     if (!isFinite(lo)) { lo = tip * .98; hi = tip * 1.02; }
@@ -761,18 +821,15 @@ class Stocks extends Table {
         x.fillStyle = c.c >= c.o ? UP : DN; x.font = '800 12px system-ui'; x.fillText(((c.c / c.o - 1) * 100).toFixed(2) + '%  ·  ' + (ci * K * step / 1000).toFixed(0) + 's', tx + 8, ty + 52);
       }
     }
-    // DOM
-    const chg = (tip / (open || tip) - 1) * 100, ptxt = tip.toFixed(2), ctxt = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%';
-    if (this.sp.textContent !== ptxt) this.sp.textContent = ptxt; if (this.sc.textContent !== ctxt) this.sc.textContent = ctxt;
-    const cl = tip >= open ? 'up' : 'dn'; if (this.sp.dataset.d !== cl) { this.sp.dataset.d = cl; this.sc.dataset.d = cl; }
-    const left = r.phase === 'running' ? Math.max(0, (r.start + dur - now()) / 1000) : 0;
-    const srT = r.phase === 'running' ? 'zamknięcie za ' + Math.ceil(left) + ' s' : r.phase === 'done' ? 'sesja zakończona' : 'przed sesją';
-    if (this.sr.textContent !== srT) this.sr.textContent = srT;
+    // pasek postępu sesji
+    const prog = r.phase === 'running' ? clamp((now() - r.start) / dur, 0, 1) : r.phase === 'done' ? 1 : 0;
+    const pw = (prog * 100).toFixed(1) + '%'; if (this.pg.style.width !== pw) this.pg.style.width = pw;
     const cd = this.countdown();
     if (r.phase === 'betting') { const lf = cd == null ? BET_SECS.stocks : Math.max(0, cd); ringSet(this.rg, lf / BET_SECS.stocks, String(Math.ceil(lf)), 'sesja za'); }
     this.eqUi(tip); this.paint();
   }
 }
+
 
 /* ---------- hub i montowanie ---------- */
 function hub() {
