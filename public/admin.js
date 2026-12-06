@@ -118,11 +118,12 @@ const TABDEF = [
   ['games', '⚔', 'Gry'], ['rooms', '▣', 'Pokoje'], ['economy', '💰', 'Ekonomia'], ['suspects', '🕵', 'Podejrzane'],
   ['reports', '✉', 'Zgłoszenia'], ['news', '✨', 'Nowości'], ['announcement', '📣', 'Ogłoszenie'], ['maintenance', '⚙', 'Przerwa'], ['logs', '📜', 'Dziennik']
 ];
-const views = () => ({ center, stats, visits, users, games, rooms, economy, suspects, reports, news, announcement, maintenance, logs });
+const views = () => Object.assign({ center, stats, visits, users, games, rooms, economy, suspects, reports, news, announcement, maintenance, logs }, (window.AstraPro && window.AstraPro.tabs) || {});
 
 async function boot() {
   if (!need()) return;
   injectCss();
+  if (window.AstraPro && !TABDEF.some(t => t[0] === 'tools')) TABDEF.push(...window.AstraPro.nav);
   const { data } = await sb.auth.getSession();
   me = data.session && data.session.user;
   sb.auth.onAuthStateChange((ev, s) => { if (ev === 'SIGNED_IN' && !me) location.reload(); if (ev === 'SIGNED_OUT') { me = null; AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show('login'); } });
@@ -140,6 +141,7 @@ async function boot() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); }
     if (e.altKey && /^[1-9]$/.test(e.key)) { const t = TABDEF[Number(e.key) - 1]; if (t) { e.preventDefault(); go(t[0]); } }
   });
+  if (window.AstraPro) window.AstraPro.init({ go: t => go(t), tab: () => tab, me });
   const h = location.hash.slice(1);
   if (h && views()[h]) tab = h;
   go(tab);
@@ -147,6 +149,7 @@ async function boot() {
 function go(t) {
   tab = t;
   clearInterval(roomTimer); clearInterval(centerTimer);
+  if (window.AstraPro) window.AstraPro.stop();
   try { history.replaceState(null, '', '#' + t); } catch (_) {}
   $('#tb').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t == t));
   const view = $('#view');
