@@ -581,6 +581,205 @@ class Jackpot extends Table {
     if (r.phase === 'betting') this.paint();
   }
 }
+/* =====================================================================
+   GIEŁDA (Stock Ticker) — WKLEJ TĘ KLASĘ tuż przed:
+   /* ---------- hub i montowanie ---------- */
+   Kontrakt z serwerem (mp_state dla game='stocks'):
+     round.px   = tablica cen (1 próbka co round.step ms, domyślnie 500) od startu sesji
+     round.step = ms między próbkami, round.dur = długość sesji w ms
+     round.result = { final, chg } po zakończeniu
+     history[]  = { final, chg } (chg w %)
+     bets[] (na gracza): u,a,me, m=wpłata, cs=gotówka, un=liczba akcji,
+                         tr=[{i:indeks próbki, s:'b'|'s'}], p=wypłata po sesji
+   RPC: mp_stock_bet({p_amount}), mp_stock_buy({}), mp_stock_sell({})
+        buy/sell zwracają {price}. Cenę transakcji ustala WYŁĄCZNIE serwer.
+   ===================================================================== */
+const STOCK_K = 4; // próbek na jedną świecę
+class Stocks extends Table {
+  constructor() { super('stocks'); this.tip = null; this.lo = null; this.hi = null; this.keep = null; this.lastN = 0; this.hover = null; this.pt = 0; this.tapeKey = ''; }
+  interval() { const r = this.s && this.s.round; return r && r.phase === 'running' ? 400 : 1500; }
+  build() {
+    this.el.innerHTML =
+      '<div class="mp-grid"><div class="mp-main">' +
+      '<div class="mp-stage stock" id="st" data-ph="betting"><div class="mp-tape"><div class="mp-tape-in" id="tp"></div></div><canvas id="cv"></canvas>' +
+      '<div class="mp-sq"><small>ASTRA CORP · AST</small><span id="sp">100.00</span><em id="sc">+0.00%</em><i id="sr"></i></div>' +
+      '<div class="mp-ring" id="rg">' + RING + '</div></div>' +
+      '<div class="mp-hist" id="hs"></div></div>' +
+      '<aside class="mp-side"><div class="mp-panel"><label>Kapitał na sesję (PLN*)<input id="am" type="number" min="1" max="10000" value="100" inputmode="numeric"></label>' + QUICK +
+      '<button class="mp-cta" id="go" type="button">Wejdź na sesję</button>' +
+      '<div class="mp-trade"><button type="button" class="mp-buy" id="by" disabled>▲ KUP</button><button type="button" class="mp-sell" id="sl" disabled>▼ SPRZEDAJ</button></div>' +
+      '<div class="mp-info"><span>Wartość portfela</span><b id="eq">0 PLN*</b></div>' +
+      '<div class="mp-info"><span>Zysk / strata</span><b id="pn">0 PLN*</b></div>' +
+      '<div class="mp-info"><span>Gotówka</span><b id="cs">0 PLN*</b></div>' +
+      '<div class="mp-info"><span>Akcje</span><b id="sh">0</b></div>' +
+      '<small class="mp-empty">Kup i sprzedawaj dowolną ilość razy w trakcie sesji. Na koniec akcje są sprzedawane automatycznie po cenie zamknięcia.</small></div>' +
+      '<div class="mp-panel"><div class="mp-ph"><span>Inwestorzy</span><b id="pc">0</b></div><div class="mp-info"><span>Kapitał w grze</span><b id="pt">0</b></div><div class="mp-list" id="pl"></div></div></aside></div>';
+    this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.rg = q('#rg', this.el); this.hs = q('#hs', this.el); this.pl = q('#pl', this.el);
+    this.am = q('#am', this.el); this.go = q('#go', this.el); this.buy = q('#by', this.el); this.sell = q('#sl', this.el);
+    this.sp = q('#sp', this.el); this.sc = q('#sc', this.el); this.sr = q('#sr', this.el); this.tp = q('#tp', this.el);
+    wireQuick(q('.mp-quick', this.el), this.am);
+    this.am.addEventListener('input', () => this.paint());
+    this.go.onclick = () => this.act(() => C.rpc('mp_stock_bet', { p_amount: Math.floor(+this.am.value || 0) }), 'open');
+    this.buy.onclick = () => this.act(async () => { const x = await C.rpc('mp_stock_buy', {}); C.sfx('gem'); this.floatTxt('▲ KUPNO @ ' + Number((x && x.price) || this.tip).toFixed(2)); return x; });
+    this.sell.onclick = () => this.act(async () => { const x = await C.rpc('mp_stock_sell', {}); C.sfx('flip'); this.floatTxt('▼ SPRZEDAŻ @ ' + Number((x && x.price) || this.tip).toFixed(2)); return x; });
+    this.cv.addEventListener('pointermove', e => { const b = this.cv.getBoundingClientRect(); this.hover = { x: e.clientX - b.left, y: e.clientY - b.top }; });
+    this.cv.addEventListener('pointerleave', () => { this.hover = null; });
+  }
+  newRound() { this.tip = null; this.lo = this.hi = null; this.lastN = 0; }
+  onState(s) {
+    const pr = this.s && this.s.round; if (pr && pr.px && pr.px.length) this.keep = pr.px;
+    super.onState(s);
+    const r = s.round, px = Array.isArray(r.px) ? r.px.map(Number) : [];
+    if (r.phase === 'running' && this.lastN > 0 && px.length > this.lastN) {
+      const a = px[this.lastN - 1], b = px[px.length - 1], d = (b / a - 1) * 100;
+      if (Math.abs(d) >= 2) this.news(d);
+    }
+    this.lastN = px.length;
+  }
+  news(d) {
+    const up = d > 0, T = up ? ['Rajd na AST!', 'Fundusze skupują akcje', 'Rekordowe wyniki spółki'] : ['Panika na parkiecie!', 'Wyprzedaż akcji AST', 'Duży gracz wychodzi z rynku'];
+    const n = document.createElement('div'); n.className = 'mp-news ' + (up ? 'up' : 'dn');
+    n.innerHTML = '<small>📰 BREAKING</small><b>' + T[Math.floor(Math.random() * T.length)] + '</b><em>' + (up ? '+' : '') + d.toFixed(1) + '%</em>';
+    this.st.appendChild(n); setTimeout(() => n.remove(), 2600);
+    C.sfx(up ? 'success' : 'error');
+  }
+  launchTxt() { launch(this.st, 'DZWONEK!', 'Sesja otwarta'); }
+  phase(from, to, prev) {
+    C.sfx(to === 'running' ? 'roll' : 'click');
+    super.phase(from, to, prev);
+    if (to === 'done' && from === 'running') launch(this.st, 'ZAMKNIĘCIE', 'Sesja zakończona');
+  }
+  eqOf(b, p) { return this.s && this.s.round.phase === 'done' && b.p != null ? Number(b.p) : Number(b.cs || 0) + Number(b.un || 0) * p; }
+  paint() {
+    if (!this.s) return;
+    const r = this.s.round, me = this.mine()[0], open = r.phase === 'betting' && (!r.bet_end || now() < r.bet_end);
+    const txt = me ? 'Zlecenie przyjęte ✓  ' + fmt(me.m) + ' PLN*' : open ? 'Wejdź na sesję za ' + fmt(Math.floor(+this.am.value || 0)) + ' PLN*' : r.phase === 'betting' ? 'Zapisy zamknięte' : r.phase === 'running' ? 'Sesja trwa' : 'Następna sesja wkrótce';
+    const dis = !open || !!me || !!this.acting, cls = 'mp-cta' + (me ? ' ok' : '');
+    if (this.go.textContent !== txt) this.go.textContent = txt;
+    if (this.go.className !== cls) this.go.className = cls;
+    if (this.go.disabled !== dis) this.go.disabled = dis;
+    const run = r.phase === 'running' && me && !this.acting, hold = me && Number(me.un) > 0;
+    this.buy.disabled = !(run && !hold); this.sell.disabled = !(run && hold);
+  }
+  eqUi(p) {
+    const me = this.mine()[0], set = (id, t) => { const e = q(id, this.el); if (e && e.textContent !== t) e.textContent = t; };
+    if (!me) { set('#eq', '0 PLN*'); set('#pn', '0 PLN*'); set('#cs', '0 PLN*'); set('#sh', '0'); return; }
+    const eq = this.eqOf(me, p), pn = eq - Number(me.m);
+    set('#eq', fmt(Math.floor(eq)) + ' PLN*'); set('#cs', fmt(Math.floor(Number(me.cs || 0))) + ' PLN*'); set('#sh', Number(me.un || 0).toFixed(3));
+    const e = q('#pn', this.el); set('#pn', (pn >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(pn))) + ' PLN*'); e.style.color = pn >= 0 ? '#5dffa0' : '#ff8a9c';
+  }
+  render() {
+    const s = this.s, r = s.round, p = this.tip || (r.px && r.px.length ? Number(r.px[r.px.length - 1]) : 100);
+    this.st.dataset.ph = r.phase;
+    q('#pc', this.el).textContent = s.bets.length; q('#pt', this.el).textContent = fmt(s.bets.reduce((a, b) => a + b.m, 0)) + ' PLN*';
+    const rows = s.bets.map(b => ({ b, eq: this.eqOf(b, p) })).sort((a, b) => b.eq - a.eq);
+    this.pl.innerHTML = rows.length ? rows.map(o => {
+      const b = o.b, done = r.phase === 'done', net = o.eq - b.m;
+      return '<div class="mp-row' + (b.me ? ' me' : '') + (done ? (net > 0 ? ' won' : ' lost') : '') + '"><span class="av">' + avatar(b) + '</span><b>' + C.esc(b.u) + '</b><span class="mp-amt">' + fmt(Math.floor(o.eq)) + '</span><em>' +
+        (done ? (net >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(net))) + ' PLN*' : (Number(b.un) > 0 ? '📈 w akcjach' : '💵 w gotówce') + ' · ' + ((net >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(net))))) + '</em></div>';
+    }).join('') : '<p class="mp-empty">Parkiet pusty. Wejdź pierwszy!</p>';
+    const hk = s.history.map(h => h && h.chg != null ? Number(h.chg).toFixed(1) : '').join('|');
+    this.hs.innerHTML = s.history.map(h => { if (!h || h.chg == null) return ''; const c = Number(h.chg); return '<span class="' + (c < 0 ? 'lo' : c < 5 ? 'mi' : 'hi') + '">' + (c >= 0 ? '+' : '') + c.toFixed(1) + '%</span>'; }).join('');
+    if (hk !== this.tapeKey) {
+      this.tapeKey = hk;
+      const one = s.history.map(h => { if (!h || h.chg == null) return ''; const c = Number(h.chg); return '<span class="' + (c < 0 ? 'dn' : 'up') + '">AST ' + Number(h.final).toFixed(2) + ' ' + (c < 0 ? '▼' : '▲') + ' ' + Math.abs(c).toFixed(2) + '%</span>'; }).join('') || '<span class="up">ASTRA CORP · AST ▲ sesja wkrótce</span>';
+      this.tp.innerHTML = one + one + one + one;
+    }
+    this.eqUi(p); this.paint();
+  }
+  candles(px) {
+    const K = STOCK_K, a = [];
+    for (let i = 0; i < px.length; i += K) {
+      const sl = px.slice(i, i + K), o = i ? px[i - 1] : sl[0];
+      a.push({ o, c: sl[sl.length - 1], h: Math.max(o, ...sl), l: Math.min(o, ...sl) });
+    }
+    return a;
+  }
+  frame(t) {
+    const r = this.s.round, { x, W, H } = this.fitCanvas(), K = STOCK_K;
+    const dt = Math.min(.1, (t - (this.pt || t)) / 1000); this.pt = t; const ek = 1 - Math.exp(-dt * 9);
+    const raw = Array.isArray(r.px) ? r.px.map(Number) : [], live = r.phase !== 'betting' && raw.length > 0;
+    const px = live ? raw : (this.keep ? this.keep.map(Number) : []);
+    const last = px.length ? px[px.length - 1] : 100;
+    if (this.tip == null || Math.abs(this.tip - last) > last * .25) this.tip = last; else this.tip += (last - this.tip) * ek;
+    const tip = this.tip, step = r.step || 500, dur = r.dur || 60000, total = Math.max(16, Math.ceil(dur / step / K));
+    const C2 = this.candles(px);
+    if (live && C2.length) { const c = C2[C2.length - 1]; c.c = tip; c.h = Math.max(c.h, tip); c.l = Math.min(c.l, tip); }
+    const padL = 12, padR = 64, padT = 78, padB = 24, volH = 34, cw = W - padL - padR, chh = H - padT - padB - volH, slot = cw / total;
+    let lo = Infinity, hi = -Infinity, maxR = 0;
+    for (const c of C2) { lo = Math.min(lo, c.l); hi = Math.max(hi, c.h); maxR = Math.max(maxR, c.h - c.l); }
+    if (!isFinite(lo)) { lo = tip * .98; hi = tip * 1.02; }
+    const pad = Math.max((hi - lo) * .15, tip * .004); lo -= pad; hi += pad;
+    if (this.lo == null) { this.lo = lo; this.hi = hi; } else { this.lo += (lo - this.lo) * ek; this.hi += (hi - this.hi) * ek; }
+    const L = this.lo, Hh = this.hi, py = v => padT + (Hh - v) / (Hh - L) * chh, cx = i => padL + (i + .5) * slot;
+    const UP = '#00e701', DN = '#ed4163', open = px.length ? px[0] : tip, col = tip >= open ? UP : DN;
+    // tło + znak wodny
+    x.save(); x.globalAlpha = .045; x.fillStyle = '#fff'; x.font = '900 ' + Math.round(Math.min(W * .22, 150)) + 'px system-ui'; x.textAlign = 'center'; x.fillText('ASTRA', padL + cw / 2, padT + chh / 2 + 40); x.restore();
+    // siatka
+    x.font = '11px system-ui'; x.lineWidth = 1; x.textAlign = 'left';
+    for (let k = 0; k <= 5; k++) { const v = L + (Hh - L) * k / 5, y = py(v); x.strokeStyle = '#ffffff10'; x.beginPath(); x.moveTo(padL, y); x.lineTo(W - padR, y); x.stroke(); x.fillStyle = '#8aa0b6'; x.fillText(v.toFixed(2), W - padR + 8, y + 4); }
+    const gs = Math.max(1, Math.round(total / 8)); x.textAlign = 'center';
+    for (let i = 0; i <= total; i += gs) { const X = padL + i * slot; x.strokeStyle = '#ffffff08'; x.beginPath(); x.moveTo(X, padT); x.lineTo(X, H - padB); x.stroke(); x.fillStyle = '#6f879c'; x.fillText((i * K * step / 1000).toFixed(0) + 's', X, H - 8); }
+    // świece + wolumen
+    const dim = live ? 1 : .35, bw = Math.max(2, slot * .62), y0 = H - padB;
+    C2.forEach((c, i) => {
+      const X = cx(i), up = c.c >= c.o, cc = up ? UP : DN, isLast = live && i === C2.length - 1;
+      x.globalAlpha = dim;
+      const vh = maxR ? Math.max(2, (c.h - c.l) / maxR * volH) : 2; x.fillStyle = cc + '55'; x.fillRect(X - bw / 2, y0 - vh, bw, vh);
+      x.strokeStyle = cc; x.lineWidth = 1.4; x.beginPath(); x.moveTo(X, py(c.h)); x.lineTo(X, py(c.l)); x.stroke();
+      const yt = py(Math.max(c.o, c.c)), hh = Math.max(1.5, Math.abs(py(c.o) - py(c.c)));
+      if (isLast) { x.shadowColor = cc; x.shadowBlur = 16; }
+      x.fillStyle = cc; x.fillRect(X - bw / 2, yt, bw, hh); x.shadowBlur = 0; x.globalAlpha = 1;
+    });
+    // średnia krocząca
+    if (C2.length > 2) {
+      x.beginPath(); x.strokeStyle = '#ffd76acc'; x.lineWidth = 1.6; x.globalAlpha = dim;
+      C2.forEach((c, i) => { let s = 0, n = 0; for (let j = Math.max(0, i - 4); j <= i; j++) { s += C2[j].c; n++; } const X = cx(i), Y = py(s / n); i ? x.lineTo(X, Y) : x.moveTo(X, Y); });
+      x.stroke(); x.globalAlpha = 1;
+    }
+    // linia ceny + znacznik
+    const yp = py(tip);
+    x.setLineDash([5, 4]); x.strokeStyle = col; x.lineWidth = 1; x.globalAlpha = .8; x.beginPath(); x.moveTo(padL, yp); x.lineTo(W - padR, yp); x.stroke(); x.setLineDash([]); x.globalAlpha = 1;
+    x.fillStyle = col; x.beginPath(); x.roundRect ? x.roundRect(W - padR + 2, yp - 10, padR - 4, 20, 5) : x.rect(W - padR + 2, yp - 10, padR - 4, 20); x.fill();
+    x.fillStyle = '#04120a'; x.font = '800 12px system-ui'; x.textAlign = 'center'; x.fillText(tip.toFixed(2), W - padR / 2, yp + 4);
+    if (live && C2.length) { const X = cx(C2.length - 1), pr = 5 + 4 * Math.abs(Math.sin(t / 300)); x.fillStyle = col + '44'; x.beginPath(); x.arc(X, yp, pr + 4, 0, 6.283); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(X, yp, 3, 0, 6.283); x.fill(); }
+    // moje transakcje
+    const me = this.mine()[0];
+    if (live && me && Array.isArray(me.tr)) for (const tr of me.tr) {
+      const ci = Math.floor(tr.i / K); if (ci >= C2.length) continue;
+      const X = cx(ci), Y = py(px[tr.i] != null ? px[tr.i] : tip), b = tr.s === 'b';
+      x.fillStyle = b ? '#5dffa0' : '#ff8a9c'; x.strokeStyle = '#04120a'; x.lineWidth = 2; x.beginPath();
+      if (b) { x.moveTo(X, Y + 8); x.lineTo(X - 8, Y + 22); x.lineTo(X + 8, Y + 22); } else { x.moveTo(X, Y - 8); x.lineTo(X - 8, Y - 22); x.lineTo(X + 8, Y - 22); }
+      x.closePath(); x.stroke(); x.fill();
+      x.fillStyle = '#04120a'; x.font = '900 9px system-ui'; x.textAlign = 'center'; x.fillText(b ? 'K' : 'S', X, b ? Y + 20 : Y - 14);
+    }
+    // celownik
+    const hv = this.hover;
+    if (hv && hv.x > padL && hv.x < W - padR && hv.y > padT && hv.y < H - padB) {
+      x.strokeStyle = '#ffffff55'; x.lineWidth = 1; x.setLineDash([3, 3]); x.beginPath(); x.moveTo(hv.x, padT); x.lineTo(hv.x, H - padB); x.moveTo(padL, hv.y); x.lineTo(W - padR, hv.y); x.stroke(); x.setLineDash([]);
+      const v = Hh - (hv.y - padT) / chh * (Hh - L); x.fillStyle = '#d6e4f2'; x.fillRect(W - padR + 2, hv.y - 9, padR - 4, 18); x.fillStyle = '#07111c'; x.font = '700 11px system-ui'; x.textAlign = 'center'; x.fillText(v.toFixed(2), W - padR / 2, hv.y + 4);
+      const ci = Math.floor((hv.x - padL) / slot), c = C2[ci];
+      if (c) {
+        const tw = 150, th = 62, tx = Math.min(W - padR - tw - 4, Math.max(padL + 4, hv.x + 12)), ty = Math.max(padT + 4, Math.min(H - padB - th - 4, hv.y - th - 8));
+        x.fillStyle = '#0a1826ee'; x.strokeStyle = '#ffffff33'; x.beginPath(); x.rect(tx, ty, tw, th); x.fill(); x.stroke();
+        x.textAlign = 'left'; x.font = '11px system-ui'; x.fillStyle = '#8aa0b6';
+        x.fillText('O ' + c.o.toFixed(2) + '   H ' + c.h.toFixed(2), tx + 8, ty + 18); x.fillText('L ' + c.l.toFixed(2) + '   C ' + c.c.toFixed(2), tx + 8, ty + 34);
+        x.fillStyle = c.c >= c.o ? UP : DN; x.font = '800 12px system-ui'; x.fillText(((c.c / c.o - 1) * 100).toFixed(2) + '%  ·  ' + (ci * K * step / 1000).toFixed(0) + 's', tx + 8, ty + 52);
+      }
+    }
+    // DOM
+    const chg = (tip / (open || tip) - 1) * 100, ptxt = tip.toFixed(2), ctxt = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '%';
+    if (this.sp.textContent !== ptxt) this.sp.textContent = ptxt; if (this.sc.textContent !== ctxt) this.sc.textContent = ctxt;
+    const cl = tip >= open ? 'up' : 'dn'; if (this.sp.dataset.d !== cl) { this.sp.dataset.d = cl; this.sc.dataset.d = cl; }
+    const left = r.phase === 'running' ? Math.max(0, (r.start + dur - now()) / 1000) : 0;
+    const srT = r.phase === 'running' ? 'zamknięcie za ' + Math.ceil(left) + ' s' : r.phase === 'done' ? 'sesja zakończona' : 'przed sesją';
+    if (this.sr.textContent !== srT) this.sr.textContent = srT;
+    const cd = this.countdown();
+    if (r.phase === 'betting') { const lf = cd == null ? BET_SECS.stocks : Math.max(0, cd); ringSet(this.rg, lf / BET_SECS.stocks, String(Math.ceil(lf)), 'sesja za'); }
+    this.eqUi(tip); this.paint();
+  }
+}
+
 
 /* ---------- hub i montowanie ---------- */
 function hub() {
