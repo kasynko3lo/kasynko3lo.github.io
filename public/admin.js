@@ -303,11 +303,13 @@ button.ax-stat{cursor:pointer}
 }
 /* ---------- tabele jako karty ---------- */
 @media (max-width:760px){
- .ax-tw{overflow:visible}
+ .ax-tw{overflow:hidden;width:100%;max-width:100%}
+ .ax-card{overflow:hidden}
  .ax-table thead{display:none}
- .ax-table,.ax-table tbody,.ax-table tr,.ax-table td{display:block;width:100%}
- .ax-table tr{background:var(--p2);border:1px solid var(--bd);border-radius:14px;margin-bottom:10px;padding:6px 14px 10px}
+ .ax-table,.ax-table tbody,.ax-table tr,.ax-table td{display:block;width:100%;max-width:100%;min-width:0}
+ .ax-table tr{background:var(--p2);border:1px solid var(--bd);border-radius:14px;margin-bottom:10px;padding:6px 14px 10px;overflow:hidden}
  .ax-table td{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:8px 0;border:0;text-align:right;min-width:0;overflow-wrap:anywhere}
+ .ax-table td>*{min-width:0;max-width:100%}
  .ax-table td::before{content:attr(data-l);color:var(--mut);font-size:12px;text-align:left;flex:none;max-width:42%}
  .ax-table td[data-l=""]::before{display:none}
  .ax-table td:first-child{display:block;text-align:left;padding:8px 0 12px;margin-bottom:4px;border-bottom:1px solid var(--bd)}
@@ -315,7 +317,9 @@ button.ax-stat{cursor:pointer}
  .ax-table td .ax-ucell{text-align:left}
  .ax-table td:has(.ax-act){display:block;padding-top:10px}
  .ax-table td:has(.ax-act)::before{display:none}
- .ax-act{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;width:100%}.ax-act .ax-btn{width:100%}
+ .ax-act{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+ .ax-act .ax-btn{width:100%;min-width:0;padding-left:8px;padding-right:8px}
+ .ax-act .ax-btn:first-child{grid-column:1/-1}
  /* modale jako dolny arkusz */
  .ax-modal-bg{align-items:flex-end;padding:0}
  .ax-modal,.ax-modal.ax-wide{width:100%;max-height:92vh;border-radius:20px 20px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom,0px))}
