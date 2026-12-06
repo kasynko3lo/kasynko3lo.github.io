@@ -87,11 +87,12 @@ const CRK = '<svg class="crk" viewBox="0 0 100 60" preserveAspectRatio="none"><p
 .tw-cs{position:absolute;left:0;top:0;will-change:transform}
 .tw-av{display:grid;place-items:center;border-radius:50%;overflow:hidden}
 .tw-av>*{max-width:100%;max-height:100%}
-.tw-cs .tw-av{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border:2px solid #fff;background:#0a2440;box-shadow:0 2px 6px #000a}
-.tw-cs.me .tw-av{border-color:#ffd76a;box-shadow:0 0 14px #ffd76a}
-.tw-cs em{position:absolute;left:-45px;width:90px;top:47px;text-align:center;font:800 10px Figtree,system-ui,sans-serif;font-style:normal;color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tw-cs.me em{color:#ffd76a}
-.tw-cs.win:before{content:"👑";position:absolute;left:-9px;top:-36px;font-size:16px;animation:twCrown 1.1s ease-in-out infinite}
+.tw-nm{position:absolute;left:-50px;width:100px;top:27px;text-align:center}
+.tw-nm b{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:1px 7px 1px 1px;border-radius:99px;background:#04101dd9;border:1px solid #9fdcff44}
+.tw-nm .tw-av{width:15px;height:15px;flex:none;background:#0a2440}
+.tw-nm em{font:800 10px Figtree,system-ui,sans-serif;font-style:normal;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tw-cs.me .tw-nm b{border-color:#ffd76a}.tw-cs.me em{color:#ffd76a}
+.tw-cs.win:before{content:"👑";position:absolute;left:-9px;top:-38px;font-size:16px;animation:twCrown 1.1s ease-in-out infinite}
 .tw-banner{position:absolute;left:50%;top:46%;z-index:9;transform:translate(-50%,-50%);text-align:center;pointer-events:none;animation:twBanner 1.7s ease both}
 .tw-banner b{display:block;font:900 clamp(30px,9vw,58px) Figtree,system-ui,sans-serif;letter-spacing:.06em;color:#fff;text-shadow:0 0 24px #8fe8ff,0 4px 0 #0a3a66}
 .tw-banner small{display:block;font:800 13px Figtree,system-ui,sans-serif;color:#cfefff;text-shadow:0 2px 6px #000}
@@ -297,8 +298,8 @@ class Tower extends Table {
     info.forEach(o => {
       const b = o.b; seen[b.u] = 1; let p = this.cs[b.u];
       if (!p) {
-        const el = document.createElement('div'); el.className = 'tw-cs'; el.innerHTML = '<span class="tw-av">' + avatar(b) + '</span><em>' + esc(b.u) + '</em>';
-        this.cwl.appendChild(el); p = this.cs[b.u] = { el, x: 0, y: 0, l: null, r: null, vy: 0, init: false, gone: false, ph: R() * 6 };
+        const el = document.createElement('div'); el.className = 'tw-cs'; el.innerHTML = '<div class="tw-nm"><b><span class="tw-av">' + avatar(b) + '</span><em>' + esc(b.u) + '</em></b></div>';
+        this.cwl.appendChild(el); p = this.cs[b.u] = { el, x: 0, y: 0, l: null, r: null, vy: 0, init: false, gone: false, ph: R() * 6, hue: Math.abs([...b.u].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) % 360 };
       }
       p.st = o; p.me = !!b.me; p.win = fin && (b.p || 0) > 0;
       p.el.classList.toggle('me', p.me); p.el.classList.toggle('win', p.win);
@@ -378,34 +379,63 @@ class Tower extends Table {
   /* ---- wspinacze: ręce, kilofy, ciało (canvas) + głowa i nick (DOM) ---- */
   limbs(y, dt, T, H) {
     if (!this.hc || !this.hg) return;
-    const k = 1 - Math.pow(.0008, dt);
+    const k = 1 - Math.pow(.0008, dt), rm = reduce(), cl = clamp;
     const HP = (h, off) => { if (!h) return null; const g = h.f < 0 ? this.hg[h.c] : (this.hc[h.f] || [])[h.c]; return g ? { x: g.x + off, y: g.y } : null; };
+    const ell = (cx, cy, rx, ry) => { y.beginPath(); y.ellipse(cx, cy, rx, ry, 0, 0, TAU); y.fill(); };
     y.lineCap = 'round'; y.lineJoin = 'round';
-    const L = (a, b, w, c) => { y.beginPath(); y.moveTo(a[0], a[1]); y.lineTo(b[0], b[1]); y.strokeStyle = '#06182c'; y.lineWidth = w + 3; y.stroke(); y.strokeStyle = c; y.lineWidth = w; y.stroke(); };
     for (const u in this.cs) {
       const p = this.cs[u], s = p.st; if (!s || p.gone) continue;
       if (s.al === false && !p.init) { p.gone = true; p.init = true; p.el.style.display = 'none'; continue; }
-      const off = p.off || 0, hl = HP(s.H[0], off), hr = HP(s.H[1], off), pts = [hl, hr].filter(Boolean);
-      let tx = p.x, ty = p.y;
-      if (s.al) { if (pts.length === 2) { tx = (hl.x + hr.x) / 2; ty = Math.min(hl.y, hr.y) + 34; } else if (pts.length === 1) { tx = pts[0].x + (reduce() ? 0 : Math.sin(T / 330 + p.ph) * 6); ty = pts[0].y + 38; } }
+      const off = p.off || 0, hl = HP(s.H[0], off), hr = HP(s.H[1], off), one = !(hl && hr);
+      let tx = p.x, ty = p.y, a = 0;
+      if (s.al) {
+        a = one && !rm ? Math.sin(T / 420 + p.ph) * .17 : 0;
+        if (!one) { tx = (hl.x + hr.x) / 2; ty = Math.min(hl.y, hr.y) + 30; }
+        else { const h = hl || hr; tx = h.x + Math.sin(a) * 36; ty = h.y + Math.cos(a) * 36; }
+      }
       if (!p.init) { p.x = tx; p.y = ty; p.init = true; }
-      let al = 1;
-      if (!s.al) { if (!p.fall) { p.fall = 1; p.vy = -140; } p.vy += 1500 * dt; p.y += p.vy * dt; p.x += Math.sin(p.ph) * 40 * dt; al = clamp(1 - (p.y - H * .75) / 140, 0, 1); if (p.y > H + 90) { p.gone = true; p.el.style.display = 'none'; continue; } }
-      else { p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; }
-      const lerpH = (cur, tgt) => tgt ? (cur ? { x: cur.x + (tgt.x - cur.x) * k, y: cur.y + (tgt.y - cur.y) * k } : { x: tgt.x, y: tgt.y }) : null;
+      let al = 1, rot = 0; const ox = p.x, oy = p.y;
+      if (!s.al) {
+        if (!p.fall) { p.fall = 1; p.vy = -170; p.rot = 0; this.sparkles(p.x, p.y, '#eaf8ff', 12); }
+        p.vy += 1500 * dt; p.y += p.vy * dt; p.x += Math.sin(p.ph) * 50 * dt; p.rot += (p.ph > 3 ? 1 : -1) * 7 * dt; rot = p.rot;
+        al = cl(1 - (p.y - H * .75) / 140, 0, 1);
+        if (p.y > H + 90) { p.gone = true; p.el.style.display = 'none'; continue; }
+      } else { p.x += (tx - p.x) * k; p.y += (ty - p.y) * k; rot = cl((p.x - ox) / Math.max(dt, .001) * .0006, -.3, .3) - a; }
+      const st = 1 + Math.min(.14, Math.hypot(p.x - ox, p.y - oy) / Math.max(dt, .001) / 1400);
+      const lerpH = (cur, tgt) => { if (!tgt) return null; const n = cur ? { x: cur.x + (tgt.x - cur.x) * k, y: cur.y + (tgt.y - cur.y) * k } : { x: tgt.x, y: tgt.y }; n.lf = Math.min(22, Math.hypot(tgt.x - n.x, tgt.y - n.y) * .45); return n; };
       p.l = s.al ? lerpH(p.l, hl) : null; p.r = s.al ? lerpH(p.r, hr) : null;
-      const sx = p.x, sy = p.y + 13, col = p.me ? '#ffe28a' : '#e4f6ff', sw = reduce() ? 0 : 1;
+      const panic = !s.al || s.hands === 1, co = Math.cos(rot), si = Math.sin(rot);
+      const W = (lx, ly) => ({ x: p.x + lx * co - ly * si, y: p.y + lx * si + ly * co });
+      const sh = [W(-11, -4), W(11, -4)], sc1 = p.me ? '#ffd76a' : 'hsl(' + p.hue + ',85%,58%)';
+      const br = rm ? 0 : Math.sin(T / 520 + p.ph) * .02, sk = rm ? 0 : Math.sin(T / 260 + p.ph) * (panic ? 4 : 1.5);
+      /* ciało pingwina */
+      y.save(); y.globalAlpha = al; y.translate(p.x, p.y); y.rotate(rot); y.scale((1 + br) / st, (1 + br) * st);
+      y.fillStyle = '#ff9a1f'; ell(-7 + sk, 22, 6, 3); ell(7 - sk, 22, 6, 3);
+      if (p.me) { y.shadowColor = '#ffd76a'; y.shadowBlur = 16; }
+      const g = y.createLinearGradient(0, -20, 0, 22); g.addColorStop(0, '#2c5a8c'); g.addColorStop(1, '#0e2036'); y.fillStyle = g; ell(0, 1, 16, 21); y.shadowBlur = 0;
+      y.fillStyle = '#eef8ff'; ell(0, 8, 10, 13);
+      y.strokeStyle = sc1; y.lineWidth = 5; y.beginPath(); y.ellipse(0, -2, 13, 4, 0, .1, Math.PI - .1); y.stroke();
+      y.beginPath(); y.moveTo(7, 1); y.lineTo(10, 12); y.stroke();
+      const er = panic ? 5.6 : 4.7;
+      if (!rm && (T / 1000 + p.ph) % 3.6 < .12) { y.strokeStyle = '#0a1628'; y.lineWidth = 2; y.beginPath(); y.moveTo(-8.5, -11); y.lineTo(-2, -11); y.moveTo(2, -11); y.lineTo(8.5, -11); y.stroke(); }
+      else { y.fillStyle = '#fff'; ell(-5.2, -11, er, er + .6); ell(5.2, -11, er, er + .6); y.fillStyle = '#0a1628'; const j = panic && !rm ? Math.sin(T / 60 + p.ph) : 0, pr = panic ? 1.8 : 2.3; ell(-5.2 + j, -11.5, pr, pr + .3); ell(5.2 + j, -11.5, pr, pr + .3); }
+      if (panic) { y.fillStyle = '#3a0d14'; ell(0, -3, 3.2, 3.8); }
+      y.fillStyle = '#ffb020'; y.beginPath(); y.moveTo(-4.5, -7); y.lineTo(4.5, -7); y.lineTo(0, -1.5); y.closePath(); y.fill();
+      y.restore();
+      /* skrzydła, rękawice, kilofy */
       y.globalAlpha = al;
-      L([sx, sy + 1], [sx, p.y + 31], 5, col);
-      L([sx, p.y + 31], [sx - 8, p.y + 44 + sw * Math.sin(T / 400 + p.ph) * 2], 4, col);
-      L([sx, p.y + 31], [sx + 8, p.y + 44 + sw * Math.cos(T / 400 + p.ph) * 2], 4, col);
-      [[p.l, -1], [p.r, 1]].forEach(([h, side]) => {
-        const ex = h ? h.x : sx + side * (s.al ? 9 : 16), ey = h ? h.y : sy + (s.al ? 25 : -8) + sw * Math.cos(T / 300 + side) * 3;
-        L([sx + side * 3, sy], [ex, ey], 4, col);
+      [[p.l, 0], [p.r, 1]].forEach(([h, i]) => {
+        const side = i ? 1 : -1, A = sh[i], hx = h && h.x, hy = h && h.y - h.lf;
+        const ex = h ? hx : A.x + side * (s.al ? 10 : 15) + (rm ? 0 : Math.sin(T / 250 + i * 2 + p.ph) * 5);
+        const ey = h ? hy : A.y + (s.al ? 24 : -13) + (rm ? 0 : Math.cos(T / 230 + i) * 4);
+        const mx = (A.x + ex) / 2 + side * 8, my = (A.y + ey) / 2 + 7;
         if (h) {
-          y.beginPath(); y.moveTo(h.x, h.y + 8); y.lineTo(h.x, h.y - 9); y.strokeStyle = '#06182c'; y.lineWidth = 6; y.stroke(); y.strokeStyle = '#b8c4cc'; y.lineWidth = 3; y.stroke();
-          y.beginPath(); y.moveTo(h.x - 9, h.y - 4); y.quadraticCurveTo(h.x - 2, h.y - 14, h.x + 5, h.y - 6); y.strokeStyle = '#06182c'; y.lineWidth = 6; y.stroke(); y.strokeStyle = '#fff'; y.lineWidth = 3; y.stroke();
+          y.strokeStyle = '#06182c'; y.lineWidth = 6; y.beginPath(); y.moveTo(hx, hy + 9); y.lineTo(hx, hy - 10); y.stroke(); y.strokeStyle = '#b8c4cc'; y.lineWidth = 3; y.stroke();
+          y.beginPath(); y.moveTo(hx - 9, hy - 3); y.quadraticCurveTo(hx - 1, hy - 14, hx + 6, hy - 6); y.strokeStyle = '#06182c'; y.lineWidth = 6; y.stroke(); y.strokeStyle = '#e8fbff'; y.lineWidth = 3; y.stroke();
         }
+        y.strokeStyle = '#06182c'; y.lineWidth = 9; y.beginPath(); y.moveTo(A.x, A.y); y.quadraticCurveTo(mx, my, ex, ey); y.stroke();
+        y.strokeStyle = '#2c5a8c'; y.lineWidth = 5.5; y.stroke();
+        y.fillStyle = sc1; y.strokeStyle = '#06182c'; y.lineWidth = 2; y.beginPath(); y.arc(ex, ey, 4.6, 0, TAU); y.fill(); y.stroke();
       });
       y.globalAlpha = 1;
       p.el.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)'; p.el.style.opacity = al;
