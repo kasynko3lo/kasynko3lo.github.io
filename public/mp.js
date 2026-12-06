@@ -75,9 +75,10 @@ const chipTxt = v => v >= 10000 ? Math.round(v / 1000) + 'k' : v >= 1000 ? Math.
 const GAMES = [
   { id: 'crash', ico: '🚀', name: 'Crash', cls: 'g-crash', tag: 'Rakieta leci, mnożnik rośnie. Wypłać zanim eksploduje, a wszyscy gracze lecą razem.' },
   { id: 'roulette', ico: '🎡', name: 'Ruletka Live', cls: 'g-roulette', tag: 'Jeden wspólny stół, jedno losowanie dla wszystkich. Europejska, 37 pól.' },
-  { id: 'jackpot', ico: '💎', name: 'Jackpot Royale', cls: 'g-jackpot', tag: 'Wszyscy wrzucają do jednej puli. Im większy wkład, tym większa szansa.' }
+  { id: 'jackpot', ico: '💎', name: 'Jackpot Royale', cls: 'g-jackpot', tag: 'Wszyscy wrzucają do jednej puli. Im większy wkład, tym większa szansa.' },
+  { id: 'stocks', ico: '📈', name: 'Giełda', cls: 'g-stocks', tag: 'Kupuj i sprzedawaj w trakcie sesji, ile razy chcesz. Wykres świecowy na żywo.' }
 ];
-const BET_SECS = { crash: 8, roulette: 20, jackpot: 25 };
+const BET_SECS = { crash: 8, roulette: 20, jackpot: 25, stocks: 10 };
 const SPIN_MS = { roulette: 8000, jackpot: 7000 };
 const PALETTE = ['#ff5a72', '#ffd76a', '#5dffa0', '#8fe8ff', '#c06bff', '#ff9f5a', '#5db3ff', '#ff7ac8', '#b6ff00', '#7dffc8', '#ffb347', '#9b5cff'];
 const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
@@ -90,7 +91,8 @@ const ERR = {
   insufficient_funds: 'Za mało salda.', mp_closed: 'Zakłady są już zamknięte.', bad_amount: 'Stawka musi mieścić się w przedziale 1–10 000 PLN*.',
   bad_auto: 'Auto-wypłata: od 1.01× do 1000×.', already_bet: 'Masz już zakład w tej rundzie.', mp_full: 'Stół jest pełny (max 12 graczy).',
   too_late: 'Za późno, rakieta już wybuchła.', no_bet: 'Nie masz zakładu w tej rundzie.', already_cashed: 'Już wypłacono.',
-  bad_kind: 'Nieprawidłowy zakład.', too_many: 'Przekroczono limit zakładów w tej rundzie.', banned: 'Konto zablokowane.', locked: 'Zakładu nie można już wycofać.'
+  bad_kind: 'Nieprawidłowy zakład.', too_many: 'Przekroczono limit zakładów w tej rundzie.', banned: 'Konto zablokowane.', locked: 'Zakładu nie można już wycofać.',
+  already_holding: 'Masz już akcje.', no_shares: 'Nie masz akcji do sprzedaży.', too_fast: 'Zbyt szybko, poczekaj chwilę.'
 };
 
 let C = null, root = null, game = null, off = 0, lastBal = null;
@@ -780,7 +782,7 @@ function hub() {
   root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => open(b.dataset.g));
 }
 function open(id) {
-  const K = { crash: Crash, roulette: Roulette, jackpot: Jackpot }[id], meta = GAMES.find(g => g.id === id);
+  const K = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks }[id], meta = GAMES.find(g => g.id === id);
   root.innerHTML = '<div class="mp"><div class="mp-bar"><button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button><b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
   lastBal = null; syncBal();
   q('#mpBack').onclick = hub;
