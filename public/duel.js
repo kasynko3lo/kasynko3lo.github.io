@@ -301,7 +301,7 @@ function openGame(id) {
   setPresence(); pt = setInterval(() => showGame(id), 2500); // zapasowe odpytywanie, gdy Realtime jest niedostępny
 }
 
-const MODES = { dice_duel: ['🎲', 'Kości'], cards_duel: ['🔢', 'Wyższa karta'], rps_duel: ['✂️', 'Papier, kamień, nożyce'], coin_duel: ['🪙', 'Orzeł czy reszka'], aim_duel: ['🎯', 'Celność'], archery_duel: ['🏹', 'Łucznictwo'], bowling_duel: ['🎳', 'Kręgle'], mines_duel: ['💣', 'Minefield'], bj_duel: ['🃏', 'Blackjack (najbliżej 21)', live_floe: ['🧊', 'Pękająca kra (Live)'] };
+const MODES = { dice_duel: ['🎲', 'Kości'], cards_duel: ['🔢', 'Wyższa karta'], rps_duel: ['✂️', 'Papier, kamień, nożyce'], coin_duel: ['🪙', 'Orzeł czy reszka'], aim_duel: ['🎯', 'Celność'], archery_duel: ['🏹', 'Łucznictwo'], bowling_duel: ['🎳', 'Kręgle'], mines_duel: ['💣', 'Minefield'], bj_duel: ['🃏', 'Blackjack (najbliżej 21)'], live_floe: ['🧊', 'Pękająca kra (Live)'] };
 const PVP = MODES, ARENA_OF = { aim_duel: 'aim', archery_duel: 'archery', bowling_duel: 'bowling', mines_duel: 'mines', bj_duel: 'bj' };
 const poolFor = n => Object.keys(MODES).filter(m => n == 2 || (m != 'rps_duel' && m != 'coin_duel'));
 const RPS = { r: '✊ Kamień', p: '✋ Papier', s: '✌️ Nożyce' }, COIN = { h: '🦅 Orzeł', t: '🪙 Reszka' };
