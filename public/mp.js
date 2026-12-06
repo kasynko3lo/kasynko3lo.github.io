@@ -60,6 +60,30 @@
 }
 `;document.head.appendChild(s);}
 
+/* Pękająca kra: style */
+{const s=document.createElement('style');s.textContent=`
+.mp-tile.g-floe{--g:#5cc8ff44;--gb:#8fe8ffaa}
+.mp-stage.fl{position:relative;aspect-ratio:4/3;min-height:340px;overflow:hidden;touch-action:manipulation;background:linear-gradient(180deg,#0a2a44,#041423)}
+@media(max-width:600px){.mp-stage.fl{aspect-ratio:1/1;min-height:340px}}
+.mp-stage.fl canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fl-hud{position:absolute;left:10px;right:10px;top:8px;z-index:4;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.fl-hud>div{min-width:76px;padding:4px 12px;border-radius:12px;background:#02101cb8;border:1px solid #8fe8ff44;text-align:center}
+.fl-hud small{display:block;font:800 9px Figtree,system-ui,sans-serif;letter-spacing:.2em;color:#8fd3f0}
+.fl-hud b{font:900 17px Figtree,system-ui,sans-serif;color:#fff;font-variant-numeric:tabular-nums}
+.fl-bar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;width:min(94%,520px);height:38px;border-radius:99px;overflow:hidden;background:#02101ccc;border:2px solid #8fe8ff55;pointer-events:none;transition:border-color .2s,box-shadow .2s}
+.fl-bar i{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:left;transform:scaleX(var(--p,0));background:linear-gradient(90deg,#1c6fa3,#5cc8ff);opacity:.55}
+.fl-bar span{position:relative;display:block;line-height:34px;text-align:center;padding:0 12px;color:#e6f6ff;font:800 14px Figtree,system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-bar.go{border-color:#5dffa0;box-shadow:0 0 20px #5dffa066}
+.fl-bar.go i{background:linear-gradient(90deg,#0e8a52,#5dffa0)}
+.fl-bar.warn{border-color:#ffd76a;box-shadow:0 0 20px #ffd76a66}
+.fl-bar.warn i{background:linear-gradient(90deg,#b8791a,#ffd76a)}
+.fl-bar.dead{border-color:#ff5a72;box-shadow:0 0 22px #ff5a7288}
+.fl-bar.dead i{background:#ff5a72}
+.fl-bar.win{border-color:#ffd76a;box-shadow:0 0 26px #ffd76aaa}
+.fl-bar.win i{background:linear-gradient(90deg,#b8791a,#ffd76a)}
+.fl-bar.win span{color:#ffe9a8}
+`;document.head.appendChild(s);}
+
 /* Rosyjska ruletka: style */
 {const s=document.createElement('style');s.textContent=`
 .mp-tile.g-rr{--g:#ff3b5c44;--gb:#ff3b5caa}
@@ -165,9 +189,10 @@ const GAMES = [
   { id: 'roulette', ico: '🎡', name: 'Ruletka Live', cls: 'g-roulette', tag: 'Jeden wspólny stół, jedno losowanie dla wszystkich. Europejska, 37 pól.' },
   { id: 'jackpot', ico: '💎', name: 'Jackpot Royale', cls: 'g-jackpot', tag: 'Wszyscy wrzucają do jednej puli. Im większy wkład, tym większa szansa.' },
   { id: 'stocks', ico: '📈', name: 'Giełda', cls: 'g-stocks', tag: 'Kupuj i sprzedawaj w trakcie sesji, ile razy chcesz. Wykres świecowy na żywo.' },
-  { id: 'russian', ico: '🔫', name: 'Rosyjska ruletka', cls: 'g-rr', tag: 'Rewolwer ma 6 komór i jedną kulę. Gracze naciskają spust po kolei, kto przeżyje, dzieli pulę.' }
+  { id: 'russian', ico: '🔫', name: 'Rosyjska ruletka', cls: 'g-rr', tag: 'Rewolwer ma 6 komór i jedną kulę. Gracze naciskają spust po kolei, kto przeżyje, dzieli pulę.' },
+  { id: 'floe', ico: '🧊', name: 'Pękająca kra', cls: 'g-floe', tag: 'Wszyscy stoją na jednej krze. Co rundę pęka kilka pól, a Ty masz chwilę, żeby skoczyć na bezpieczne. Ostatni na krze dzielą pulę.' }
 ];
-const BET_SECS = { crash: 8, roulette: 20, jackpot: 25, stocks: 10, russian: 20 };
+const BET_SECS = { crash: 8, roulette: 20, jackpot: 25, stocks: 10, russian: 20, floe: 15 };
 const SPIN_MS = { roulette: 8000, jackpot: 7000 };
 const PALETTE = ['#ff5a72', '#ffd76a', '#5dffa0', '#8fe8ff', '#c06bff', '#ff9f5a', '#5db3ff', '#ff7ac8', '#b6ff00', '#7dffc8', '#ffb347', '#9b5cff'];
 const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
@@ -1084,6 +1109,276 @@ class Russian extends Table {
 }
 
 
+/* =====================================================================
+   PĘKAJĄCA KRA (Floe Royale)
+   ===================================================================== */
+const FL_HOP = 420, FL_SINK = 850;
+const flRnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+function rp(x, a, b, w, h, r) { x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath(); }
+function flErr(x) {
+  const m = (x && x.message) || '', T = { too_early: 'Jeszcze nie ta runda.', too_late: 'Za późno, to pole już pęka.', too_far: 'Za daleko. Skacz na sąsiednie pole.', broken_tile: 'To pole już pękło.', not_alive: 'Już odpadłeś z gry.', no_bet: 'Nie bierzesz udziału w tej grze.', bad_tile: 'Nieprawidłowe pole.' };
+  for (const k in T) if (m.includes(k)) return T[k];
+  return em(x);
+}
+class Floe extends Table {
+  constructor() {
+    super('floe'); this.parts = []; this.rips = []; this.fall = []; this.bt = new Map(); this.pp = {}; this.opt = null; this.geo = null; this.pt = 0;
+    this.bset = new Set(); this.lastBoom = 0; this.barKey = ''; this.hov = -1; this.snow = [];
+    for (let i = 0; i < 34; i++) this.snow.push({ x: Math.random(), y: Math.random(), s: Math.random() * 1.8 + .5, p: Math.random() * 6 });
+  }
+  mount(el) {
+    this.el = el; this.build();
+    this.ch = C.sb.channel('mp-floe-' + Math.random().toString(36).slice(2, 7))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mp_fl_rounds' }, () => this.kick())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'mp_fl_bets' }, () => this.kick())
+      .subscribe();
+    this.raf = requestAnimationFrame(this.anim);
+    this.loop();
+  }
+  interval() { const r = this.s && this.s.round; return r && r.phase === 'running' ? 350 : 1500; }
+  async refresh() {
+    if (this.dead) return;
+    if (this.busy) { this.pend = true; return; }
+    this.busy = true;
+    try {
+      const t0 = Date.now(), s = await C.rpc('mp_floe_state', {}), t1 = Date.now();
+      off = s.now - (t0 + t1) / 2;
+      if (!this.dead) this.onState(s);
+    } catch (x) {
+      if (!this.dead && !this.warned) { this.warned = true; C.toast('Pękająca kra: ' + (/function|does not exist/i.test((x && x.message) || '') ? 'brak migracji mp_floe.sql w bazie.' : em(x)), 1); }
+    } finally { this.busy = false; if (this.pend && !this.dead) { this.pend = false; this.refresh(); } }
+  }
+  build() {
+    this.el.innerHTML =
+      '<div class="mp-grid"><div class="mp-main">' +
+      '<div class="mp-stage fl" id="st" data-ph="betting"><canvas id="cv"></canvas>' +
+      '<div class="fl-hud"><div><small>PULA</small><b id="hp">0</b></div><div><small>RUNDA</small><b id="hr">–</b></div><div><small>NA KRZE</small><b id="ha">0</b></div></div>' +
+      '<div class="fl-bar" id="bar"><i></i><span id="bt"></span></div></div>' +
+      '<div class="mp-hist" id="hs"></div></div>' +
+      '<aside class="mp-side"><div class="mp-panel"><label>Stawka (PLN*)<input id="am" type="number" min="1" max="10000" value="100" inputmode="numeric"></label>' + QUICK +
+      '<div class="mp-info"><span>Twoja stawka</span><b id="my">0 PLN*</b></div>' +
+      '<button class="mp-cta" id="go" type="button">Dołącz do gry</button><button class="mp-ghost" id="rf" type="button" hidden>Wycofaj zakład</button>' +
+      '<small class="mp-empty">Wszyscy stoją na jednej krze 5×5. W każdej rundzie widzisz, które pola zaraz pękną. Masz kilka sekund, żeby kliknąć sąsiednie bezpieczne pole (też po skosie) albo zostać. Kto stoi na pękniętym polu, wpada do wody. Ostatni na krze dzielą pulę (minus 5% prowizji). Start, gdy dołączy drugi gracz. Max 10 graczy.</small></div>' +
+      '<div class="mp-panel"><div class="mp-ph"><span>Gracze przy stole</span><b id="pc">0</b></div><div class="mp-list" id="pl"></div></div></aside></div>';
+    this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.hs = q('#hs', this.el); this.pl = q('#pl', this.el);
+    this.am = q('#am', this.el); this.go = q('#go', this.el); this.rf = q('#rf', this.el); this.hp = q('#hp', this.el);
+    this.hr = q('#hr', this.el); this.ha = q('#ha', this.el); this.bar = q('#bar', this.el); this.bt_ = q('#bt', this.el); this.bi = q('#bar i', this.el);
+    wireQuick(q('.mp-quick', this.el), this.am);
+    this.am.addEventListener('input', () => this.paint());
+    this.go.onclick = () => this.act(() => C.rpc('mp_floe_bet', { p_amount: Math.floor(+this.am.value || 0) }), 'open');
+    this.rf.onclick = () => this.act(() => C.rpc('mp_floe_refund', {}), 'click');
+    this.cv.addEventListener('pointerdown', e => { const i = this.tileAt(e); if (i >= 0) this.pick(i); });
+    this.cv.addEventListener('pointermove', e => { const i = this.tileAt(e); this.hov = i; this.cv.style.cursor = i >= 0 && this.canGo(i) ? 'pointer' : 'default'; });
+    this.cv.addEventListener('pointerleave', () => { this.hov = -1; });
+  }
+  /* ---- stan i pomocnicze ---- */
+  me() { return this.s ? this.s.bets.find(b => b.me) : null; }
+  uNow() { const r = this.s && this.s.round; if (!r || r.phase !== 'running') return null; return now() - (r.start + r.resolved * (r.step_ms || 7000)); }
+  inPick() { const u = this.uNow(), r = this.s.round; return u != null && u >= 0 && u < (r.pick_ms || 5000); }
+  target() { const m = this.me(); if (!m || m.pos == null) return -1; const r = this.s.round; if (this.opt && this.opt.k === r.resolved) return this.opt.t; return m.cur != null ? m.cur : m.pos; }
+  canGo(i) {
+    const m = this.me(); if (!m || !m.al || m.pos == null || !this.inPick() || this.bset.has(i)) return false;
+    return Math.max(Math.abs(i % 5 - m.pos % 5), Math.abs(((i / 5) | 0) - ((m.pos / 5) | 0))) <= 1;
+  }
+  tileAt(e) {
+    const g = this.geo; if (!g) return -1; const b = this.cv.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
+    const c = Math.floor((px - g.ox) / g.cell), rr = Math.floor((py - g.oy) / g.cell);
+    return c < 0 || c > 4 || rr < 0 || rr > 4 ? -1 : rr * 5 + c;
+  }
+  async pick(i) {
+    if (!this.canGo(i)) { const m = this.me(); if (m && m.al && this.inPick() && !this.bset.has(i)) C.toast('Za daleko. Skacz na sąsiednie pole.', 1); return; }
+    const k = this.s.round.resolved; this.opt = { k, t: i }; C.sfx('click');
+    try { await C.rpc('mp_floe_move', { p_tile: i }); }
+    catch (x) { if (this.opt && this.opt.t === i) this.opt = null; C.toast(flErr(x), 1); C.sfx('error'); }
+    this.kick();
+  }
+  onState(s) {
+    const p = this.s, pb = this.bset || new Set(), same = !!p && p.round.id === s.round.id;
+    this.bset = new Set([].concat(...(s.broken || [])));
+    super.onState(s);
+    if (!same) { for (const t of this.bset) this.bt.set(t, -1e9); return; }
+    if (p.round.resolved !== s.round.resolved) this.opt = null;
+    for (const t of this.bset) if (!pb.has(t)) this.startBreak(t);
+    for (const b of s.bets) {
+      if (b.al) continue; const o = p.bets.find(z => z.u === b.u);
+      if (o && o.al) this.drown(b, s);
+    }
+  }
+  newRound() { this.parts.length = 0; this.rips.length = 0; this.fall.length = 0; this.bt.clear(); this.pp = {}; this.opt = null; }
+  phase(from, to) {
+    if (to === 'running') { C.sfx('roll'); launch(this.st, 'KRA PĘKA!', 'Skacz na bezpieczne pole'); }
+    if (to === 'done' && from === 'running') {
+      const m = this.mine(), stake = m.reduce((a, b) => a + b.m, 0), pay = m.reduce((a, b) => a + (b.p || 0), 0);
+      if (stake > 0) setTimeout(() => { if (!this.dead) this.settleFx(stake, pay); }, 900);
+    }
+  }
+  startBreak(t) {
+    if (this.bt.has(t)) return; const pf = performance.now(); this.bt.set(t, pf);
+    if (pf - this.lastBoom > 500) { this.lastBoom = pf; C.sfx('boom'); if (!reduce()) { this.st.classList.add('mp-shake'); setTimeout(() => this.st.classList.remove('mp-shake'), 450); } }
+    const g = this.geo; if (!g || reduce()) return;
+    const cx = g.ox + (t % 5 + .5) * g.cell, cy = g.oy + (((t / 5) | 0) + .5) * g.cell;
+    for (let n = 0; n < 16; n++) { const a = Math.random() * 6.283, sp = 1.5 + Math.random() * 5; this.parts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2, l: 1, c: ['#f4feff', '#bfeaff', '#7cc7ee', '#fff'][n % 4], r: 2 + Math.random() * 4, sh: 1 }); }
+    this.rips.push({ x: cx, y: cy, l: 1 });
+  }
+  drown(b, s) {
+    const idx = s.bets.indexOf(b), g = this.geo, t = b.pos == null ? 12 : b.pos, pf = performance.now();
+    this.fall.push({ gx: t % 5 + .5, gy: ((t / 5) | 0) + .5, t: pf, c: PALETTE[idx % PALETTE.length], u: b.u });
+    if (b.me) { C.sfx('error'); flash(this.st, 'lose'); try { navigator.vibrate && navigator.vibrate(220); } catch (_) {} } else C.sfx('click');
+    if (this.fall.length < 5) this.floatTxt('💦 ' + b.u + (b.me ? ' (Ty) wpadasz do wody!' : ' wpada do wody'));
+    if (g && !reduce()) {
+      const cx = g.ox + (t % 5 + .5) * g.cell, cy = g.oy + (((t / 5) | 0) + .5) * g.cell;
+      for (let n = 0; n < 26; n++) { const a = -Math.PI / 2 + (Math.random() - .5) * 2.2, sp = 2 + Math.random() * 6; this.parts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, l: 1, c: ['#cfefff', '#8fd3f0', '#fff'][n % 3], r: 1.5 + Math.random() * 3 }); }
+      for (let n = 0; n < 3; n++) this.rips.push({ x: cx, y: cy, l: 1 - n * .25 });
+    }
+  }
+  /* ---- panel ---- */
+  paint() {
+    if (!this.s) return;
+    const r = this.s.round, me = this.me(), n = this.s.bets.length, open = r.phase === 'betting' && (n < 2 || !r.bet_end || now() < r.bet_end), full = n >= 10;
+    const txt = me ? 'Jesteś w grze ✓  ' + fmt(me.m) + ' PLN*' : open ? (full ? 'Stół pełny' : 'Dołącz za ' + fmt(Math.floor(+this.am.value || 0)) + ' PLN*') : r.phase === 'betting' ? 'Zakłady zamknięte' : r.phase === 'running' ? 'Gra trwa…' : 'Następna runda wkrótce';
+    const dis = !open || !!me || full || !!this.acting, cls = 'mp-cta' + (me ? ' ok' : '');
+    if (this.go.textContent !== txt) this.go.textContent = txt;
+    if (this.go.className !== cls) this.go.className = cls;
+    if (this.go.disabled !== dis) this.go.disabled = dis;
+    this.rf.hidden = !(open && me && n < 2);
+  }
+  render() {
+    const s = this.s, r = s.round, bets = s.bets, me = this.me(), n = bets.length, done = r.phase === 'done', al = bets.filter(b => b.al).length;
+    this.st.dataset.ph = r.phase;
+    this.hp.textContent = fmt(bets.reduce((a, b) => a + b.m, 0));
+    this.hr.textContent = r.phase === 'running' ? Math.min(r.resolved + 1, r.nr || 99) : done ? r.resolved : '–';
+    this.ha.textContent = r.phase === 'betting' ? n : al;
+    q('#my', this.el).textContent = fmt(me ? me.m : 0) + ' PLN*';
+    q('#pc', this.el).textContent = n;
+    this.pl.innerHTML = n ? bets.map((b, i) => {
+      const net = (b.p || 0) - b.m, out = r.phase !== 'betting' && !b.al;
+      return '<div class="mp-row' + (b.me ? ' me' : '') + (done ? (net > 0 ? ' won' : ' lost') : out ? ' lost' : '') + '"><span class="av">' + avatar(b) + '</span><b>' + C.esc(b.u) + '</b><span class="mp-amt">' + fmt(b.m) + '</span><em>' +
+        (done ? (net > 0 ? '+' + fmt(net) + ' PLN*' : b.p > 0 ? 'zwrot' : '−' + fmt(b.m) + ' PLN*') : r.phase === 'betting' ? 'gotowy' : b.al ? '🧊 na krze' : '💦 wpadł (r. ' + ((b.fell || 0) + 1) + ')') + '</em></div>';
+    }).join('') : '<p class="mp-empty">Pusty stół. Dołącz pierwszy!</p>';
+    this.hs.innerHTML = s.history.map(h => { if (!h || !h.names) return ''; const k = h.names.length; return '<span class="hi" title="' + C.esc(h.names.join(', ')) + '">🏆 ' + (k ? C.esc(String(h.names[0]).slice(0, 10)) + (k > 1 ? ' +' + (k - 1) : '') : '—') + ' · ' + fmt(h.pot) + '</span>'; }).join('');
+    this.paint();
+  }
+  /* ---- rysowanie ---- */
+  drawTile(x, i, g, o) {
+    const cell = g.cell, sz = cell * .9, h = sz / 2, R = cell * .16, TAU = Math.PI * 2;
+    x.save(); x.translate(o.cx + o.dx, o.cy + o.dy); if (o.rot) x.rotate(o.rot); x.scale(o.sc, o.sc); x.globalAlpha = o.al;
+    x.fillStyle = '#2a6f99'; rp(x, -h, -h + cell * .07, sz, sz, R); x.fill();
+    let gr = x.createLinearGradient(-h, -h, h, h); gr.addColorStop(0, '#f6feff'); gr.addColorStop(.45, '#a9e4f8'); gr.addColorStop(1, '#5db0dd');
+    x.fillStyle = gr; rp(x, -h, -h, sz, sz, R); x.fill(); x.lineWidth = 2; x.strokeStyle = '#2d7fae'; x.stroke();
+    x.strokeStyle = '#ffffffaa'; x.lineWidth = 2; x.beginPath(); x.moveTo(-h + R, -h + 4); x.lineTo(h - R * 1.4, -h + 4); x.stroke();
+    x.fillStyle = '#ffffff55'; for (let k = 0; k < 5; k++) { x.beginPath(); x.arc((flRnd(i, k) - .5) * sz * .8, (flRnd(i, k + 9) - .5) * sz * .8, 1.5 + flRnd(i, k + 4) * 3, 0, TAU); x.fill(); }
+    if (o.warn > 0) {
+      const w = o.warn, pu = .5 + .5 * Math.sin(performance.now() / (190 - 90 * Math.min(1, w)));
+      gr = x.createLinearGradient(0, -h, 0, h); gr.addColorStop(0, 'rgba(255,70,90,' + (.18 + .3 * pu) + ')'); gr.addColorStop(1, 'rgba(255,40,70,' + (.3 + .3 * pu) + ')');
+      x.fillStyle = gr; rp(x, -h, -h, sz, sz, R); x.fill();
+      x.save(); rp(x, -h, -h, sz, sz, R); x.clip(); x.lineCap = 'round'; x.lineJoin = 'round';
+      for (let k = 0; k < 5; k++) {
+        let a = flRnd(i, k + 20) * TAU, px = (flRnd(i, k + 30) - .5) * sz * .25, py = (flRnd(i, k + 40) - .5) * sz * .25; const segs = 3 + Math.floor(w * 3);
+        x.beginPath(); x.moveTo(px, py);
+        for (let j = 0; j < segs; j++) { a += (flRnd(i, k * 7 + j) - .5) * 1.4; const L = sz * .17 * (.5 + w); px += Math.cos(a) * L; py += Math.sin(a) * L; x.lineTo(px, py); }
+        x.strokeStyle = '#0d3a5a'; x.lineWidth = 3; x.stroke(); x.strokeStyle = '#ffffffcc'; x.lineWidth = 1; x.stroke();
+      }
+      x.restore();
+      x.fillStyle = '#fff'; x.shadowColor = '#ff3b5c'; x.shadowBlur = 12; x.font = '900 ' + Math.round(cell * .3) + 'px Figtree,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('!', 0, -h * .52); x.shadowBlur = 0;
+    }
+    x.restore();
+    if (o.ring) {
+      x.save(); x.translate(o.cx, o.cy); const pu = .6 + .4 * Math.sin(performance.now() / 160); x.lineWidth = 3.5; x.strokeStyle = o.ring; x.shadowColor = o.ring; x.shadowBlur = 16 * pu;
+      rp(x, -h - 2, -h - 2, sz + 4, sz + 4, R + 2); x.stroke(); x.restore();
+    }
+  }
+  token(x, cx, cy, rad, col, name, me, crown, pf) {
+    const TAU = Math.PI * 2;
+    x.fillStyle = '#0006'; x.beginPath(); x.ellipse(cx, cy + rad * .95, rad * .95, rad * .3, 0, 0, TAU); x.fill();
+    const gr = x.createRadialGradient(cx - rad * .35, cy - rad * .4, rad * .1, cx, cy, rad); gr.addColorStop(0, '#ffffffcc'); gr.addColorStop(.25, col); gr.addColorStop(1, col);
+    x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, rad, 0, TAU); x.fill();
+    x.lineWidth = me ? 3 : 2; x.strokeStyle = me ? '#ffd76a' : '#ffffffdd'; if (me) { x.shadowColor = '#ffd76a'; x.shadowBlur = 12 + 6 * Math.sin(pf / 200); } x.stroke(); x.shadowBlur = 0;
+    x.fillStyle = '#10202c'; x.font = '900 ' + Math.max(10, Math.round(rad * 1.05)) + 'px Figtree,system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(String(name || '?').charAt(0).toUpperCase(), cx, cy + 1);
+    if (me) { x.fillStyle = '#ffd76a'; x.font = '900 ' + Math.max(9, Math.round(rad * .7)) + 'px Figtree,system-ui,sans-serif'; x.fillText('TY', cx, cy - rad - 9); }
+    if (crown) { x.font = Math.round(rad * 1.3) + 'px serif'; x.fillText('👑', cx, cy - rad - (me ? 22 : 10)); }
+  }
+  frame(t) {
+    const s = this.s, r = s.round, { x, W, H } = this.fitCanvas(), TAU = Math.PI * 2, pf = performance.now();
+    const dt = Math.min(.1, (t - (this.pt || t)) / 1000); this.pt = t;
+    const top = 48, bot = 56, side = Math.max(60, Math.min(W - 16, H - top - bot)), cell = side / 5, ox = (W - side) / 2, oy = top + (H - top - bot - side) / 2, g = this.geo = { ox, oy, cell, side };
+    // woda
+    let gr = x.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0f4b73'); gr.addColorStop(.5, '#0a3454'); gr.addColorStop(1, '#041a2c'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+    for (let k = 0; k < 7; k++) {
+      x.beginPath(); const y0 = H * (k + .5) / 7, am = 5 + k * .6;
+      for (let px = 0; px <= W; px += 14) { const yy = y0 + Math.sin(px / 60 + t / (700 + k * 90) + k) * am; px ? x.lineTo(px, yy) : x.moveTo(px, yy); }
+      x.strokeStyle = 'rgba(160,225,255,' + (.05 + k * .008) + ')'; x.lineWidth = 2; x.stroke();
+    }
+    for (const d of this.snow) { x.globalAlpha = .15 + .3 * Math.abs(Math.sin(t / 1100 + d.p)); x.fillStyle = '#d8f3ff'; x.fillRect(d.x * W + Math.sin(t / 2500 + d.p) * 8, (d.y * H + t * .012 * d.s) % H, d.s, d.s); }
+    x.globalAlpha = 1;
+    // plansza
+    const u = this.uNow(), step = r.step_ms || 7000, pick = r.pick_ms || 5000, running = r.phase === 'running';
+    const warnSet = new Set(running && s.warn ? s.warn : []), inP = this.inPick(), me = this.me(), tgt = this.target();
+    if (running && u != null && u >= pick) for (const w of warnSet) this.startBreak(w);
+    for (let i = 0; i < 25; i++) {
+      const cx = ox + (i % 5 + .5) * cell, cy = oy + (((i / 5) | 0) + .5) * cell, bt = this.bt.get(i), brk = this.bset.has(i) || bt != null;
+      const p = brk ? (bt == null ? 1 : clamp((pf - bt) / FL_SINK, 0, 1)) : 0;
+      if (brk && p >= 1) {
+        x.strokeStyle = 'rgba(2,12,22,.55)'; x.lineWidth = 2; rp(x, cx - cell * .42, cy - cell * .42, cell * .84, cell * .84, cell * .16); x.fillStyle = 'rgba(2,14,26,.35)'; x.fill(); x.stroke();
+        continue;
+      }
+      const w = warnSet.has(i) && !brk ? (inP ? clamp(.3 + .7 * u / pick, 0, 1) : 1) : brk ? 1 : 0, shake = w > 0 && !brk && !reduce() ? (.6 + 2.6 * w) : 0;
+      let ring = null; if (inP && !brk && this.canGo(i)) ring = warnSet.has(i) ? '#ff5a72' : '#5dffa0'; if (i === tgt && inP) ring = '#ffd76a';
+      if (this.hov === i && ring) ring = '#ffffff';
+      this.drawTile(x, i, g, { cx, cy, dx: shake ? Math.sin(pf / 34 + i) * shake : 0, dy: (shake ? Math.cos(pf / 41 + i * 2) * shake : 0) + (brk ? p * cell * .2 : 0), sc: brk ? 1 - .3 * p : 1, al: brk ? 1 - p : 1, rot: brk ? (flRnd(i, 3) - .5) * .6 * p : 0, warn: brk ? 0 : w, ring });
+    }
+    // fale po pęknięciach
+    this.rips = this.rips.filter(z => z.l > 0);
+    for (const z of this.rips) { z.l -= dt * .8; x.strokeStyle = 'rgba(190,235,255,' + clamp(z.l, 0, 1) * .6 + ')'; x.lineWidth = 2; x.beginPath(); x.ellipse(z.x, z.y, cell * (.3 + (1 - z.l) * .8), cell * (.2 + (1 - z.l) * .5), 0, 0, TAU); x.stroke(); }
+    // gracze
+    const lst = s.bets.map((b, i) => ({ b, i })).filter(z => z.b.al && z.b.pos != null), grp = {};
+    for (const z of lst) { const tt = z.b.me ? tgt : z.b.pos; (grp[tt] = grp[tt] || []).push(z); }
+    const done = r.phase === 'done', hop = [];
+    for (const tt in grp) {
+      const arr = grp[tt], nn = arr.length;
+      arr.forEach((z, k) => {
+        const T = +tt, gx = T % 5 + .5, gy = ((T / 5) | 0) + .5; let o = this.pp[z.b.u];
+        if (!o) o = this.pp[z.b.u] = { fx: gx, fy: gy, tx: gx, ty: gy, t0: -1e9, tile: T };
+        else if (o.tile !== T) { const kk = clamp((pf - o.t0) / FL_HOP, 0, 1), e = 1 - Math.pow(1 - kk, 3); o.fx += (o.tx - o.fx) * e; o.fy += (o.ty - o.fy) * e; o.tx = gx; o.ty = gy; o.t0 = pf; o.tile = T; }
+        const kk = clamp((pf - o.t0) / FL_HOP, 0, 1), e = 1 - Math.pow(1 - kk, 3);
+        const px = o.fx + (o.tx - o.fx) * e, py = o.fy + (o.ty - o.fy) * e, dist = Math.hypot(o.tx - o.fx, o.ty - o.fy), arc = dist > 0 ? Math.sin(Math.PI * kk) * cell * .34 : 0;
+        const a = k * TAU / nn - Math.PI / 2, off2 = nn > 1 ? cell * (nn > 4 ? .27 : .2) : 0;
+        hop.push({ x: ox + px * cell + Math.cos(a) * off2, y: oy + py * cell + Math.sin(a) * off2 - arc - cell * .04, rad: cell * (nn > 1 ? (nn > 4 ? .13 : .16) : .21), z });
+      });
+    }
+    hop.sort((a, b) => a.y - b.y);
+    for (const h of hop) this.token(x, h.x, h.y, h.rad, PALETTE[h.z.i % PALETTE.length], h.z.b.u, h.z.b.me, done, pf);
+    // wpadający
+    this.fall = this.fall.filter(f => pf - f.t < 1300);
+    for (const f of this.fall) {
+      const k = (pf - f.t) / 1300, cx = ox + f.gx * cell, cy = oy + f.gy * cell + k * cell * .5;
+      x.save(); x.globalAlpha = 1 - k; x.translate(cx, cy); x.scale(1 - .7 * k, 1 - .7 * k); this.token(x, 0, 0, cell * .21, f.c, f.u, false, false, pf); x.restore();
+    }
+    // cząstki
+    this.parts = this.parts.filter(p => p.l > 0);
+    for (const p of this.parts) { p.vy += .26; p.x += p.vx; p.y += p.vy; p.vx *= .985; p.l -= dt * 1.4; x.globalAlpha = clamp(p.l, 0, 1); x.fillStyle = p.c; if (p.sh) x.fillRect(p.x, p.y, p.r * 1.4, p.r); else { x.beginPath(); x.arc(p.x, p.y, p.r, 0, TAU); x.fill(); } }
+    x.globalAlpha = 1;
+    // pasek stanu
+    let tx = '', cls = '', prog = 0;
+    if (r.phase === 'betting') {
+      const n = s.bets.length, cd = this.countdown();
+      if (n < 2) { tx = n ? 'Czekam na drugiego gracza…' : 'Pusty stół, dołącz pierwszy'; prog = 0; }
+      else { const left = cd == null ? BET_SECS.floe : Math.max(0, cd); tx = 'Start za ' + left.toFixed(1) + ' s'; prog = left / BET_SECS.floe; }
+    } else if (running) {
+      const nw = warnSet.size, alive = me && me.al;
+      if (u != null && u < 0) { tx = '🧊 Kra się łamie…'; cls = 'warn'; prog = 0; }
+      else if (inP) { const left = Math.max(0, (pick - u) / 1000); prog = left * 1000 / pick; if (alive) { tx = nw + ' ' + (nw === 1 ? 'pole pęka' : 'pól pęka') + ' · skacz! ' + left.toFixed(1) + ' s'; cls = 'go'; } else if (me) { tx = '💦 Odpadłeś. Oglądasz grę · ' + left.toFixed(1) + ' s'; cls = 'dead'; } else { tx = 'Gracze wybierają pola · ' + left.toFixed(1) + ' s'; cls = 'warn'; } }
+      else { tx = 'Pęka!'; cls = 'warn'; prog = 0; }
+    } else if (r.phase === 'done') {
+      const res = r.result || {}, nm = res.names || [];
+      tx = res.tie ? '🧊 Kra wytrzymała, wszyscy żywi dzielą pulę' : nm.length ? '🏆 ' + nm.slice(0, 3).join(', ') + (nm.length > 3 ? ' +' + (nm.length - 3) : '') + ' dzieli ' + fmt(res.net) + ' PLN*' : 'Koniec gry'; cls = 'win'; prog = 1;
+    }
+    const key = tx + '|' + cls; if (key !== this.barKey) { this.barKey = key; this.bt_.textContent = tx; this.bar.className = 'fl-bar' + (cls ? ' ' + cls : ''); }
+    this.bi.style.setProperty('--p', clamp(prog, 0, 1).toFixed(3)); this.bi.style.transform = 'scaleX(' + clamp(prog, 0, 1).toFixed(3) + ')';
+    if (r.phase === 'betting') this.paint();
+  }
+}
+
 /* ---------- hub i montowanie ---------- */
 function hub() {
   if (game) { game.destroy(); game = null; }
@@ -1093,7 +1388,7 @@ function hub() {
 }
 function open(id) {
   const ext = EXT[id];
-  const Klass = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian }[id] || (ext && ext.K);
+  const Klass = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian, floe: Floe }[id] || (ext && ext.K);
   const meta = GAMES.find(g => g.id === id) || (ext && ext.meta);
   if (!Klass || !meta) { C.toast('Ta gra nie jest jeszcze dostępna.', 1); return; }
   root.innerHTML = '<div class="mp"><div class="mp-bar"><button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button><b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
