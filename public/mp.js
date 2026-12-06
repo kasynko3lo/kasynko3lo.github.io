@@ -1412,18 +1412,24 @@ function hub() {
     '<div class="mp-tiles">' + GAMES.concat(Object.values(EXT).map(e => e.meta)).map(g => '<button type="button" class="mp-tile ' + g.cls + '" data-g="' + g.id + '"><span class="ico">' + g.ico + '</span><b>' + g.name + '</b><span class="tg">' + g.tag + '</span><span class="cta-t">Dołącz do stołu</span></button>').join('') + '</div></div>';
   root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => open(b.dataset.g));
 }
-function open(id) {
+function open(id, direct) {
   const ext = EXT[id];
   const Klass = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian, floe: Floe }[id] || (ext && ext.K);
   const meta = GAMES.find(g => g.id === id) || (ext && ext.meta);
   if (!Klass || !meta) { C.toast('Ta gra nie jest jeszcze dostępna.', 1); return; }
-  root.innerHTML = '<div class="mp"><div class="mp-bar"><button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button><b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
+  root.innerHTML = '<div class="mp"><div class="mp-bar">' + (direct ? '' : '<button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button>') + '<b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
   lastBal = null; syncBal();
-  q('#mpBack').onclick = hub;
+  if (q('#mpBack')) q('#mpBack').onclick = hub;
   game = new Klass();
   game.mount(q('#mpGame'));
 }
-function mount(host, ctx) { unmount(); C = ctx; root = host; hub(); }
+function mount(host, ctx, opts) {
+  unmount(); opts = opts || {};
+  // w pokoju wszystkie wywołania mp_floe_* dostają p_room, a stół jest prywatny
+  C = opts.room ? Object.assign({}, ctx, { rpc: (fn, a) => ctx.rpc(fn, /^mp_floe/.test(fn) ? Object.assign({}, a || {}, { p_room: opts.room }) : a) }) : ctx;
+  root = host;
+  if (opts.game) open(opts.game, true); else hub();
+}
 function unmount() { if (game) { game.destroy(); game = null; } }
 
     const EXT = {};
