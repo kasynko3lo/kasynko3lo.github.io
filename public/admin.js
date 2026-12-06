@@ -50,6 +50,7 @@ const IC = {
   online: '<circle cx="12" cy="12" r="3"/><path d="M5.600 5.600a9 9 0 0 0 0 12.800M18.400 5.600a9 9 0 0 1 0 12.800"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   wallet: '<path d="M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 7l12-3v3M17 14h2"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'
 };
 const ICON = n => '<svg class="ax-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
@@ -308,6 +309,40 @@ button.ax-stat{cursor:pointer}
  .ax-mgrid{grid-template-columns:1fr 1fr}
  .ax-pager{justify-content:center}
 }
+/* ===== DESIGN V2: pełnoekranowa aplikacja ===== */
+.ax,.ax-modal-bg{--bg:#060a11;--p1:#0b1220;--p2:#0f192b;--p3:#15213a;--ac:#22e57f;--ac-soft:rgba(34,229,127,.11);--r:16px}
+.ax{position:fixed;left:0;right:0;bottom:0;top:var(--axtop,0px);z-index:20;display:flex;gap:0;align-items:stretch;max-width:none;width:auto;margin:0;padding:0;overflow:hidden;background:radial-gradient(1100px 480px at 72% -8%,rgba(34,229,127,.08),transparent 60%),var(--bg);animation:axFade .4s ease both}
+.ax>.ax-denied{width:100%;align-self:flex-start}
+.ax-side{position:relative;top:auto;height:100%;max-height:none;width:264px;border-radius:0;border:0;border-right:1px solid var(--bd);background:#080d17;padding:16px 12px;box-shadow:none}
+.ax-main{flex:1;min-width:0;height:100%;overflow-y:auto;overflow-x:hidden;padding:26px clamp(16px,3vw,44px) 48px;scrollbar-width:thin}
+.ax-top,.ax-view{max-width:1480px;margin-left:auto;margin-right:auto}
+.ax-view{width:100%}
+.ax-top{margin-bottom:22px}
+.ax-title h1{font-size:clamp(24px,2.6vw,32px);font-weight:750;letter-spacing:-.02em}
+.ax .ax-burger{display:none}
+.ax-card{background:var(--p1);border-radius:var(--r);box-shadow:none}
+.ax-stat{background:var(--p1);border-radius:var(--r);padding:18px 18px 16px}
+.ax-stat::after{display:none}
+.ax-stat-top{flex-direction:row-reverse;justify-content:space-between;align-items:flex-start}
+.ax-nav button{border-radius:11px}
+.ax .ax-g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ax-bnav{display:none;position:absolute;left:0;right:0;bottom:0;z-index:30;background:rgba(8,13,23,.96);backdrop-filter:blur(14px);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));gap:2px}
+.ax-bnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;color:var(--mut);padding:7px 2px;border-radius:12px;font-size:11px;cursor:pointer;min-width:0;transition:background .2s,color .2s}
+.ax-bnav button .ax-i{width:22px;height:22px}
+.ax-bnav button.on{color:var(--ac);background:var(--ac-soft)}
+@media (max-width:1180px){.ax .ax-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){
+ .ax .ax-burger{display:grid}
+ .ax-side{position:absolute;left:0;top:0;bottom:0;height:100%;width:290px!important;transform:translateX(-105%);transition:transform .28s var(--ease);z-index:40;border-radius:0 20px 20px 0;box-shadow:30px 0 60px -20px #000}
+ .ax.open .ax-side{transform:none}
+ .ax-backdrop{position:absolute;z-index:39}
+ .ax-main{padding:14px 14px calc(88px + env(safe-area-inset-bottom,0px))}
+ .ax-top{position:static;margin:0 0 16px;padding:0;background:none;border:0;backdrop-filter:none;gap:10px;flex-wrap:nowrap}
+ .ax-gsearch,.ax-live{display:none}
+ .ax-top-r{width:auto}
+ .ax-title{min-width:0}.ax-title h1{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .ax-bnav{display:flex}
+}
 `;
   document.head.appendChild(st);
 }
@@ -464,7 +499,7 @@ async function dash(v) {
   const logs = lg.status === 'fulfilled' && !lg.value.error ? (lg.value.data || []) : null;
   const types = Object.entries(s.by_type || {}).sort((a, b) => b[1] - a[1]);
   v.innerHTML =
-    '<div class="ax-grid">' +
+    '<div class="ax-grid ax-g4">' +
       statCard('users', 'Użytkownicy', s.users, 'Konta w systemie', { go: 'users', i: 0 }) +
       statCard('online', 'Aktywni 24 h', s.active_users_24h, 'Brak danych o obecności na żywo', { go: 'users', i: 1 }) +
       statCard('plus', 'Nowe rejestracje (7 dni)', U ? reg7 : null, U ? ('Dziś: ' + fmtN(reg1) + part) : 'Dane niedostępne', { go: 'users', i: 2 }) +
@@ -788,7 +823,7 @@ async function economy(v) {
   const part = rows.length >= USER_LIMIT ? ' (z ' + USER_LIMIT + ' kont)' : '';
   v.innerHTML =
     '<div class="ax-toolbar"><div class="ax-tools"><button class="ax-btn" id="eBonus">🎁 Bonus dla wszystkich</button></div></div>' +
-    '<div class="ax-grid">' + statCard('wallet', 'Łączna ilość PLN', sum, 'Wirtualna waluta' + part, { i: 0, suf: ' PLN' }) + statCard('econ', 'Średnie saldo', avg, 'Na konto', { i: 1, suf: ' PLN' }) + statCard('rank', 'Mediana salda', med, 'Typowy gracz', { i: 2, suf: ' PLN' }) + statCard('vip', 'Saldo kont VIP', rows.filter(u => u.vip).reduce((a, u) => a + Number(u.balance || 0), 0), 'Suma sald VIP', { i: 3, suf: ' PLN' }) + '</div>' +
+    '<div class="ax-grid ax-g4">' + statCard('wallet', 'Łączna ilość PLN', sum, 'Wirtualna waluta' + part, { i: 0, suf: ' PLN' }) + statCard('econ', 'Średnie saldo', avg, 'Na konto', { i: 1, suf: ' PLN' }) + statCard('rank', 'Mediana salda', med, 'Typowy gracz', { i: 2, suf: ' PLN' }) + statCard('vip', 'Saldo kont VIP', rows.filter(u => u.vip).reduce((a, u) => a + Number(u.balance || 0), 0), 'Suma sald VIP', { i: 3, suf: ' PLN' }) + '</div>' +
     '<div class="ax-grid g2"><section class="ax-card">' + cardHead('ROZKŁAD', 'Rozkład sald graczy', 'econ') + hbars(buckets) + '</section>' +
     '<section class="ax-card">' + cardHead('TOP', 'Najbogatsi gracze', 'rank') + '<div class="ax-list">' + rich.map((u, i) => '<div class="ax-li"><span class="ax-rank r' + (i + 1) + '">' + (i + 1) + '</span><div><b>' + esc(u.username) + '</b><small>' + (u.vip ? 'VIP' : 'gracz') + '</small></div><span class="r"><b>' + fmtN(u.balance) + '</b> PLN</span></div>').join('') + '</div></section></div>' +
     '<section class="ax-card">' + cardHead('HISTORIA', 'Historia transakcji', 'log', 'Ostatnie 100 wpisów z tabeli „' + esc(CFG.wallet || '-') + '"') + (W.ok ? genericTable(W.rows) : notReady('Globalna historia transakcji', 'Nie udało się odczytać tabeli transakcji. Historia salda pojedynczego gracza jest dostępna w jego profilu (Użytkownicy → Zarządzaj → Historia).', ['Ustaw poprawną nazwę tabeli w CFG.wallet', 'Polityka RLS pozwalająca adminowi odczyt (SELECT)'], W.err)) + '</section>' +
@@ -1199,12 +1234,17 @@ function shell() {
       '<div class="ax-backdrop" id="axBack"></div>' +
       '<div class="ax-main"><header class="ax-top"><button class="ax-ico-btn ax-burger" id="axBurger" aria-label="Otwórz menu">☰</button><div class="ax-title"><span class="ax-kicker" id="axCrumb"></span><h1 id="axTitle"></h1></div>' +
       '<div class="ax-top-r"><label class="ax-gsearch">⌕<input id="axGS" placeholder="Szukaj gracza (Enter)" autocomplete="off"></label><span class="ax-live"><i></i> SYSTEM ONLINE</span><button class="ax-btn ghost sm" id="axRefresh">↻ Odśwież</button></div></header>' +
-      '<main id="view" class="ax-view"></main></div></div>';
+      '<main id="view" class="ax-view"></main></div>' +
+      '<nav class="ax-bnav" id="axBnav" aria-label="Szybka nawigacja">' + [['dash', 'dash', 'Start'], ['users', 'users', 'Gracze'], ['reports', 'report', 'Raporty'], ['economy', 'econ', 'Ekonomia']].map(i => '<button data-t="' + i[0] + '">' + ICON(i[1]) + '<span>' + i[2] + '</span></button>').join('') + '<button id="axMore">' + ICON('menu') + '<span>Więcej</span></button></nav></div>';
   const root = qs('#ax');
   qa('.ax-nav button', root).forEach(b => b.onclick = () => go(b.dataset.t));
   qs('#axCollapse', root).onclick = () => { const c = root.classList.toggle('ax-collapsed'); store.set(c); };
   qs('#axBurger', root).onclick = () => root.classList.add('open');
   qs('#axBack', root).onclick = () => root.classList.remove('open');
+  qa('#axBnav [data-t]', root).forEach(b => b.onclick = () => go(b.dataset.t));
+  qs('#axMore', root).onclick = () => root.classList.add('open');
+  const place = () => root.style.setProperty('--axtop', Math.max(0, Math.round(app.getBoundingClientRect().top + window.scrollY)) + 'px');
+  place(); window.addEventListener('resize', place);
   qs('#axRefresh', root).onclick = () => go(tab);
   qs('#axGS', root).onkeydown = e => { if (e.key === 'Enter') { pendingQ = e.target.value.trim(); e.target.value = ''; go('users'); } };
   // delegowane skróty [data-go] z kart i szybkich akcji
@@ -1217,6 +1257,8 @@ function go(t) {
   const root = qs('#ax'); if (!root) return;
   root.classList.remove('open');
   qa('.ax-nav button', root).forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  qa('#axBnav [data-t]', root).forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  const mn = qs('.ax-main', root); if (mn) mn.scrollTop = 0;
   qs('#axTitle', root).textContent = PAGES[t][0]; qs('#axCrumb', root).textContent = PAGES[t][1];
   const old = qs('#view', root), v = document.createElement('main');
   v.id = 'view'; v.className = 'ax-view ax-enter'; v.innerHTML = skeleton();
