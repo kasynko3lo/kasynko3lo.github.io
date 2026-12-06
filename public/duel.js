@@ -110,7 +110,7 @@ const FACE = '⚀⚁⚂⚃⚄⚅', AV = ['🦊','🐯','🦁','🐼','🐲','�
 const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', rejected: 'ODRZUCONE' };
 const app = $('#app');
 // FIX: curGame = id aktualnie otwartego pokoju, showSeq = licznik odpowiedzi (odrzucamy spóźnione).
-let gk = '', lastG = null, live = {}, arenaFor = null, curGame = null, showSeq = 0, failCnt = 0, liveMounted = null;
+let gk = '', lastG = null, live = {}, arenaFor = null, curGame = null, showSeq = 0, failCnt = 0;
 // misje: każda zakończona bitwa PvP liczy się raz (pamięć także po odświeżeniu strony)
 function countOnce(id, won) {
   if (!window.AstraRetention) return;
@@ -190,11 +190,10 @@ async function main() {
   if (!opened) { let g = ''; try { g = sessionStorage.getItem('astra_goto') || ''; sessionStorage.removeItem('astra_goto'); } catch (_) {} if (['play', 'friends', 'hist', 'mp', 'rank', 'prof', 'rep'].includes(g)) tab = g; go(tab); }
   loadProf(); friendsInit().then(updateBadge);
 }
-const liveCtx = () => ({ me, rpc, sb, esc, toast, errMsg, sfx, avH, balance: () => prof ? prof.balance : 0, refresh: loadProf });
 function mpView() {
   $('#view').innerHTML = battleSwitch('mp') + '<div id="liveBox"></div>';
   if (!window.AstraMP) { $('#liveBox').innerHTML = '<div class="card">Moduł ASTRA Live nie został załadowany.</div>'; return; }
-  AstraMP.mount($('#liveBox'), liveCtx());
+  AstraMP.mount($('#liveBox'), { me, rpc, sb, esc, toast, errMsg, sfx, avH, balance: () => prof ? prof.balance : 0, refresh: loadProf });
 }
 function go(t) {
   tab = t; if (window.AstraNav) AstraNav.tab(t); stop(); navShow(true); try { sessionStorage.removeItem(OPEN_KEY); } catch (_) {} setPresence(); resetAv();
@@ -301,7 +300,7 @@ function openGame(id) {
   setPresence(); pt = setInterval(() => showGame(id), 2500); // zapasowe odpytywanie, gdy Realtime jest niedostępny
 }
 
-const MODES = { dice_duel: ['🎲', 'Kości'], cards_duel: ['🔢', 'Wyższa karta'], rps_duel: ['✂️', 'Papier, kamień, nożyce'], coin_duel: ['🪙', 'Orzeł czy reszka'], aim_duel: ['🎯', 'Celność'], archery_duel: ['🏹', 'Łucznictwo'], bowling_duel: ['🎳', 'Kręgle'], mines_duel: ['💣', 'Minefield'], bj_duel: ['🃏', 'Blackjack (najbliżej 21)'], live_floe: ['🧊', 'Pękająca kra (Live)'] };
+const MODES = { dice_duel: ['🎲', 'Kości'], cards_duel: ['🔢', 'Wyższa karta'], rps_duel: ['✂️', 'Papier, kamień, nożyce'], coin_duel: ['🪙', 'Orzeł czy reszka'], aim_duel: ['🎯', 'Celność'], archery_duel: ['🏹', 'Łucznictwo'], bowling_duel: ['🎳', 'Kręgle'], mines_duel: ['💣', 'Minefield'], bj_duel: ['🃏', 'Blackjack (najbliżej 21)'] };
 const PVP = MODES, ARENA_OF = { aim_duel: 'aim', archery_duel: 'archery', bowling_duel: 'bowling', mines_duel: 'mines', bj_duel: 'bj' };
 const poolFor = n => Object.keys(MODES).filter(m => n == 2 || (m != 'rps_duel' && m != 'coin_duel'));
 const RPS = { r: '✊ Kamień', p: '✋ Papier', s: '✌️ Nożyce' }, COIN = { h: '🦅 Orzeł', t: '🪙 Reszka' };
@@ -632,19 +631,6 @@ async function showGame(id) {
     if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
     gk = '';
     if (!$('#pvpWait')) v.innerHTML = '<div class="card center" id="pvpWait"><div class="mut">Następna gra za chwilę…</div></div>';
-    return;
-  }
-  if (playing && g.type === 'live_floe' && !meP.left) {
-    if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
-    gk = '';
-    if (liveMounted !== id) {
-      if (!window.AstraMP) { v.innerHTML = '<div class="card">Moduł ASTRA Live nie został załadowany.</div>'; return; }
-      liveMounted = id;
-      v.innerHTML = '<div class="card center"><div class="mut">🧊 Pękająca kra · prywatny stół pokoju ' + esc(g.code) + ' · stawki ustawiasz przy stole</div><button class="btn ghost sm" id="lv" data-leave>Opuść pokój</button></div><div id="liveBox"></div>';
-      let ls = 0; try { ls = +(await rpc('mp_room_stake', { p_room: id })) || 0; } catch (_) {}
-      if (curGame !== id) return;
-      AstraMP.mount($('#liveBox'), liveCtx(), { game: 'floe', room: id, stake: ls });
-    }
     return;
   }
   if (playing && g.type == 'bj_duel' && g.players.length == 2 && !rolled[mine] && !meP.left) {
