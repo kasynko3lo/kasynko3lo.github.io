@@ -40,6 +40,14 @@
 .mp-trade button:disabled{opacity:.38;cursor:not-allowed;filter:grayscale(.7);box-shadow:0 4px 0 #0006}
 .mp-trade button:disabled:before{display:none}
 @media(prefers-reduced-motion:reduce){.mp-tape-in,.mp-trade button:before{animation:none}}
+.mp-trade.top{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:20;margin:10px 0 0;padding:8px;border-radius:22px;background:#07111ccc;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid #ffffff1f}
+@media(max-width:600px){
+.mp-stage.stock{aspect-ratio:auto;height:min(50vh,290px);min-height:230px}
+.mp-trade.top{gap:8px;padding:6px;margin-top:8px}
+.mp-trade.top button{padding:10px 6px 8px;border-radius:14px}
+.mp-trade.top button .ic{display:none}
+.mp-trade.top button b{font-size:16px}
+}
 `;document.head.appendChild(s);}
 
 /* Rosyjska ruletka: style */
@@ -670,10 +678,10 @@ class Stocks extends Table {
       '<div class="mp-stage stock" id="st" data-ph="betting"><div class="mp-tape"><div class="mp-tape-in" id="tp"></div></div><canvas id="cv"></canvas>' +
       '<div class="mp-prog"><i id="pg"></i></div><div class="mp-msgs" id="mg"></div>' +
       '<div class="mp-ring" id="rg">' + RING + '</div></div>' +
+      '<div class="mp-trade top"><button type="button" class="mp-buy" id="by" disabled><span class="ic">▲</span><b>KUP</b><small id="byS">za całą gotówkę</small></button><button type="button" class="mp-sell" id="sl" disabled><span class="ic">▼</span><b>SPRZEDAJ</b><small id="slS">brak akcji</small></button></div>' +
       '<div class="mp-hist" id="hs"></div></div>' +
       '<aside class="mp-side"><div class="mp-panel"><label>Kapitał na sesję (PLN*)<input id="am" type="number" min="1" max="10000" value="100" inputmode="numeric"></label>' + QUICK +
       '<button class="mp-cta" id="go" type="button">Wejdź na sesję</button>' +
-      '<div class="mp-trade"><button type="button" class="mp-buy" id="by" disabled><span class="ic">▲</span><b>KUP</b><small id="byS">za całą gotówkę</small></button><button type="button" class="mp-sell" id="sl" disabled><span class="ic">▼</span><b>SPRZEDAJ</b><small id="slS">brak akcji</small></button></div>' +
       '<div class="mp-info"><span>Wartość portfela</span><b id="eq">0 PLN*</b></div>' +
       '<div class="mp-info"><span>Zysk / strata</span><b id="pn">0 PLN*</b></div>' +
       '<div class="mp-info"><span>Gotówka</span><b id="cs">0 PLN*</b></div>' +
