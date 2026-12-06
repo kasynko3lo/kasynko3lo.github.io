@@ -1074,12 +1074,15 @@ function hub() {
   root.querySelectorAll('[data-g]').forEach(b => b.onclick = () => open(b.dataset.g));
 }
 function open(id) {
-  const K = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian }[id], meta = GAMES.find(g => g.id === id);
-          meta = GAMES.find(g => g.id === id) || (EXT[id] && EXT[id].meta);
+  const ext = EXT[id];
+  const Klass = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian }[id] || (ext && ext.K);
+  const meta = GAMES.find(g => g.id === id) || (ext && ext.meta);
+  if (!Klass || !meta) { C.toast('Ta gra nie jest jeszcze dostępna.', 1); return; }
   root.innerHTML = '<div class="mp"><div class="mp-bar"><button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button><b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
   lastBal = null; syncBal();
   q('#mpBack').onclick = hub;
-  game = new K(); game.mount(q('#mpGame'));
+  game = new Klass();
+  game.mount(q('#mpGame'));
 }
 function mount(host, ctx) { unmount(); C = ctx; root = host; hub(); }
 function unmount() { if (game) { game.destroy(); game = null; } }
