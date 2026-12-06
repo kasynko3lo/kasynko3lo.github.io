@@ -70,9 +70,22 @@
 .fl-hud>div{min-width:76px;padding:4px 12px;border-radius:12px;background:#02101cb8;border:1px solid #8fe8ff44;text-align:center}
 .fl-hud small{display:block;font:800 9px Figtree,system-ui,sans-serif;letter-spacing:.2em;color:#8fd3f0}
 .fl-hud b{font:900 17px Figtree,system-ui,sans-serif;color:#fff;font-variant-numeric:tabular-nums}
-.fl-bar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:5;width:min(94%,520px);height:38px;border-radius:99px;overflow:hidden;background:#02101ccc;border:2px solid #8fe8ff55;pointer-events:none;transition:border-color .2s,box-shadow .2s}
+.fl-bar{position:absolute;left:10px;right:10px;bottom:10px;margin:0 auto;z-index:5;max-width:520px;height:38px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:99px;overflow:hidden;background:#02101ccc;border:2px solid #8fe8ff55;pointer-events:none;transition:border-color .2s,box-shadow .2s}
 .fl-bar i{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:left;transform:scaleX(var(--p,0));background:linear-gradient(90deg,#1c6fa3,#5cc8ff);opacity:.55}
-.fl-bar span{position:relative;display:block;line-height:34px;text-align:center;padding:0 12px;color:#e6f6ff;font:800 14px Figtree,system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-bar span{position:relative;display:block;max-width:100%;line-height:1.2;text-align:center;padding:0 14px;box-sizing:border-box;color:#e6f6ff;font:800 14px Figtree,system-ui,sans-serif;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fl-layer{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.fl-tok{position:absolute;left:0;top:0;will-change:transform}
+.fl-tok .av{width:100%;height:100%;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#16384f;border:3px solid var(--c,#fff);box-sizing:border-box;box-shadow:0 3px 8px #0009;color:#fff;font:900 14px Figtree,system-ui,sans-serif}
+.fl-tok .av>*{max-width:100%;max-height:100%}
+.fl-tok.me .av{border-color:#ffd76a;box-shadow:0 0 0 2px #ffd76a66,0 0 16px #ffd76acc}
+.fl-nm{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;max-width:92px;padding:1px 7px;border-radius:99px;background:#02101ccc;color:#fff;font:800 10px Figtree,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid #ffffff33}
+.fl-tok.me .fl-nm{color:#ffd76a;border-color:#ffd76a88}
+.fl-crown{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);font-size:18px;line-height:1;display:none;filter:drop-shadow(0 2px 4px #000a)}
+.fl-tok.win .fl-crown{display:block}
+.fl-tok.drown .av,.fl-tok.drown .fl-nm{animation:flDrown 1.2s ease-in forwards}
+@keyframes flDrown{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(0,40%) scale(.3)}}
+.fl-tok.drown .fl-nm{animation-name:flDrownN}
+@keyframes flDrownN{0%{opacity:1}100%{opacity:0}}
 .fl-bar.go{border-color:#5dffa0;box-shadow:0 0 20px #5dffa066}
 .fl-bar.go i{background:linear-gradient(90deg,#0e8a52,#5dffa0)}
 .fl-bar.warn{border-color:#ffd76a;box-shadow:0 0 20px #ffd76a66}
@@ -1151,7 +1164,7 @@ class Floe extends Table {
   build() {
     this.el.innerHTML =
       '<div class="mp-grid"><div class="mp-main">' +
-      '<div class="mp-stage fl" id="st" data-ph="betting"><canvas id="cv"></canvas>' +
+      '<div class="mp-stage fl" id="st" data-ph="betting"><canvas id="cv"></canvas><div class="fl-layer" id="ly"></div>' +
       '<div class="fl-hud"><div><small>PULA</small><b id="hp">0</b></div><div><small>RUNDA</small><b id="hr">–</b></div><div><small>NA KRZE</small><b id="ha">0</b></div></div>' +
       '<div class="fl-bar" id="bar"><i></i><span id="bt"></span></div></div>' +
       '<div class="mp-hist" id="hs"></div></div>' +
@@ -1162,7 +1175,7 @@ class Floe extends Table {
       '<div class="mp-panel"><div class="mp-ph"><span>Gracze przy stole</span><b id="pc">0</b></div><div class="mp-list" id="pl"></div></div></aside></div>';
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.hs = q('#hs', this.el); this.pl = q('#pl', this.el);
     this.am = q('#am', this.el); this.go = q('#go', this.el); this.rf = q('#rf', this.el); this.hp = q('#hp', this.el);
-    this.hr = q('#hr', this.el); this.ha = q('#ha', this.el); this.bar = q('#bar', this.el); this.bt_ = q('#bt', this.el); this.bi = q('#bar i', this.el);
+    this.ly = q('#ly', this.el); this.toks = new Map(); this.hr = q('#hr', this.el); this.ha = q('#ha', this.el); this.bar = q('#bar', this.el); this.bt_ = q('#bt', this.el); this.bi = q('#bar i', this.el);
     wireQuick(q('.mp-quick', this.el), this.am);
     this.am.addEventListener('input', () => this.paint());
     this.go.onclick = () => this.act(() => C.rpc('mp_floe_bet', { p_amount: Math.floor(+this.am.value || 0) }), 'open');
@@ -1204,13 +1217,17 @@ class Floe extends Table {
       if (o && o.al) this.drown(b, s);
     }
   }
-  newRound() { this.parts.length = 0; this.rips.length = 0; this.fall.length = 0; this.bt.clear(); this.pp = {}; this.opt = null; }
+  newRound() { this.parts.length = 0; this.rips.length = 0; this.fall.length = 0; this.bt.clear(); this.pp = {}; this.opt = null; if (this.ly) this.ly.innerHTML = ''; if (this.toks) this.toks.clear(); }
   phase(from, to) {
     if (to === 'running') { C.sfx('roll'); launch(this.st, 'KRA PĘKA!', 'Skacz na bezpieczne pole'); }
     if (to === 'done' && from === 'running') {
       const m = this.mine(), stake = m.reduce((a, b) => a + b.m, 0), pay = m.reduce((a, b) => a + (b.p || 0), 0);
       if (stake > 0) setTimeout(() => { if (!this.dead) this.settleFx(stake, pay); }, 900);
     }
+  }
+  mkTok(b, idx) {
+    const el = document.createElement('div'); el.className = 'fl-tok' + (b.me ? ' me' : ''); el.style.setProperty('--c', PALETTE[idx % PALETTE.length]);
+    el.innerHTML = '<div class="av">' + avatar(b) + '</div><span class="fl-nm">' + C.esc(b.u) + '</span><i class="fl-crown">👑</i>'; return el;
   }
   startBreak(t) {
     if (this.bt.has(t)) return; const pf = performance.now(); this.bt.set(t, pf);
@@ -1222,7 +1239,10 @@ class Floe extends Table {
   }
   drown(b, s) {
     const idx = s.bets.indexOf(b), g = this.geo, t = b.pos == null ? 12 : b.pos, pf = performance.now();
-    this.fall.push({ gx: t % 5 + .5, gy: ((t / 5) | 0) + .5, t: pf, c: PALETTE[idx % PALETTE.length], u: b.u });
+    this.fall.push({ t: pf });
+    const old = this.toks.get(b.u);
+    if (old) { old.el.classList.add('drown'); setTimeout(() => old.el.remove(), 1300); this.toks.delete(b.u); }
+    else if (g && this.ly) { const el = this.mkTok(b, idx), sz = g.cell * .42; el.style.width = el.style.height = sz + 'px'; el.style.transform = 'translate(' + (g.ox + (t % 5 + .5) * g.cell - sz / 2) + 'px,' + (g.oy + (((t / 5) | 0) + .5) * g.cell - sz / 2) + 'px)'; el.classList.add('drown'); this.ly.appendChild(el); setTimeout(() => el.remove(), 1300); }
     if (b.me) { C.sfx('error'); flash(this.st, 'lose'); try { navigator.vibrate && navigator.vibrate(220); } catch (_) {} } else C.sfx('click');
     if (this.fall.length < 5) this.floatTxt('💦 ' + b.u + (b.me ? ' (Ty) wpadasz do wody!' : ' wpada do wody'));
     if (g && !reduce()) {
@@ -1347,13 +1367,19 @@ class Floe extends Table {
       });
     }
     hop.sort((a, b) => a.y - b.y);
-    for (const h of hop) this.token(x, h.x, h.y, h.rad, PALETTE[h.z.i % PALETTE.length], h.z.b.u, h.z.b.me, done, pf);
-    // wpadający
-    this.fall = this.fall.filter(f => pf - f.t < 1300);
-    for (const f of this.fall) {
-      const k = (pf - f.t) / 1300, cx = ox + f.gx * cell, cy = oy + f.gy * cell + k * cell * .5;
-      x.save(); x.globalAlpha = 1 - k; x.translate(cx, cy); x.scale(1 - .7 * k, 1 - .7 * k); this.token(x, 0, 0, cell * .21, f.c, f.u, false, false, pf); x.restore();
+    const seen = new Set();
+    for (const h of hop) {
+      const bb = h.z.b, sz = Math.round(h.rad * 2 * 1.02); let k = this.toks.get(bb.u);
+      if (!k) { k = { el: this.mkTok(bb, h.z.i), sz: 0 }; this.toks.set(bb.u, k); this.ly.appendChild(k.el); }
+      if (k.sz !== sz) { k.sz = sz; k.el.style.width = k.el.style.height = sz + 'px'; }
+      k.el.style.transform = 'translate(' + (h.x - sz / 2).toFixed(1) + 'px,' + (h.y - sz / 2).toFixed(1) + 'px)';
+      k.el.classList.toggle('win', done);
+      const nm = k.el.querySelector('.fl-nm'), hide = (grp[bb.me ? tgt : bb.pos] || []).length > 2; if (nm.style.display !== (hide ? 'none' : '')) nm.style.display = hide ? 'none' : '';
+      x.fillStyle = '#0005'; x.beginPath(); x.ellipse(h.x, h.y + h.rad * .95, h.rad * .95, h.rad * .3, 0, 0, TAU); x.fill();
+      seen.add(bb.u);
     }
+    for (const [u, k] of this.toks) if (!seen.has(u)) { k.el.remove(); this.toks.delete(u); }
+    this.fall = this.fall.filter(f => pf - f.t < 1300);
     // cząstki
     this.parts = this.parts.filter(p => p.l > 0);
     for (const p of this.parts) { p.vy += .26; p.x += p.vx; p.y += p.vy; p.vx *= .985; p.l -= dt * 1.4; x.globalAlpha = clamp(p.l, 0, 1); x.fillStyle = p.c; if (p.sh) x.fillRect(p.x, p.y, p.r * 1.4, p.r); else { x.beginPath(); x.arc(p.x, p.y, p.r, 0, TAU); x.fill(); } }
