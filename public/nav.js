@@ -41,6 +41,7 @@
     bag: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
     spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15v4M17 17h4"/>'
+    bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>'
   };
   function ic(n) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + P[n] + '</svg>'; }
 
@@ -73,6 +74,7 @@
     li('medal', 'Osiągnięcia', '#', 'data-ach="1"') +
     li('target', 'Seria i misje', '#', 'data-rt="1"', true) +
     li('spark', 'Co nowego', '#', 'data-news="1"') +
+    li('bell', 'Powiadomienia', '#', 'data-notif="1"', true) +
     (IDX ? li('trophy', 'Rankingi', '#rankings', 'data-sec="rank"') : tab('trophy', 'Rankingi', 'rank')) +
     tab('clock', 'Historia bitew', 'hist') +
     tab('user', 'Profil', 'prof') +
@@ -98,7 +100,7 @@
           '<div class="lv" id="lv"><b>Poziom 1</b><i><u></u></i></div>' +
           '<button class="ai-item" id="achBtn" type="button">🏆 Osiągnięcia</button>' +
           '<button class="ai-item" id="rtBtnMenu" type="button">🎯 Seria i misje</button>' +
-          '<button class="ai-item" id="newsBtnMenu" type="button">✨ Co nowego</button>' +
+          '<button class="ai-item" id="newsBtnMenu" type="button">✨ Co nowego</  '<button class="ai-item" id="notifBtnMenu" type="button">🔔 Powiadomienia <span class="nf-mb" hidden></span></button>' +
           '<button class="ai-item" id="resetBalance" type="button">↻ Resetuj saldo</button>' +
           '<button class="ai-item gold" id="vipBonus" type="button" hidden>✦ Bonus VIP +250</button>' +
           '<a class="ai-item" id="adminLink" href="admin.html" hidden>⚙ Panel administratora</a>' +
