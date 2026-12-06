@@ -7,6 +7,34 @@
 (() => {
 'use strict';
 
+/* Stół ruletki jak na stronie głównej (styl wstrzykiwany z JS, żeby nie zależeć od cache CSS) */
+{const s=document.createElement('style');s.textContent=`
+.mp .mp-felt{container-type:inline-size;padding:10px 10px 16px;background:#0b6b3a;border:5px solid #6b3f1c;border-top-color:#a8703a;border-bottom-color:#3d210c;border-radius:16px;box-shadow:0 0 0 2px #d4af55,0 10px 0 #2a1607,0 24px 30px #000c,inset 0 4px 14px #0008;margin-bottom:14px}
+.mp .mp-felt .mp-board{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:40px;gap:3px}
+.mp .mp-felt .mp-c{grid-column:var(--c);grid-row:var(--r);min-width:0;width:auto;height:auto;margin:0;padding:0;border:1px solid #ffffffaa;border-radius:3px;background-image:none;background-color:#0d7a43;color:#fff;font:800 13px Figtree,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;line-height:1}
+.mp .mp-felt .mp-c.r{background-color:#c01f33}
+.mp .mp-felt .mp-c.b{background-color:#15151b}
+.mp .mp-felt .mp-c.g{background-color:#0d8f43}
+.mp .mp-felt .mp-c.z{grid-column:1;grid-row:1/span 3}
+.mp .mp-felt .mp-c.cl{grid-column:14;grid-row:var(--r)}
+.mp .mp-felt .mp-c.dz{grid-column:var(--c)/span 4;grid-row:4;margin-top:4px}
+.mp .mp-felt .mp-c.out{grid-column:var(--c)/span 2;grid-row:5}
+.mp .mp-felt .mp-c.z,.mp .mp-felt .mp-c.cl,.mp .mp-felt .mp-c.dz,.mp .mp-felt .mp-c.out{--edge:#04401f;border-color:#e8c97a;border-radius:7px;background-image:linear-gradient(160deg,#ffffff4d,#ffffff0d 45%,#00000059);box-shadow:inset 0 2px 0 #ffffff66,0 5px 0 var(--edge),0 8px 8px #0009;transform:translateY(-3px);text-shadow:0 2px 2px #000a;transition:transform .08s,box-shadow .08s}
+.mp .mp-felt .mp-c.out.r{--edge:#6d0d18}
+.mp .mp-felt .mp-c.out.b{--edge:#000}
+.mp .mp-felt .mp-c.z:active:not(:disabled),.mp .mp-felt .mp-c.cl:active:not(:disabled),.mp .mp-felt .mp-c.dz:active:not(:disabled),.mp .mp-felt .mp-c.out:active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 2px 0 #ffffff44,0 1px 0 var(--edge)}
+.mp .mp-felt .mp-c.hit{animation:none;outline:3px solid #ffd76a;outline-offset:-1px;box-shadow:0 0 16px 3px #ffd76a,0 5px 0 var(--edge,#0000)}
+.mp .mp-felt .mp-c .mp-st{display:none;right:auto;bottom:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;min-width:0;padding:0;border-radius:50%;background:#ffd04a;color:#222;border:3px dashed #fff;font:800 10px Figtree,system-ui,sans-serif;box-shadow:0 2px 5px #000a;pointer-events:none;z-index:1;writing-mode:horizontal-tb}
+.mp .mp-felt .mp-c .mp-st.has{display:grid;place-items:center}
+@container (max-width:520px){
+.mp .mp-felt .mp-board{grid-template-columns:44px repeat(3,minmax(0,1fr)) 44px;grid-auto-rows:34px;max-width:360px;margin:0 auto}
+.mp .mp-felt .mp-c{grid-column:var(--vc);grid-row:var(--vr)}
+.mp .mp-felt .mp-c.z{grid-column:2/span 3;grid-row:1}
+.mp .mp-felt .mp-c.cl{grid-column:var(--vc);grid-row:var(--vr)}
+.mp .mp-felt .mp-c.dz{grid-column:1;grid-row:calc(2 + var(--i)*4)/span 4;writing-mode:vertical-rl;margin-top:0}
+.mp .mp-felt .mp-c.out{grid-column:5;grid-row:calc(2 + var(--i)*2)/span 2;writing-mode:vertical-rl}
+}`;document.head.appendChild(s);}
+
 const GAMES = [
   { id: 'crash', ico: '🚀', name: 'Crash', cls: 'g-crash', tag: 'Rakieta leci, mnożnik rośnie. Wypłać zanim eksploduje, a wszyscy gracze lecą razem.' },
   { id: 'roulette', ico: '🎡', name: 'Ruletka Live', cls: 'g-roulette', tag: 'Jeden wspólny stół, jedno losowanie dla wszystkich. Europejska, 37 pól.' },
@@ -311,10 +339,11 @@ class Crash extends Table {
    ===================================================================== */
 class Roulette extends Table {
   constructor() { super('roulette'); }
-    build() {
+  build() {
     const cell = (k, t, cls, style) => '<button type="button" class="mp-c ' + (cls || '') + '" data-k="' + k + '"' + (style ? ' style="' + style + '"' : '') + '><span>' + t + '</span><i class="mp-st"></i></button>';
     let cells = cell('n0', '0', 'g z');
     for (let n = 1; n <= 36; n++) { const c = Math.ceil(n / 3), w = 3 - ((n - 1) % 3); cells += cell('n' + n, n, numCol(n), '--c:' + (c + 1) + ';--r:' + w + ';--vc:' + ((n - 1) % 3 + 2) + ';--vr:' + (c + 1)); }
+    [1, 2, 3].forEach(i => cells += cell('c' + (4 - i), '2:1', 'o cl', '--c:14;--r:' + i + ';--vc:' + (5 - i) + ';--vr:14'));
     ['1. tuzin', '2. tuzin', '3. tuzin'].forEach((t, i) => cells += cell('d' + (i + 1), t, 'o dz', '--c:' + (2 + i * 4) + ';--i:' + i));
     [['low', '1–18'], ['even', 'Parzyste'], ['red', '◆', 'r'], ['black', '◆', 'b'], ['odd', 'Niepar.'], ['high', '19–36']].forEach((o, i) => cells += cell(o[0], o[1], 'out ' + (o[2] || 'o'), '--c:' + (2 + i * 2) + ';--i:' + i));
     this.el.innerHTML =
