@@ -353,10 +353,6 @@ button.ax-stat{cursor:pointer}
 const skeleton = () => '<div class="ax-grid">' + [0, 1, 2, 3].map(() => '<div class="ax-skel" style="height:112px"></div>').join('') + '</div><div class="ax-grid g2"><div class="ax-skel" style="height:260px"></div><div class="ax-skel" style="height:260px"></div></div>';
 const skelRows = n => Array.from({ length: n || 5 }, () => '<div class="ax-skel" style="height:44px;margin-bottom:8px"></div>').join('');
 const errBox = m => '<div class="ax-err">' + esc(m) + '</div>';
-/* ======================= POMOCNICY UI ======================= */
-const skeleton = () => '<div class="ax-grid">' + [0, 1, 2, 3].map(() => '<div class="ax-skel" style="height:112px"></div>').join('') + '</div><div class="ax-grid g2"><div class="ax-skel" style="height:260px"></div><div class="ax-skel" style="height:260px"></div></div>';
-const skelRows = n => Array.from({ length: n || 5 }, () => '<div class="ax-skel" style="height:44px;margin-bottom:8px"></div>').join('');
-const errBox = m => '<div class="ax-err">' + esc(m) + '</div>';
 const isPhone = () => !!(window.matchMedia && matchMedia('(max-width:760px)').matches);
 const hLabel = h => String(h || '').replace(/<[^>]*>/g, '').replace(/ [↑↓]$/, '');
 const table = (heads, rows, cls) => {
@@ -1072,29 +1068,8 @@ async function inventory(v) {
   qs('#iu', v).oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
   await search();
 }
-  qa('[data-rv]', el).forEach(b => b.onclick = async () => {
-    if (!await ask('Odebrać element?', 'Element zostanie usunięty z ekwipunku gracza ' + u.username + '.', { danger: true, ok: 'Odbierz' })) return;
-    busy(b, async () => { try { await rpc2('admin_revoke_item', { p_user: u.id, p_item: +b.dataset.rv }); toast('Odebrano.'); await invPanel(el, u); } catch (x) { toast(dbErr(x), 1); } });
-  });
-}
-
 const shop = v => itemsManager(v, { title: 'Sklep i skrzynki', kinds: ['item', 'avatar', 'background', 'vip_item'], crates: true, note: 'Sklep: ceny, avatary, tła, przedmioty VIP' });
 const badges = v => itemsManager(v, { title: 'Odznaki i tytuły', kinds: ['badge', 'title'], note: 'Nadawanie: zakładka Ekwipunek lub profil gracza' });
-async function inventory(v) {
-  const p = await sb.from('catalog_items').select('id', { count: 'exact', head: true });
-  if (p.error) { v.innerHTML = needSqlBox('Ekwipunek graczy', p.error.message); return; }
-  v.innerHTML = '<div class="ax-grid g2"><section class="ax-card">' + cardHead('GRACZ', 'Wybierz gracza', 'users') + '<label class="ax-f">Szukaj (nick, e-mail, ID)<input id="iu" autocomplete="off" placeholder="Zacznij pisać…"></label><div id="ir" class="ax-list" style="margin-top:10px"></div></section>' +
-    '<div class="ax-card" id="ip"><p class="ax-empty">Wybierz gracza z listy, aby zobaczyć i zmienić jego ekwipunek.</p></div></div>';
-  let timer, found = [];
-  const search = async () => {
-    try { found = (await fetchUsers(qs('#iu', v).value.trim())).rows.slice(0, 8); } catch (x) { toast(errMsg(x), 1); return; }
-    qs('#ir', v).innerHTML = found.length ? found.map(u => '<button class="ax-li" style="background:none;border:0;border-bottom:1px solid rgba(148,163,184,.1);cursor:pointer;color:inherit;text-align:left;width:100%" data-pick="' + esc(u.id) + '"><span class="ax-uav">' + esc(u.avatar || '🦊') + '</span><div><b>' + esc(u.username) + '</b><small>' + fmtN(u.balance) + ' PLN</small></div><span>→</span></button>').join('') : '<p class="ax-empty">Brak wyników.</p>';
-    qa('[data-pick]', v).forEach(b => b.onclick = () => { invPanel(qs('#ip', v), found.find(u => u.id === b.dataset.pick)); const ip = qs('#ip', v); if (ip && window.innerWidth <= 900) ip.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  };
-  qs('#iu', v).oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
-  await search();
-}
-
 /* ======================= RANKINGI ======================= */
 async function rankings(v) {
   const { rows } = await fetchUsers('');
