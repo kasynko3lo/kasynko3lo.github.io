@@ -1,0 +1,438 @@
+-- =====================================================================
+-- ASTRA LIVE · multiplayer w czasie rzeczywistym: Crash, Ruletka, Jackpot
+-- Uruchom raz w Supabase → SQL Editor. Skrypt jest idempotentny.
+--
+-- ZASADY BEZPIECZEŃSTWA
+--  * Klient NIGDY nie zapisuje do tabel mp_* ani do profiles (brak polityk zapisu).
+--  * Wszystko idzie przez funkcje SECURITY DEFINER; saldo zmienia tylko serwer.
+--  * Losowanie: gen_random_uuid() (kryptograficznie losowe) + odrzucanie
+--    (brak obciążenia modulo). Punkt crasha leży w tabeli mp_secret, do której
+--    klienci nie mają dostępu, i jest ujawniany dopiero po wybuchu.
+--  * Czas jest rozstrzygany po stronie bazy (clock_timestamp), nie klienta.
+--  * Rundy "dojrzewają" leniwie: każde wywołanie mp_state() popycha stan do
+--    przodu, więc nie potrzeba crona (opcjonalny cron na dole poprawia płynność).
+--
+-- ZAŁOŻENIA O TWOJEJ BAZIE (sprawdź!)
+--  * profiles(id uuid, username, avatar, balance, games_played, wins, losses, banned)
+--  * Brak triggera, który blokuje zmianę profiles.balance poza znanymi RPC.
+--  * Wpis do casino_rounds(user_id, game_type, won, profit) jest "best effort":
+--    jeśli kolumny się różnią, błąd jest połknięty i gra działa dalej.
+-- =====================================================================
+
+-- ---------- tabele ----------
+create table if not exists public.mp_rounds (
+  id           bigserial primary key,
+  game         text not null check (game in ('crash','roulette','jackpot')),
+  phase        text not null default 'betting' check (phase in ('betting','running','done')),
+  betting_ends timestamptz,
+  started_at   timestamptz,
+  ends_at      timestamptz,
+  result       jsonb,
+  pot          bigint not null default 0,
+  created_at   timestamptz not null default now()
+);
+create index if not exists mp_rounds_game_id on public.mp_rounds (game, id desc);
+
+create table if not exists public.mp_secret (
+  round_id    bigint primary key references public.mp_rounds(id) on delete cascade,
+  crash_point numeric not null
+);
+
+create table if not exists public.mp_bets (
+  id         bigserial primary key,
+  round_id   bigint not null references public.mp_rounds(id) on delete cascade,
+  game       text not null,
+  user_id    uuid not null,
+  username   text,
+  avatar     text,
+  kind       text not null,
+  amount     int  not null check (amount > 0),
+  auto_at    numeric,
+  cashed     numeric,
+  payout     int,
+  created_at timestamptz not null default now()
+);
+create index if not exists mp_bets_round on public.mp_bets (round_id);
+create index if not exists mp_bets_user  on public.mp_bets (user_id, round_id);
+
+-- ---------- RLS: klienci tylko czytają dane publiczne ----------
+alter table public.mp_rounds enable row level security;
+alter table public.mp_bets   enable row level security;
+alter table public.mp_secret enable row level security;
+
+drop policy if exists mp_rounds_read on public.mp_rounds;
+create policy mp_rounds_read on public.mp_rounds for select to authenticated using (true);
+drop policy if exists mp_bets_read on public.mp_bets;
+create policy mp_bets_read on public.mp_bets for select to authenticated using (true);
+
+revoke all on public.mp_secret from anon, authenticated;
+revoke insert, update, delete, truncate on public.mp_rounds, public.mp_bets from anon, authenticated;
+revoke select on public.mp_rounds, public.mp_bets from anon;
+
+-- Realtime (zmiany rund i zakładów trafiają do graczy natychmiast)
+do $$ begin alter publication supabase_realtime add table public.mp_rounds; exception when others then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.mp_bets;   exception when others then null; end $$;
+
+-- ---------- konfiguracja czasów (sekundy) ----------
+create or replace function public.mp_cfg(p_game text, p_key text) returns int
+language sql immutable as $$
+  select case p_game || '.' || p_key
+    when 'crash.bet'      then 8
+    when 'crash.show'     then 4
+    when 'roulette.bet'   then 20
+    when 'roulette.spin'  then 8
+    when 'roulette.show'  then 6
+    when 'jackpot.bet'    then 25
+    when 'jackpot.spin'   then 7
+    when 'jackpot.show'   then 7
+  end $$;
+
+-- ---------- losowość ----------
+create or replace function public.mp_rand(n int) returns int
+language plpgsql volatile set search_path = public as $$
+declare v bigint; lim bigint;
+begin
+  if n is null or n < 1 then raise exception 'bad_range'; end if;
+  lim := 4294967296 - (4294967296 % n);
+  loop
+    v := ('x' || encode(substring(uuid_send(gen_random_uuid()) from 1 for 4), 'hex'))::bit(32)::bigint;
+    exit when v < lim;
+  end loop;
+  return (v % n)::int;
+end $$;
+
+-- Crash: przewaga kasyna 3% (3% rund kończy się od razu na 1.00×)
+create or replace function public.mp_crash_point() returns numeric
+language plpgsql volatile set search_path = public as $$
+declare u numeric := mp_rand(1000000000)::numeric / 1000000000;
+begin
+  return least(1000, greatest(1.00, floor(97 / (1 - u)) / 100));
+end $$;
+
+-- Mnożnik rośnie wykładniczo: m(t) = 1.00 · e^(0.07·t), t w sekundach
+create or replace function public.mp_crash_mult(t numeric) returns numeric
+language sql immutable as $$ select floor(100 * exp(0.07 * greatest(t, 0))) / 100 $$;
+
+create or replace function public.mp_roulette_pay(p_kind text, p_amt int, p_n int) returns int
+language sql immutable as $$
+  select case
+    when p_kind ~ '^n[0-9]+$' then case when substr(p_kind, 2)::int = p_n then p_amt * 36 else 0 end
+    when p_n = 0 then 0
+    when p_kind = 'red'   then case when p_n in (1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36) then p_amt * 2 else 0 end
+    when p_kind = 'black' then case when p_n not in (1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36) then p_amt * 2 else 0 end
+    when p_kind = 'even'  then case when p_n % 2 = 0 then p_amt * 2 else 0 end
+    when p_kind = 'odd'   then case when p_n % 2 = 1 then p_amt * 2 else 0 end
+    when p_kind = 'low'   then case when p_n between 1 and 18  then p_amt * 2 else 0 end
+    when p_kind = 'high'  then case when p_n between 19 and 36 then p_amt * 2 else 0 end
+    when p_kind = 'd1'    then case when p_n between 1 and 12  then p_amt * 3 else 0 end
+    when p_kind = 'd2'    then case when p_n between 13 and 24 then p_amt * 3 else 0 end
+    when p_kind = 'd3'    then case when p_n between 25 and 36 then p_amt * 3 else 0 end
+    else 0 end $$;
+
+-- ---------- portfel i statystyki ----------
+create or replace function public.mp_debit(p_uid uuid, p_amt int) returns public.profiles
+language plpgsql security definer set search_path = public as $$
+declare pr profiles;
+begin
+  update profiles set balance = balance - p_amt
+   where id = p_uid and balance >= p_amt and coalesce(banned, false) = false
+   returning * into pr;
+  if not found then
+    if exists (select 1 from profiles where id = p_uid and coalesce(banned, false)) then
+      raise exception 'banned';
+    end if;
+    raise exception 'insufficient_funds';
+  end if;
+  return pr;
+end $$;
+
+create or replace function public.mp_stat(p_uid uuid, p_game text, p_stake int, p_payout int) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_profit int := p_payout - p_stake;
+begin
+  update profiles set
+    games_played = games_played + 1,
+    wins   = wins   + (case when v_profit > 0 then 1 else 0 end),
+    losses = losses + (case when v_profit > 0 then 0 else 1 end)
+  where id = p_uid;
+  begin
+    insert into casino_rounds (user_id, game_type, won, profit)
+    values (p_uid, 'mp_' || p_game, v_profit > 0, v_profit);
+  exception when others then null;
+  end;
+end $$;
+
+-- ---------- silnik rund (leniwy "tick") ----------
+create or replace function public.mp_tick(p_game text) returns public.mp_rounds
+language plpgsql security definer set search_path = public as $$
+declare
+  r mp_rounds; tn timestamptz; cp numeric; m numeric; crash_at timestamptz;
+  b record; w record; pay int; tk int; acc bigint; n int;
+  spin int := mp_cfg(p_game, 'spin');
+begin
+  perform pg_advisory_xact_lock(hashtext('mp_' || p_game));
+  tn := clock_timestamp();
+  select * into r from mp_rounds where game = p_game order by id desc limit 1;
+
+  -- nowa runda
+  if not found or (r.phase = 'done' and tn >= r.ends_at) then
+    insert into mp_rounds (game, phase, betting_ends)
+    values (p_game, 'betting',
+            case when p_game = 'jackpot' then null else tn + make_interval(secs => mp_cfg(p_game, 'bet')) end)
+    returning * into r;
+    if p_game = 'crash' then
+      insert into mp_secret (round_id, crash_point) values (r.id, mp_crash_point());
+    end if;
+    if mp_rand(40) = 0 then
+      delete from mp_rounds where game = p_game and created_at < now() - interval '2 days';
+    end if;
+    return r;
+  end if;
+
+  -- koniec zakładów
+  if r.phase = 'betting' then
+    if r.betting_ends is null or tn < r.betting_ends then return r; end if;
+    if not exists (select 1 from mp_bets where round_id = r.id) then
+      update mp_rounds set betting_ends = tn + make_interval(secs => mp_cfg(p_game, 'bet'))
+       where id = r.id returning * into r;
+      return r;
+    end if;
+    if p_game = 'crash' then
+      update mp_rounds set phase = 'running', started_at = r.betting_ends where id = r.id returning * into r;
+    elsif p_game = 'roulette' then
+      update mp_rounds set phase = 'running', started_at = r.betting_ends,
+             result = jsonb_build_object('n', mp_rand(37))
+       where id = r.id returning * into r;
+    else
+      tk := mp_rand(r.pot::int); acc := 0;
+      for w in
+        select user_id, username, avatar, sum(amount)::bigint as amt
+          from mp_bets where round_id = r.id
+         group by user_id, username, avatar order by min(id)
+      loop
+        acc := acc + w.amt;
+        exit when tk < acc;
+      end loop;
+      pay := (r.pot - floor(r.pot * 0.05))::int;           -- 5% prowizji od puli
+      update mp_rounds set phase = 'running', started_at = r.betting_ends,
+             result = jsonb_build_object('winner', w.user_id, 'name', w.username, 'avatar', w.avatar,
+                                         'ticket', tk, 'pot', r.pot, 'payout', pay)
+       where id = r.id returning * into r;
+    end if;
+  end if;
+
+  -- trwa gra
+  if r.phase = 'running' then
+    if p_game = 'crash' then
+      select crash_point into cp from mp_secret where round_id = r.id;
+      crash_at := r.started_at + make_interval(secs => (ln(cp) / 0.07)::float8);
+      if tn >= crash_at then
+        for b in select * from mp_bets
+                  where round_id = r.id and cashed is null and auto_at is not null and auto_at < cp loop
+          pay := floor(b.amount * b.auto_at)::int;
+          update mp_bets set cashed = b.auto_at, payout = pay where id = b.id;
+          update profiles set balance = balance + pay where id = b.user_id;
+        end loop;
+        update mp_bets set payout = 0 where round_id = r.id and payout is null;
+        for b in select * from mp_bets where round_id = r.id loop
+          perform mp_stat(b.user_id, 'crash', b.amount, b.payout);
+        end loop;
+        update mp_rounds set phase = 'done', result = jsonb_build_object('crash', cp),
+               ends_at = crash_at + make_interval(secs => mp_cfg('crash', 'show'))
+         where id = r.id;
+      else
+        m := mp_crash_mult(extract(epoch from tn - r.started_at));
+        for b in select * from mp_bets
+                  where round_id = r.id and cashed is null and auto_at is not null and auto_at <= m loop
+          pay := floor(b.amount * b.auto_at)::int;
+          update mp_bets set cashed = b.auto_at, payout = pay where id = b.id;
+          update profiles set balance = balance + pay where id = b.user_id;
+        end loop;
+      end if;
+
+    elsif p_game = 'roulette' then
+      if tn >= r.started_at + make_interval(secs => spin) then
+        n := (r.result ->> 'n')::int;
+        update mp_bets set payout = mp_roulette_pay(kind, amount, n) where round_id = r.id;
+        update profiles p set balance = p.balance + s.t
+          from (select user_id, sum(payout) as t from mp_bets where round_id = r.id group by user_id) s
+         where p.id = s.user_id and s.t > 0;
+        for b in select user_id, sum(amount)::int as st, sum(payout)::int as py
+                   from mp_bets where round_id = r.id group by user_id loop
+          perform mp_stat(b.user_id, 'roulette', b.st, b.py);
+        end loop;
+        update mp_rounds set phase = 'done',
+               ends_at = r.started_at + make_interval(secs => spin + mp_cfg('roulette', 'show'))
+         where id = r.id;
+      end if;
+
+    else -- jackpot
+      if tn >= r.started_at + make_interval(secs => spin) then
+        pay := (r.result ->> 'payout')::int;
+        update profiles set balance = balance + pay where id = (r.result ->> 'winner')::uuid;
+        update mp_bets set payout = case when user_id = (r.result ->> 'winner')::uuid then pay else 0 end
+         where round_id = r.id;
+        for b in select * from mp_bets where round_id = r.id loop
+          perform mp_stat(b.user_id, 'jackpot', b.amount, b.payout);
+        end loop;
+        update mp_rounds set phase = 'done',
+               ends_at = r.started_at + make_interval(secs => spin + mp_cfg('jackpot', 'show'))
+         where id = r.id;
+      end if;
+    end if;
+  end if;
+
+  select * into r from mp_rounds where id = r.id;
+  return r;
+end $$;
+
+-- ---------- API dla klienta ----------
+create or replace function public.mp_state(p_game text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r mp_rounds; v uuid := auth.uid();
+begin
+  if v is null then raise exception 'not_authenticated'; end if;
+  if p_game not in ('crash','roulette','jackpot') then raise exception 'bad_game'; end if;
+  r := mp_tick(p_game);
+  return jsonb_build_object(
+    'now', (extract(epoch from clock_timestamp()) * 1000)::bigint,
+    'round', jsonb_build_object(
+      'id', r.id, 'phase', r.phase,
+      'bet_end', (extract(epoch from r.betting_ends) * 1000)::bigint,
+      'start',   (extract(epoch from r.started_at)   * 1000)::bigint,
+      'end',     (extract(epoch from r.ends_at)      * 1000)::bigint,
+      'pot', r.pot, 'result', r.result),
+    'bets', coalesce((
+      select jsonb_agg(jsonb_build_object('u', b.username, 'a', b.avatar, 'k', b.kind, 'm', b.amount,
+                                          'c', b.cashed, 'p', b.payout, 'me', b.user_id = v) order by b.id)
+        from mp_bets b where b.round_id = r.id), '[]'::jsonb),
+    'history', coalesce((
+      select jsonb_agg(h.result order by h.id desc)
+        from (select id, result from mp_rounds
+               where game = p_game and phase = 'done' order by id desc limit 24) h), '[]'::jsonb)
+  );
+end $$;
+
+create or replace function public.mp_crash_bet(p_amount int, p_auto numeric default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v uuid := auth.uid(); r mp_rounds; pr profiles;
+begin
+  if v is null then raise exception 'not_authenticated'; end if;
+  if p_amount is null or p_amount < 1 or p_amount > 10000 then raise exception 'bad_amount'; end if;
+  if p_auto is not null and (p_auto < 1.01 or p_auto > 1000) then raise exception 'bad_auto'; end if;
+  r := mp_tick('crash');
+  if r.phase <> 'betting' or clock_timestamp() >= r.betting_ends then raise exception 'mp_closed'; end if;
+  if exists (select 1 from mp_bets where round_id = r.id and user_id = v) then raise exception 'already_bet'; end if;
+  pr := mp_debit(v, p_amount);
+  insert into mp_bets (round_id, game, user_id, username, avatar, kind, amount, auto_at)
+  values (r.id, 'crash', v, pr.username, pr.avatar, 'crash', p_amount, round(p_auto, 2));
+  update mp_rounds set pot = pot + p_amount where id = r.id;
+  return jsonb_build_object('ok', true, 'round', r.id);
+end $$;
+
+create or replace function public.mp_crash_cashout() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v uuid := auth.uid(); r mp_rounds; b mp_bets; m numeric; pay int;
+begin
+  if v is null then raise exception 'not_authenticated'; end if;
+  r := mp_tick('crash');
+  if r.phase <> 'running' then raise exception 'too_late'; end if;
+  select * into b from mp_bets where round_id = r.id and user_id = v for update;
+  if not found then raise exception 'no_bet'; end if;
+  if b.cashed is not null then raise exception 'already_cashed'; end if;
+  m := mp_crash_mult(extract(epoch from clock_timestamp() - r.started_at));
+  pay := floor(b.amount * m)::int;
+  update mp_bets set cashed = m, payout = pay where id = b.id;
+  update profiles set balance = balance + pay where id = v;
+  return jsonb_build_object('mult', m, 'payout', pay);
+end $$;
+
+create or replace function public.mp_roulette_bet(p_kind text, p_amount int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v uuid := auth.uid(); r mp_rounds; pr profiles; tot bigint; kinds int;
+begin
+  if v is null then raise exception 'not_authenticated'; end if;
+  if p_kind is null or p_kind !~ '^(n([0-9]|[12][0-9]|3[0-6])|red|black|even|odd|low|high|d1|d2|d3)$' then
+    raise exception 'bad_kind';
+  end if;
+  if p_amount is null or p_amount < 1 or p_amount > 10000 then raise exception 'bad_amount'; end if;
+  r := mp_tick('roulette');
+  if r.phase <> 'betting' or clock_timestamp() >= r.betting_ends then raise exception 'mp_closed'; end if;
+  select coalesce(sum(amount), 0), count(*) into tot, kinds from mp_bets where round_id = r.id and user_id = v;
+  if tot + p_amount > 50000 then raise exception 'too_many'; end if;
+  if kinds >= 14 and not exists (select 1 from mp_bets where round_id = r.id and user_id = v and kind = p_kind) then
+    raise exception 'too_many';
+  end if;
+  pr := mp_debit(v, p_amount);
+  update mp_bets set amount = amount + p_amount where round_id = r.id and user_id = v and kind = p_kind;
+  if not found then
+    insert into mp_bets (round_id, game, user_id, username, avatar, kind, amount)
+    values (r.id, 'roulette', v, pr.username, pr.avatar, p_kind, p_amount);
+  end if;
+  update mp_rounds set pot = pot + p_amount where id = r.id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.mp_jackpot_bet(p_amount int) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v uuid := auth.uid(); r mp_rounds; pr profiles; mine int; players int;
+begin
+  if v is null then raise exception 'not_authenticated'; end if;
+  if p_amount is null or p_amount < 1 or p_amount > 10000 then raise exception 'bad_amount'; end if;
+  r := mp_tick('jackpot');
+  if r.phase <> 'betting' or (r.betting_ends is not null and clock_timestamp() >= r.betting_ends) then
+    raise exception 'mp_closed';
+  end if;
+  select coalesce(sum(amount), 0) into mine from mp_bets where round_id = r.id and user_id = v;
+  if mine + p_amount > 100000 then raise exception 'too_many'; end if;
+  select count(*) into players from mp_bets where round_id = r.id;
+  if mine = 0 and players >= 12 then raise exception 'mp_full'; end if;
+  pr := mp_debit(v, p_amount);
+  update mp_bets set amount = amount + p_amount where round_id = r.id and user_id = v;
+  if not found then
+    insert into mp_bets (round_id, game, user_id, username, avatar, kind, amount)
+    values (r.id, 'jackpot', v, pr.username, pr.avatar, 'pot', p_amount);
+    players := players + 1;
+  end if;
+  update mp_rounds set pot = pot + p_amount where id = r.id returning * into r;
+  if r.betting_ends is null and players >= 2 then
+    update mp_rounds set betting_ends = clock_timestamp() + make_interval(secs => mp_cfg('jackpot', 'bet'))
+     where id = r.id;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Wycofanie zakładu z jackpota, dopóki nie wystartował licznik (brak drugiego gracza)
+create or replace function public.mp_jackpot_refund() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v uuid := auth.uid(); r mp_rounds; b mp_bets;
+begin
+  if v is null then raise exception 'not_authenticated'; end if;
+  r := mp_tick('jackpot');
+  if r.phase <> 'betting' or r.betting_ends is not null then raise exception 'locked'; end if;
+  select * into b from mp_bets where round_id = r.id and user_id = v for update;
+  if not found then raise exception 'no_bet'; end if;
+  delete from mp_bets where id = b.id;
+  update profiles set balance = balance + b.amount where id = v;
+  update mp_rounds set pot = pot - b.amount where id = r.id;
+  return jsonb_build_object('ok', true, 'refund', b.amount);
+end $$;
+
+-- ---------- uprawnienia ----------
+revoke all on function public.mp_cfg(text, text), public.mp_rand(int), public.mp_crash_point(),
+  public.mp_crash_mult(numeric), public.mp_roulette_pay(text, int, int), public.mp_debit(uuid, int),
+  public.mp_stat(uuid, text, int, int), public.mp_tick(text) from public, anon, authenticated;
+
+revoke all on function public.mp_state(text), public.mp_crash_bet(int, numeric), public.mp_crash_cashout(),
+  public.mp_roulette_bet(text, int), public.mp_jackpot_bet(int), public.mp_jackpot_refund() from public, anon;
+grant execute on function public.mp_state(text), public.mp_crash_bet(int, numeric), public.mp_crash_cashout(),
+  public.mp_roulette_bet(text, int), public.mp_jackpot_bet(int), public.mp_jackpot_refund() to authenticated;
+
+-- ---------- OPCJONALNIE: płynniejszy koniec crasha ----------
+-- Bez crona koniec rundy jest wykrywany przy najbliższym odpytaniu przez
+-- któregokolwiek gracza (co ~0,45 s w trakcie lotu). Jeśli masz pg_cron
+-- (Database → Extensions), odkomentuj, aby serwer sam domykał rundy co sekundę:
+--
+-- select cron.schedule('mp-tick-crash',    '1 seconds', $$select public.mp_tick('crash')$$);
+-- select cron.schedule('mp-tick-roulette', '1 seconds', $$select public.mp_tick('roulette')$$);
+-- select cron.schedule('mp-tick-jackpot',  '1 seconds', $$select public.mp_tick('jackpot')$$);
