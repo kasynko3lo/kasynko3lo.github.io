@@ -1,8 +1,8 @@
 /* =====================================================================
-   ASTRA LIVE · klient gier multiplayer: Crash, Ruletka Live, Jackpot Royale, Giełda, Rosyjska ruletka
-   Cała logika wyniku, losowanie i salda są po stronie bazy (mp_live.sql, mp_stocks.sql, mp_russian.sql).
+   ASTRA LIVE · klient gier multiplayer: Crash, Ruletka Live, Jackpot Royale, Giełda, Rosyjska ruletka, Pękająca kra, Snake Arena
+   Cała logika wyniku, losowanie i salda są po stronie bazy (mp_live.sql, mp_stocks.sql, mp_russian.sql, mp_floe.sql, mp_snake.sql).
    Ten plik tylko wyświetla stan serwera i wysyła zakłady.
-   API: AstraMP.mount(containerEl, ctx), AstraMP.unmount()
+   API: AstraMP.mount(containerEl, ctx), AstraMP.unmount(), AstraMP.register(def)
    ===================================================================== */
 (() => {
 'use strict';
@@ -53,7 +53,6 @@
 .mp-dock.in .mp-cta{display:none}
 .mp-dock:not(.in) .mp-trade{display:none}
 .mp-dock .mp-trade{margin:0;gap:12px}
-@media(max-width:600px){
 .mp-stage.stock{aspect-ratio:auto;width:100%;min-width:0;height:min(40vh,270px);min-height:220px}
 .mp-trade button .ic{display:none}
 .mp-trade button{padding:10px 6px 8px;border-radius:14px}
@@ -127,6 +126,43 @@
 .rr-seat.d b{text-decoration:line-through}
 .rr-seat i{font-style:normal;font-size:13px}
 @media(prefers-reduced-motion:reduce){.rr-pop{animation-duration:.01s}}
+`;document.head.appendChild(s);}
+
+/* Snake Arena: style */
+{const s=document.createElement('style');s.textContent=`
+.mp-tile.g-snake{--g:#5dffa044;--gb:#5dffa0aa}
+.mp .sn-stage{aspect-ratio:auto;height:min(74vh,680px);min-height:440px;cursor:crosshair;background:#03070c;touch-action:none}
+.sn-hud{position:absolute;left:12px;top:12px;z-index:3;pointer-events:none;display:grid;gap:6px}
+.sn-money{padding:9px 14px;border-radius:14px;background:#06101bcc;border:1px solid #ffd76a55;backdrop-filter:blur(6px)}
+.sn-money small{display:block;font-size:10px;letter-spacing:.14em;font-weight:800;color:#8aa0b6}
+.sn-money b{font:900 26px/1.1 Figtree,system-ui,sans-serif;color:#ffd76a;font-variant-numeric:tabular-nums;text-shadow:0 0 16px #ffd76a66}
+.sn-money em{font-style:normal;font-size:12px;font-weight:800;margin-left:8px}
+.sn-money em.up{color:#5dffa0}.sn-money em.dn{color:#ff8a9c}
+.sn-rank{padding:5px 12px;border-radius:99px;background:#06101bcc;border:1px solid #ffffff1a;font-size:12px;font-weight:800;color:#b1bad3;width:max-content}
+.sn-lb{position:absolute;right:12px;top:12px;z-index:3;pointer-events:none;min-width:150px;max-width:44vw;padding:9px 12px;border-radius:14px;background:#06101bcc;border:1px solid #ffffff1a;backdrop-filter:blur(6px);font-size:12px}
+.sn-lb h4{margin:0 0 5px;font-size:10px;letter-spacing:.14em;color:#8aa0b6}
+.sn-lb div{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-weight:700;color:#dfe8f5}
+.sn-lb div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sn-lb div.me{color:#5dffa0}.sn-lb div b{color:#ffd76a;font-variant-numeric:tabular-nums}
+.sn-map{position:absolute;left:12px;bottom:12px;z-index:3;width:96px;height:96px;border-radius:50%;pointer-events:none;background:#06101bb3;border:1px solid #ffffff22}
+.sn-ctl{position:absolute;left:0;right:0;bottom:14px;z-index:4;display:flex;justify-content:flex-end;align-items:flex-end;gap:12px;padding:0 14px;pointer-events:none}
+.sn-ctl button{pointer-events:auto;border:0;border-radius:18px;font:900 15px Figtree,system-ui,sans-serif;color:#06210f;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+#bBoost{width:74px;height:74px;border-radius:50%;font-size:30px;background:linear-gradient(180deg,#ffe08a,#f0ad2e);box-shadow:0 6px 0 #96660f,0 10px 24px #000a}
+#bBoost:active,#bBoost.on{transform:translateY(4px);box-shadow:0 2px 0 #96660f}
+#bOut{padding:15px 20px;background:linear-gradient(180deg,#b6ff9b,#3fcf55);box-shadow:0 6px 0 #1f7a33,0 10px 24px #000a}
+#bOut.arm{background:linear-gradient(180deg,#ffd0d8,#ed4163);color:#2a0209;box-shadow:0 6px 0 #8a1226}
+#bOut:active{transform:translateY(4px)}
+.sn-lobby,.sn-over{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:14px;background:radial-gradient(circle at 50% 40%,#0b1a2bdd,#02060bf2);backdrop-filter:blur(4px);animation:mpIn .35s both}
+.sn-lobby[hidden],.sn-over[hidden],.sn-hud[hidden],.sn-lb[hidden],.sn-map[hidden],.sn-ctl[hidden]{display:none}
+.sn-card{width:min(400px,100%);display:grid;gap:10px;padding:20px;border-radius:22px;text-align:center;background:linear-gradient(150deg,#16293b,#0d1a27);border:1px solid #ffffff1f;box-shadow:0 30px 70px -20px #000}
+.sn-card h3{margin:0;font-size:24px}.sn-card p{margin:0;color:#b1bad3;font-size:13.5px;line-height:1.5}
+.sn-card label{display:grid;gap:6px;text-align:left;font-size:12px;font-weight:700;color:#b1bad3}
+.sn-card input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid #2d4d6b;background:#09141f;color:#fff;font-size:17px;font-weight:800}
+.sn-ico{font-size:46px;line-height:1;animation:mpFloat 3.6s ease-in-out infinite}
+.sn-note{color:#8aa0b6;font-size:12px}
+.sn-card.dead h3{color:#ed4163}.sn-card.out h3{color:#5dffa0}
+.sn-card b.g{color:#ffd76a}
+@media(max-width:600px){.mp .sn-stage{height:calc(100vh - 230px);min-height:420px}.sn-lb{min-width:120px;font-size:11px}.sn-money b{font-size:22px}}
 `;document.head.appendChild(s);}
 
 /* Stół ruletki jak na stronie głównej (styl wstrzykiwany z JS, żeby nie zależeć od cache CSS) */
@@ -203,7 +239,8 @@ const GAMES = [
   { id: 'jackpot', ico: '💎', name: 'Jackpot Royale', cls: 'g-jackpot', tag: 'Wszyscy wrzucają do jednej puli. Im większy wkład, tym większa szansa.' },
   { id: 'stocks', ico: '📈', name: 'Giełda', cls: 'g-stocks', tag: 'Kupuj i sprzedawaj w trakcie sesji, ile razy chcesz. Wykres świecowy na żywo.' },
   { id: 'russian', ico: '🔫', name: 'Rosyjska ruletka', cls: 'g-rr', tag: 'Rewolwer ma 6 komór i jedną kulę. Gracze naciskają spust po kolei, kto przeżyje, dzieli pulę.' },
-  { id: 'floe', ico: '🧊', name: 'Pękająca kra', cls: 'g-floe', tag: 'Wszyscy stoją na jednej krze. Co rundę pęka kilka pól, a Ty masz chwilę, żeby skoczyć na bezpieczne. Ostatni na krze dzielą pulę.' }
+  { id: 'floe', ico: '🧊', name: 'Pękająca kra', cls: 'g-floe', tag: 'Wszyscy stoją na jednej krze. Co rundę pęka kilka pól, a Ty masz chwilę, żeby skoczyć na bezpieczne. Ostatni na krze dzielą pulę.' },
+  { id: 'snake', ico: '🐍', name: 'Snake Arena', cls: 'g-snake', tag: 'Węże na żywo: jedz kulki-pieniądze, rośnij i wypłać w dowolnej chwili. Wpadniesz w cudze ciało, tracisz wszystko.' }
 ];
 const BET_SECS = { crash: 8, roulette: 20, jackpot: 25, stocks: 10, russian: 20, floe: 15 };
 const SPIN_MS = { roulette: 8000, jackpot: 7000 };
@@ -219,7 +256,8 @@ const ERR = {
   bad_auto: 'Auto-wypłata: od 1.01× do 1000×.', already_bet: 'Masz już zakład w tej rundzie.', mp_full: 'Stół jest pełny.',
   too_late: 'Za późno, rakieta już wybuchła.', no_bet: 'Nie masz zakładu w tej rundzie.', already_cashed: 'Już wypłacono.',
   bad_kind: 'Nieprawidłowy zakład.', too_many: 'Przekroczono limit zakładów w tej rundzie.', banned: 'Konto zablokowane.', locked: 'Zakładu nie można już wycofać.',
-  already_holding: 'Masz już akcje.', no_shares: 'Nie masz akcji do sprzedaży.', too_fast: 'Zbyt szybko, poczekaj chwilę.'
+  already_holding: 'Masz już akcje.', no_shares: 'Nie masz akcji do sprzedaży.', too_fast: 'Zbyt szybko, poczekaj chwilę.',
+  bad_stake: 'Wpisowe do areny: 10–5 000 PLN*.', already_in: 'Masz już aktywnego węża w arenie.', not_alive: 'Twój wąż już nie żyje.', too_early: 'Poczekaj kilka sekund przed wypłatą.'
 };
 
 let C = null, root = null, game = null, off = 0, lastBal = null;
@@ -1419,6 +1457,316 @@ class Floe extends Table {
   }
 }
 
+// =====================================================================
+// SNAKE ARENA (klient). Serwer: mp_snake.sql (RPC: mp_snake_join/status/sync/die/cashout).
+// Pozycje innych węży i kulki przychodzą z mp_snake_sync co ~250 ms, reszta jest wygładzana lokalnie.
+// =====================================================================
+const SNK = { R: 2000, BASE: 170, BOOST: 330, TURN: 3.6, SYNC: 250 };
+const SN_COL = ['#ff5a72', '#ffd76a', '#5dffa0', '#8fe8ff', '#c06bff', '#ff9f5a', '#5db3ff', '#ff7ac8', '#b6ff00', '#7dffc8', '#ffb347', '#9b5cff'];
+const snSegs = b => clamp(Math.round(8 + 2.6 * Math.sqrt(Math.max(0, b))), 8, 150);
+const snRad = b => clamp(6 + Math.sqrt(Math.max(0, b)) * 0.32, 6, 19);
+const snAng = a => { while (a > Math.PI) a -= 6.2832; while (a < -Math.PI) a += 6.2832; return a; };
+const snPel = (id, v) => v >= 30 ? '#ffd76a' : v >= 8 ? '#c06bff' : v >= 3 ? '#8fe8ff' : ['#5dffa0', '#ff7ac8', '#ffb347'][id % 3];
+// rozmieszcza segmenty równo wzdłuż ścieżki głowy i przycina zbędną historię
+function snRes(P, n, sp) {
+  const out = [P[0]]; let need = sp, acc = 0, tot = 0; const lim = n * sp + 60;
+  for (let i = 1; i < P.length; i++) {
+    let ax = P[i - 1].x, ay = P[i - 1].y; const bx = P[i].x, by = P[i].y;
+    let d = Math.hypot(bx - ax, by - ay); tot += d;
+    while (d > 0 && acc + d >= need && out.length < n) {
+      const t = (need - acc) / d; ax += (bx - ax) * t; ay += (by - ay) * t; out.push({ x: ax, y: ay });
+      d = Math.hypot(bx - ax, by - ay); acc = 0; need = sp;
+    }
+    acc += d;
+    if (tot > lim) { P.length = i + 1; break; }
+  }
+  return out;
+}
+const snPrefill = (x, y, ang, n, sp) => { const a = []; for (let k = 0; k < n * sp / 3 + 6; k++) a.push({ x: x - Math.cos(ang) * k * 3, y: y - Math.sin(ang) * k * 3 }); return a; };
+
+class Snake {
+  constructor() {
+    this.dead = false; this.alive = false; this.busy = false; this.syncing = false; this.me = null;
+    this.others = new Map(); this.pel = new Map(); this.eaten = new Map(); this.eatQ = []; this.qv = 0; this.inflight = 0;
+    this.parts = []; this.floats = []; this.sBal = 0; this.tx = 0; this.z = 1; this.cx = null; this.cy = null;
+    this.boostKey = false; this.boostBtn = false; this.mouseDown = false; this.boosting = false;
+    this.outAt = 0; this.safeUntil = 0; this.lastSync = 0; this.lastHud = 0; this.lastEat = 0; this.fails = 0; this.pt = 0; this.shown = 0; this.online = 0;
+    this.loop = this.loop.bind(this);
+  }
+  mount(el) {
+    this.el = el; this.build();
+    const b = q('#mpBack');
+    if (b) { const o = b.onclick; b.onclick = () => { if (this.alive && !confirm('Jesteś w grze! Wyjście bez wypłaty oznacza utratę całej kasy węża. Wyjść?')) return; o && o(); }; }
+    this.kd = e => { if (e.code === 'Space' && this.alive) { e.preventDefault(); this.boostKey = e.type === 'keydown'; } };
+    this.up = () => { this.mouseDown = false; };
+    document.addEventListener('keydown', this.kd); document.addEventListener('keyup', this.kd); document.addEventListener('pointerup', this.up);
+    this.raf = requestAnimationFrame(this.loop);
+    this.status();
+  }
+  build() {
+    this.el.innerHTML =
+      '<div class="mp-stage sn-stage" id="st">' +
+      '<canvas id="cv"></canvas>' +
+      '<div class="sn-hud" id="hud" hidden><div class="sn-money"><small>TWOJA KASA W GRZE</small><b id="smoney">0</b> <span class="mut">PLN*</span><em id="sdelta"></em></div><div class="sn-rank" id="srank"></div></div>' +
+      '<div class="sn-lb" id="lb" hidden></div><canvas class="sn-map" id="mm" width="96" height="96" hidden></canvas>' +
+      '<div class="sn-ctl" id="ctl" hidden><button type="button" id="bOut">💰 Wypłać</button><button type="button" id="bBoost" aria-label="Przyspiesz">⚡</button></div>' +
+      '<div class="sn-lobby" id="lobby"><div class="sn-card"><span class="sn-ico">🐍</span><h3>Snake Arena</h3>' +
+      '<p>Jedz kulki, rośnij i zbieraj PLN*. Kulka to pieniądze. Wpadniesz w cudze ciało lub ścianę i tracisz całą kasę węża. Wypłacić możesz w każdej chwili (prowizja 5%). Zamknięcie gry bez wypłaty = strata.</p>' +
+      '<label>Wpisowe (PLN*, 10–5 000)<input id="am" type="number" min="10" max="5000" value="100" inputmode="numeric"></label>' + QUICK +
+      '<button class="mp-cta" id="go" type="button">Wejdź do areny</button><small class="sn-note" id="note">Sterowanie: mysz lub palec (kierunek), przytrzymanie = przyspieszenie (spacja / ⚡, kosztuje kasę).</small></div></div>' +
+      '<div class="sn-over" id="over" hidden></div></div>';
+    this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.inp = q('#am', this.el); this.btn = q('#go', this.el);
+    wireQuick(q('.mp-quick', this.el), this.inp);
+    this.inp.addEventListener('input', () => { if (+this.inp.value > 5000) this.inp.value = 5000; });
+    this.btn.onclick = () => this.join();
+    const aim = e => { const b = this.cv.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2); if (Math.hypot(dx, dy) > 8) this.tx = Math.atan2(dy, dx); };
+    this.cv.addEventListener('pointermove', aim);
+    this.cv.addEventListener('pointerdown', e => { aim(e); if (e.pointerType === 'mouse') this.mouseDown = true; });
+    this.cv.addEventListener('contextmenu', e => e.preventDefault());
+    const bb = q('#bBoost', this.el);
+    bb.addEventListener('pointerdown', e => { e.preventDefault(); this.boostBtn = true; bb.classList.add('on'); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => bb.addEventListener(ev, () => { this.boostBtn = false; bb.classList.remove('on'); }));
+    q('#bOut', this.el).onclick = () => this.toggleOut();
+  }
+  async status() {
+    try {
+      const s = await C.rpc('mp_snake_status', {}); if (this.dead) return;
+      this.online = (s && s.online) || 0; this.note();
+      if (s && s.session) this.start(s.session);
+    } catch (x) { if (!this.dead && /function|does not exist/i.test((x && x.message) || '')) C.toast('ASTRA Live: brak migracji mp_snake.sql w bazie.', 1); }
+  }
+  note() { const n = q('#note', this.el); if (n && this.online) n.textContent = '🟢 W arenie teraz: ' + this.online + ' · mysz lub palec = kierunek, przytrzymanie = przyspieszenie (kosztuje kasę).'; }
+  async join() {
+    if (this.busy) return;
+    const stake = Math.floor(+this.inp.value || 0);
+    if (stake < 10 || stake > 5000) return C.toast(ERR.bad_stake, 1);
+    this.busy = true; this.btn.disabled = true;
+    try { const s = await C.rpc('mp_snake_join', { p_stake: stake }); C.sfx('open'); C.refresh().then(syncBal); this.start(s); }
+    catch (x) { C.toast(em(x), 1); C.sfx('error'); }
+    finally { this.busy = false; this.btn.disabled = false; }
+  }
+  start(s) {
+    const ang = Math.random() * 6.283, bal = +s.balance, x = +s.x, y = +s.y;
+    this.alive = true; this.outAt = 0; this.eatQ = []; this.qv = 0; this.inflight = 0; this.sBal = bal; this.shown = bal;
+    this.pel.clear(); this.others.clear(); this.eaten.clear(); this.floats = []; this.parts = []; this.fails = 0;
+    this.me = { id: +s.id, name: s.name || 'Ty', x, y, ang, bal, stake: +s.stake || bal, col: SN_COL[+s.id % 12], pts: snPrefill(x, y, ang, snSegs(bal), 6), body: [] };
+    this.tx = ang; this.cx = x; this.cy = y; this.safeUntil = performance.now() + 2500; this.lastSync = 0;
+    ['lobby', 'over'].forEach(i => q('#' + i, this.el).hidden = true);
+    ['hud', 'lb', 'mm', 'ctl'].forEach(i => q('#' + i, this.el).hidden = false);
+    this.paintCtl();
+  }
+  toLobby() {
+    this.alive = false; this.me = null; this.others.clear(); this.pel.clear();
+    ['hud', 'lb', 'mm', 'ctl', 'over'].forEach(i => q('#' + i, this.el).hidden = true);
+    q('#lobby', this.el).hidden = false; this.status();
+  }
+  toggleOut() {
+    if (!this.alive || this.busy) return;
+    if (this.outAt) { this.outAt = 0; C.toast('Wypłata anulowana.'); } else { this.outAt = performance.now() + 3000; C.sfx('open'); }
+    this.paintCtl();
+  }
+  paintCtl() { const b = q('#bOut', this.el); if (!b) return; b.classList.toggle('arm', !!this.outAt); b.textContent = this.outAt ? '✕ Anuluj (' + Math.max(0, Math.ceil((this.outAt - performance.now()) / 1000)) + ')' : '💰 Wypłać'; }
+  fit() {
+    const dpr = Math.min(devicePixelRatio || 1, 2), W = this.st.clientWidth, H = this.st.clientHeight;
+    if (this.cv.width !== Math.round(W * dpr) || this.cv.height !== Math.round(H * dpr)) { this.cv.width = Math.round(W * dpr); this.cv.height = Math.round(H * dpr); }
+    const x = this.cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0); return { x, W, H };
+  }
+  loop(t) {
+    this.raf = requestAnimationFrame(this.loop);
+    if (!this.st || !this.st.isConnected) return;
+    const dt = Math.min(.05, (t - (this.pt || t)) / 1000); this.pt = t;
+    if (this.alive) { this.step(dt, t); if (this.alive && !this.syncing && t - this.lastSync >= SNK.SYNC) this.sync(t); }
+    this.draw(t, dt);
+  }
+  step(dt, t) {
+    const m = this.me;
+    m.ang += clamp(snAng(this.tx - m.ang), -SNK.TURN * dt, SNK.TURN * dt);
+    this.boosting = (this.boostKey || this.boostBtn || this.mouseDown) && m.bal >= 6;
+    const sp = this.boosting ? SNK.BOOST : SNK.BASE;
+    m.x += Math.cos(m.ang) * sp * dt; m.y += Math.sin(m.ang) * sp * dt;
+    const h = m.pts[0];
+    if (Math.hypot(m.x - h.x, m.y - h.y) >= 3) m.pts.unshift({ x: m.x, y: m.y }); else { h.x = m.x; h.y = m.y; }
+    m.bal = this.sBal + this.qv + this.inflight;
+    const r = snRad(m.bal), n = snSegs(m.bal);
+    m.body = snRes(m.pts, n, Math.max(5, r * .78));
+    // inni gracze: wygładzanie do ostatniej pozycji z serwera
+    for (const o of this.others.values()) {
+      const age = Math.min(.7, (t - o.up) / 1000), spd = o.boost ? SNK.BOOST : SNK.BASE;
+      const ex = o.tx + Math.cos(o.ang) * spd * age, ey = o.ty + Math.sin(o.ang) * spd * age, k = Math.min(1, dt * 9);
+      o.x += (ex - o.x) * k; o.y += (ey - o.y) * k;
+      const oh = o.pts[0];
+      if (Math.hypot(o.x - oh.x, o.y - oh.y) >= 3) o.pts.unshift({ x: o.x, y: o.y }); else { oh.x = o.x; oh.y = o.y; }
+      o.body = snRes(o.pts, snSegs(o.bal), Math.max(5, snRad(o.bal) * .78));
+    }
+    // jedzenie kulek (z lekkim przyciąganiem)
+    const er = r + 14;
+    for (const [id, p] of this.pel) {
+      const dx = m.x - p.x, dy = m.y - p.y, d2 = dx * dx + dy * dy;
+      if (d2 < (er + 55) * (er + 55)) {
+        if (d2 < er * er) {
+          this.pel.delete(id); this.eaten.set(id, t); this.eatQ.push({ id, v: p.v }); this.qv += p.v;
+          this.floats.push({ x: p.x, y: p.y, t0: t, txt: '+' + p.v, c: snPel(id, p.v) });
+          if (t - this.lastEat > 90) { this.lastEat = t; C.sfx('tick'); }
+        } else { const k = Math.min(1, dt * 8); p.x += dx * k; p.y += dy * k; }
+      }
+    }
+    // śmierć: ściana lub cudze ciało (po ochronie startowej)
+    if (t > this.safeUntil) {
+      if (Math.hypot(m.x, m.y) > SNK.R - r * .6) return this.die();
+      for (const o of this.others.values()) {
+        if (Math.hypot(o.x - m.x, o.y - m.y) > 480) continue;
+        const rr = r + snRad(o.bal) - 3;
+        for (let i = 2; i < o.body.length; i++) { const b = o.body[i], dx = b.x - m.x, dy = b.y - m.y; if (dx * dx + dy * dy < rr * rr) return this.die(); }
+      }
+    }
+    if (this.outAt) { this.paintCtl(); if (t >= this.outAt) this.doOut(); }
+    if (t - this.lastHud > 120) { this.lastHud = t; this.hud(); }
+  }
+  hud() {
+    const m = this.me; this.shown += (m.bal - this.shown) * .35;
+    q('#smoney', this.el).textContent = fmt(Math.round(this.shown));
+    const d = Math.round(m.bal - m.stake), e = q('#sdelta', this.el); e.textContent = (d >= 0 ? '+' : '−') + fmt(Math.abs(d)); e.className = d >= 0 ? 'up' : 'dn';
+    const all = [{ n: m.name, b: m.bal, me: 1 }].concat([...this.others.values()].map(o => ({ n: o.name, b: o.bal }))).sort((a, b) => b.b - a.b);
+    const rk = all.findIndex(x => x.me) + 1;
+    q('#srank', this.el).textContent = 'Miejsce ' + rk + ' / ' + all.length;
+    q('#lb', this.el).innerHTML = '<h4>RANKING ARENY</h4>' + all.slice(0, 6).map(x => '<div class="' + (x.me ? 'me' : '') + '"><span>' + C.esc(x.n) + '</span><b>' + fmt(Math.floor(x.b)) + '</b></div>').join('');
+  }
+  async sync(t) {
+    this.syncing = true; this.lastSync = t;
+    const m = this.me, ids = this.eatQ.splice(0, 60); this.inflight = ids.reduce((a, e) => a + e.v, 0); this.qv = this.eatQ.reduce((a, e) => a + e.v, 0);
+    try {
+      const r = await C.rpc('mp_snake_sync', { p_x: m.x, p_y: m.y, p_ang: m.ang, p_boost: !!this.boosting, p_eat: ids.map(e => e.id) });
+      this.syncing = false; this.fails = 0;
+      if (this.dead || !this.alive || this.me !== m) return;
+      this.inflight = 0;
+      if (!r.alive) { this.die(true); return; }
+      this.sBal = +r.balance; this.online = r.online || this.online;
+      if (Math.hypot(m.x - r.sx, m.y - r.sy) > 320) { m.x = r.sx; m.y = r.sy; m.pts = snPrefill(m.x, m.y, m.ang, snSegs(m.bal), 6); }
+      const seen = new Set(), tNow = performance.now();
+      for (const [id, te] of this.eaten) if (tNow - te > 3000) this.eaten.delete(id);
+      for (const a of r.pellets) { seen.add(a[0]); if (!this.eaten.has(a[0]) && !this.pel.has(a[0])) this.pel.set(a[0], { x: a[1], y: a[2], v: a[3], ph: Math.random() * 6 }); }
+      for (const id of this.pel.keys()) if (!seen.has(id)) this.pel.delete(id);
+      const ids2 = new Set();
+      for (const a of r.players) {
+        ids2.add(a[0]); let o = this.others.get(a[0]);
+        if (!o) { o = { id: a[0], name: a[1], x: a[2], y: a[3], ang: a[4], col: SN_COL[a[0] % 12], pts: snPrefill(a[2], a[3], a[4], snSegs(a[6]), 6), body: [] }; this.others.set(a[0], o); }
+        if (Math.hypot(a[2] - o.x, a[3] - o.y) > 500) { o.x = a[2]; o.y = a[3]; o.pts = snPrefill(a[2], a[3], a[4], snSegs(a[6]), 6); }
+        o.tx = a[2]; o.ty = a[3]; o.ang = a[4]; o.boost = !!a[5]; o.bal = a[6]; o.up = tNow;
+      }
+      for (const id of this.others.keys()) if (!ids2.has(id)) this.others.delete(id);
+    } catch (x) {
+      this.syncing = false; this.inflight = 0;
+      this.eatQ = ids.concat(this.eatQ); this.qv = this.eatQ.reduce((a, e) => a + e.v, 0);
+      if (++this.fails === 8) C.toast('Problem z połączeniem z areną…', 1);
+    }
+  }
+  die(server) {
+    if (!this.alive) return; const m = this.me; this.alive = false; this.outAt = 0;
+    const lost = Math.floor(m.bal);
+    if (!server) C.rpc('mp_snake_die', {}).catch(() => {});
+    C.sfx('boom'); flash(this.st, 'lose'); this.st.classList.add('mp-shake'); setTimeout(() => this.st.classList.remove('mp-shake'), 600);
+    for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, s = 60 + Math.random() * 260; this.parts.push({ x: m.x, y: m.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1, c: m.col, r: 3 + Math.random() * 5 }); }
+    C.refresh().then(syncBal);
+    setTimeout(() => { if (this.dead || this.alive) return; ['hud', 'lb', 'mm', 'ctl'].forEach(i => q('#' + i, this.el).hidden = true); this.over('dead', lost); }, 1100);
+  }
+  async doOut() {
+    this.outAt = 0; this.paintCtl(); this.busy = true;
+    try {
+      while (this.syncing) await sleep(40);
+      await this.sync(performance.now()); while (this.syncing) await sleep(40);
+      if (!this.alive) return;
+      const r = await C.rpc('mp_snake_cashout', {});
+      this.alive = false; C.sfx('success'); burst(this.st, 140); C.refresh().then(syncBal);
+      ['hud', 'lb', 'mm', 'ctl'].forEach(i => q('#' + i, this.el).hidden = true);
+      this.over('out', r.payout, r);
+    } catch (x) { C.toast(em(x), 1); C.sfx('error'); } finally { this.busy = false; }
+  }
+  over(kind, amt, r) {
+    const o = q('#over', this.el);
+    o.innerHTML = kind === 'dead'
+      ? '<div class="sn-card dead"><span class="sn-ico">💀</span><h3>Koniec gry</h3><p>Straciłeś <b class="g">' + fmt(amt) + ' PLN*</b>. Twoje kulki rozsypały się po arenie, a ktoś je zaraz zje.</p><button class="mp-cta" id="again" type="button">Zagraj ponownie</button></div>'
+      : '<div class="sn-card out"><span class="sn-ico">💰</span><h3>Wypłacono!</h3><p>Na saldo trafiło <b class="g">+' + fmt(amt) + ' PLN*</b> (prowizja ' + fmt(r.fee) + ', wpisowe ' + fmt(r.stake) + '). Wynik: <b class="g">' + (amt - r.stake >= 0 ? '+' : '−') + fmt(Math.abs(amt - r.stake)) + ' PLN*</b></p><button class="mp-cta" id="again" type="button">Zagraj ponownie</button></div>';
+    o.hidden = false; q('#again', this.el).onclick = () => this.toLobby();
+  }
+  draw(t, dt) {
+    const { x, W, H } = this.fit(), m = this.me, R = SNK.R;
+    const tz = m ? clamp(1.08 - snSegs(m.bal) / 380, .55, 1) : 1; this.z += (tz - this.z) * .05;
+    const tx = m ? m.x : 0, ty = m ? m.y : 0;
+    if (this.cx == null) { this.cx = tx; this.cy = ty; }
+    this.cx += (tx - this.cx) * .2; this.cy += (ty - this.cy) * .2;
+    const z = this.z, cx = this.cx, cy = this.cy, X = wx => (wx - cx) * z + W / 2, Y = wy => (wy - cy) * z + H / 2;
+    x.fillStyle = '#03070c'; x.fillRect(0, 0, W, H);
+    const ox = X(0), oy = Y(0), rr = R * z;
+    const g = x.createRadialGradient(ox, oy, 0, ox, oy, rr); g.addColorStop(0, '#10263a'); g.addColorStop(1, '#091623');
+    x.fillStyle = g; x.beginPath(); x.arc(ox, oy, rr, 0, 6.2832); x.fill();
+    x.save(); x.beginPath(); x.arc(ox, oy, rr, 0, 6.2832); x.clip();
+    const gs = 70; x.strokeStyle = '#ffffff0f'; x.lineWidth = 1; x.beginPath();
+    for (let gx = Math.floor((cx - W / 2 / z) / gs) * gs; gx < cx + W / 2 / z; gx += gs) { const sx = X(gx); x.moveTo(sx, 0); x.lineTo(sx, H); }
+    for (let gy = Math.floor((cy - H / 2 / z) / gs) * gs; gy < cy + H / 2 / z; gy += gs) { const sy = Y(gy); x.moveTo(0, sy); x.lineTo(W, sy); }
+    x.stroke(); x.restore();
+    x.lineWidth = 8 * Math.max(.6, z); x.strokeStyle = '#ff3b5c'; x.globalAlpha = .85; x.beginPath(); x.arc(ox, oy, rr, 0, 6.2832); x.stroke(); x.globalAlpha = 1;
+    // kulki
+    for (const [id, p] of this.pel) {
+      const sx = X(p.x), sy = Y(p.y); if (sx < -24 || sx > W + 24 || sy < -24 || sy > H + 24) continue;
+      const rad = (2.8 + Math.sqrt(p.v) * 1.5) * z * (1 + .18 * Math.sin(t / 220 + p.ph)), c = snPel(id, p.v);
+      x.fillStyle = c; x.globalAlpha = .22; x.beginPath(); x.arc(sx, sy, rad * 2.1, 0, 6.2832); x.fill();
+      x.globalAlpha = 1; x.beginPath(); x.arc(sx, sy, rad, 0, 6.2832); x.fill();
+    }
+    // węże: najpierw inni, na wierzchu gracz
+    for (const o of this.others.values()) this.snake(x, o, X, Y, z, W, H, t, false);
+    if (m) this.snake(x, m, X, Y, z, W, H, t, true);
+    // cząstki i napisy
+    this.parts = this.parts.filter(p => p.l > 0);
+    for (const p of this.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .97; p.vy *= .97; p.l -= dt * .9; x.globalAlpha = clamp(p.l, 0, 1); x.fillStyle = p.c; x.beginPath(); x.arc(X(p.x), Y(p.y), p.r * z, 0, 6.2832); x.fill(); }
+    x.globalAlpha = 1;
+    this.floats = this.floats.filter(f => t - f.t0 < 900);
+    x.textAlign = 'center'; x.font = '900 14px Figtree,system-ui,sans-serif';
+    for (const f of this.floats) { const k = (t - f.t0) / 900; x.globalAlpha = 1 - k; x.fillStyle = f.c; x.fillText(f.txt, X(f.x), Y(f.y) - 10 - k * 30); }
+    x.globalAlpha = 1;
+    if (m) this.minimap();
+  }
+  snake(x, o, X, Y, z, W, H, t, isMe) {
+    const b = o.body; if (!b || !b.length) return;
+    const r = snRad(o.bal) * z, col = o.col, boost = isMe ? this.boosting : o.boost;
+    if (boost) { x.shadowColor = col; x.shadowBlur = 16 * z; }
+    for (let i = b.length - 1; i >= 0; i--) {
+      const sx = X(b[i].x), sy = Y(b[i].y); if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
+      const rad = r * (1 - .16 * i / b.length);
+      x.fillStyle = col; x.beginPath(); x.arc(sx, sy, rad, 0, 6.2832); x.fill();
+      if (i % 2 === 0) { x.fillStyle = '#00000030'; x.beginPath(); x.arc(sx, sy, rad, 0, 6.2832); x.fill(); }
+    }
+    x.shadowBlur = 0;
+    const hx = X(b[0].x), hy = Y(b[0].y), a = o.ang;
+    x.fillStyle = '#ffffff30'; x.beginPath(); x.arc(hx, hy, r, 0, 6.2832); x.fill();
+    for (const sd of [1, -1]) {
+      const ex = hx + Math.cos(a) * r * .35 - Math.sin(a) * r * .5 * sd, ey = hy + Math.sin(a) * r * .35 + Math.cos(a) * r * .5 * sd;
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(ex, ey, r * .34, 0, 6.2832); x.fill();
+      x.fillStyle = '#05080c'; x.beginPath(); x.arc(ex + Math.cos(a) * r * .12, ey + Math.sin(a) * r * .12, r * .17, 0, 6.2832); x.fill();
+    }
+    if (hx < -80 || hx > W + 80 || hy < -80 || hy > H + 80) return;
+    x.textAlign = 'center'; x.shadowColor = '#000'; x.shadowBlur = 5;
+    x.font = '800 ' + Math.round(clamp(11 + z * 2, 11, 14)) + 'px Figtree,system-ui,sans-serif';
+    x.fillStyle = isMe ? '#5dffa0' : '#e6eef9'; x.fillText(o.name, hx, hy - r - 22);
+    x.fillStyle = '#ffd76a'; x.fillText(fmt(Math.floor(o.bal)) + ' PLN*', hx, hy - r - 8);
+    x.shadowBlur = 0;
+    if (isMe && this.outAt) {
+      const k = clamp(1 - (this.outAt - t) / 3000, 0, 1);
+      x.strokeStyle = '#5dffa0'; x.lineWidth = 4; x.beginPath(); x.arc(hx, hy, r + 10, -1.5708, -1.5708 + k * 6.2832); x.stroke();
+    }
+    if (isMe && t < this.safeUntil) { x.strokeStyle = '#8fe8ffaa'; x.lineWidth = 2; x.setLineDash([5, 5]); x.beginPath(); x.arc(hx, hy, r + 8, 0, 6.2832); x.stroke(); x.setLineDash([]); }
+  }
+  minimap() {
+    const c = q('#mm', this.el), x = c.getContext('2d'), s = c.width / 2, k = (s - 6) / SNK.R;
+    x.clearRect(0, 0, c.width, c.height);
+    for (const o of this.others.values()) { x.fillStyle = o.col; x.beginPath(); x.arc(s + o.x * k, s + o.y * k, 3, 0, 6.2832); x.fill(); }
+    const m = this.me; x.fillStyle = '#fff'; x.shadowColor = '#fff'; x.shadowBlur = 6; x.beginPath(); x.arc(s + m.x * k, s + m.y * k, 3.6, 0, 6.2832); x.fill(); x.shadowBlur = 0;
+  }
+  destroy() {
+    this.dead = true; cancelAnimationFrame(this.raf);
+    document.removeEventListener('keydown', this.kd); document.removeEventListener('keyup', this.kd); document.removeEventListener('pointerup', this.up);
+  }
+}
+
 /* ---------- hub i montowanie ---------- */
 function hub() {
   if (game) { game.destroy(); game = null; }
@@ -1428,7 +1776,7 @@ function hub() {
 }
 function open(id) {
   const ext = EXT[id];
-  const Klass = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian, floe: Floe }[id] || (ext && ext.K);
+  const Klass = { crash: Crash, roulette: Roulette, jackpot: Jackpot, stocks: Stocks, russian: Russian, floe: Floe, snake: Snake }[id] || (ext && ext.K);
   const meta = GAMES.find(g => g.id === id) || (ext && ext.meta);
   if (!Klass || !meta) { C.toast('Ta gra nie jest jeszcze dostępna.', 1); return; }
   root.innerHTML = '<div class="mp"><div class="mp-bar"><button type="button" class="btn ghost sm" id="mpBack">← Wszystkie gry</button><b>' + meta.ico + ' ' + meta.name + '</b><span class="mp-bal">Saldo <b id="mpBal">0</b> PLN*</span></div><div id="mpGame"></div></div>';
@@ -1440,11 +1788,11 @@ function open(id) {
 function mount(host, ctx) { unmount(); C = ctx; root = host; hub(); }
 function unmount() { if (game) { game.destroy(); game = null; } }
 
-    const EXT = {};
-    window.AstraMP = {
-      mount, unmount,
-      register(def) { EXT[def.meta.id] = def; },
-      kit: { Table, q, fmt, clamp, reduce, burst, flash, launch, popNum, RING, ringSet, QUICK, wireQuick, avatar, em, sleep, now, syncBal,
-             setOff: v => { off = v; }, get C() { return C; } }
-    };
+const EXT = {};
+window.AstraMP = {
+  mount, unmount,
+  register(def) { EXT[def.meta.id] = def; },
+  kit: { Table, q, fmt, clamp, reduce, burst, flash, launch, popNum, RING, ringSet, QUICK, wireQuick, avatar, em, sleep, now, syncBal,
+         setOff: v => { off = v; }, get C() { return C; } }
+};
 })();
