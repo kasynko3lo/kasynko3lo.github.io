@@ -158,6 +158,7 @@ button,input{font-family:inherit}
 @keyframes snBump{40%{transform:scale(1.18);color:#fff}}
 .sn-money em{font-style:normal;font-size:13px;font-weight:800;margin-left:8px}
 .sn-money em.up{color:#5dffa0}.sn-money em.dn{color:#ff8a9c}
+.sn-rank:empty{display:none}
 .sn-rank{padding:6px 14px;border-radius:99px;font:800 12px Figtree,system-ui,sans-serif;color:#cfe3f5;width:max-content}
 .sn-lb{position:absolute;right:12px;top:12px;z-index:3;pointer-events:none;min-width:158px;max-width:46vw;padding:10px 12px;border-radius:18px;font-size:12px}
 .sn-lb h4{margin:0 0 6px;font:800 10px Figtree,system-ui,sans-serif;letter-spacing:.16em;color:#8aa0b6}
@@ -1530,7 +1531,7 @@ class Snake {
   constructor() {
     this.dead = false; this.alive = false; this.busy = false; this.syncing = false; this.me = null;
     this.others = new Map(); this.pel = new Map(); this.eaten = new Map(); this.eatQ = []; this.qv = 0; this.inflight = 0;
-    this.parts = []; this.floats = []; this.rings = []; this.sBal = 0; this.tx = 0; this.z = 1; this.cx = null; this.cy = null; this.shake = 0; this.flashK = 0;
+    this.parts = []; this.floats = []; this.rings = []; this.bots = []; this.botKills = 0; this.botCd = 0; this.cEx = 0; this.cEy = 0; this.red = reduce(); this.sBal = 0; this.tx = 0; this.z = 1; this.cx = null; this.cy = null; this.shake = 0; this.flashK = 0;
     this.boostKey = false; this.boostBtn = false; this.mouseDown = false; this.boosting = false; this.keys = new Set(); this.joy = null;
     this.outAt = 0; this.safeUntil = 0; this.lastSync = 0; this.lastHud = 0; this.lastEat = 0; this.fails = 0; this.pt = 0; this.shown = 0; this.online = 0; this.lastShown = 0;
     this.stars = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + .4, p: Math.random() * 6 }));
@@ -1560,14 +1561,14 @@ class Snake {
     this.el.innerHTML =
       '<style>' + SNCSS + '</style><div class="sn-stage" id="st">' +
       '<canvas id="cv"></canvas>' +
-      '<div class="sn-hud" id="hud" hidden><div class="sn-money sn-glass"><small>TWOJA KASA W GRZE</small><b id="smoney">0</b> <span class="mut">PLN*</span><em id="sdelta"></em></div><div class="sn-rank sn-glass" id="srank"></div></div>' +
+      '<div class="sn-hud" id="hud" hidden><div class="sn-money sn-glass"><small>TWOJA KASA W GRZE</small><b id="smoney">0</b> <span class="mut">PLN*</span><em id="sdelta"></em></div><div class="sn-rank sn-glass" id="srank"></div><div class="sn-rank sn-glass" id="sbots"></div></div>' +
       '<div class="sn-lb sn-glass" id="lb" hidden></div><div class="sn-vig" id="vig"></div><div class="sn-warn" id="warn">⚠ ŚCIANA ARENY</div><canvas class="sn-map" id="mm" width="96" height="96" hidden></canvas>' +
       '<div class="sn-ctl" id="ctl" hidden><button type="button" id="bOut">💰 Wypłać</button><button type="button" id="bBoost" aria-label="Przyspiesz">⚡</button></div>' +
       '<div class="sn-lobby" id="lobby"><div class="sn-card"><span class="sn-ico">🐍</span><h3>Snake Arena</h3>' +
       '<p>Jedz kulki, rośnij i zbieraj PLN*. Kulka to pieniądze. Wpadniesz w cudze ciało lub ścianę i tracisz całą kasę węża. Wypłacić możesz w każdej chwili (prowizja 5%). Zamknięcie gry bez wypłaty = strata.</p>' +
       '<label>Wpisowe (PLN*, 10–5 000)<input id="am" type="number" min="10" max="5000" value="100" inputmode="numeric"></label>' + SNQ +
       '<button class="sn-cta" id="go" type="button">Wejdź do areny</button>' +
-      '<div class="sn-keys"><span>🖱 mysz: kierunek</span><span>LPM / spacja: ⚡</span><span>WASD / strzałki</span><span>📱 palec: kierunek</span></div><small class="sn-note" id="note">Przyspieszenie kosztuje kasę, więc używaj go z głową.</small></div></div>' +
+      '<div class="sn-keys"><span>🖱 mysz: kierunek</span><span>LPM / spacja: ⚡</span><span>WASD / strzałki</span><span>📱 palec: kierunek</span></div><small class="sn-note" id="note">Gdy w arenie jest mało graczy, pojawiają się 🤖 boty treningowe. Możesz je pokonać (nie wpływają na Twoje saldo). Przyspieszenie kosztuje kasę.</small></div></div>' +
       '<div class="sn-over" id="over" hidden></div></div>';
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.inp = q('#am', this.el); this.btn = q('#go', this.el);
     wireQuick(q('.sn-quick', this.el), this.inp);
@@ -1601,7 +1602,7 @@ class Snake {
   }
   start(s) {
     const ang = Math.random() * 6.283, bal = +s.balance, x = +s.x, y = +s.y;
-    this.alive = true; this.outAt = 0; this.eatQ = []; this.qv = 0; this.inflight = 0; this.sBal = bal; this.shown = bal; this.joy = null; this.keys.clear(); this.av = 0;
+    this.alive = true; this.outAt = 0; this.eatQ = []; this.qv = 0; this.inflight = 0; this.sBal = bal; this.shown = bal; this.joy = null; this.keys.clear(); this.av = 0; this.bots = []; this.botKills = 0; this.botCd = 0; this.cEx = 0; this.cEy = 0;
     this.pel.clear(); this.others.clear(); this.eaten.clear(); this.floats = []; this.parts = []; this.rings = []; this.fails = 0; this.shake = 0;
     this.me = { id: +s.id, name: s.name || 'Ty', x, y, ang, bal, vb: bal, stake: +s.stake || bal, col: SN_COL[+s.id % 12], pts: snPrefill(x, y, ang, snSegs(bal), 6), body: [] };
     this.tx = ang; this.cx = x; this.cy = y; this.safeUntil = performance.now() + 2500; this.lastSync = 0;
@@ -1632,9 +1633,9 @@ class Snake {
   loop(t) {
     this.raf = requestAnimationFrame(this.loop);
     if (!this.st || !this.st.isConnected) return;
-    const raw = t - (this.pt || t), dt = Math.min(.05, raw / 1000); this.pt = t;
+    const raw = t - (this.pt || t), dt = Math.min(.25, raw / 1000); this.pt = t;
     this.ema = (this.ema || 16) * .94 + Math.min(raw, 100) * .06;
-    if (this.ema > 24 && t - (this.lq || 0) > 1500 && (this.dprMax || 2) > 1) { this.lq = t; this.dprMax = Math.max(1, (this.dprMax || 2) - .25); }
+    if (this.ema > 28 && t - (this.lq || 0) > 1500 && (this.dprMax || 2) > 1) { this.lq = t; this.dprMax = Math.max(1, (this.dprMax || 2) - .25); }
     try {
       if (this.alive) { this.step(dt, t); if (this.alive && !this.syncing && t - this.lastSync >= SNK.SYNC) this.sync(t); }
       else if (!this.me) this.stepDemo(dt);
@@ -1649,17 +1650,57 @@ class Snake {
       o.body = snRes(o.pts, snSegs(o.bal), snSp(o.bal));
     }
   }
-  spark(x, y, c, n, sp) { if (reduce()) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = (sp || 60) * (.4 + Math.random()); this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1, c, r: 1.5 + Math.random() * 2.5 }); } }
-  step(dt, t) {
+  spawnBot() {
+    const m = this.me, names = ['Bolek', 'Ania', 'Kuba', 'Magda', 'Tomek', 'Zosia', 'Heniek', 'Ola', 'Rysiek', 'Basia'];
+    let x, y, tries = 0;
+    do { const a = Math.random() * 6.283, d = 550 + Math.random() * 450; x = m.x + Math.cos(a) * d; y = m.y + Math.sin(a) * d; } while (Math.hypot(x, y) > SNK.R - 350 && ++tries < 12);
+    if (Math.hypot(x, y) > SNK.R - 350) return;
+    const ang = Math.random() * 6.283, bal = 25 + Math.random() * 260;
+    this.bots.push({ x, y, ang, av: 0, wa: ang, bal, vb: bal, col: SN_COL[Math.floor(Math.random() * 12)], name: '🤖 ' + names[Math.floor(Math.random() * names.length)], hunt: Math.random() < .45, pts: snPrefill(x, y, ang, snSegs(bal), 6), body: [], bot: 1, boost: false });
+  }
+  killBot(b, t) {
+    const i = this.bots.indexOf(b); if (i < 0) return; this.bots.splice(i, 1);
+    (b.body || []).forEach((s, k) => { if (k % 2 === 0) this.spark(s.x, s.y, k % 4 === 0 ? '#fff' : b.col, 3, 200); });
+    this.rings.push({ x: b.x, y: b.y, t0: performance.now(), c: b.col, big: 1 });
+    this.floats.push({ x: b.x, y: b.y, t0: t, txt: '🤖 pokonany!', c: '#8fe8ff' });
+    this.botKills++; C.sfx('success'); try { navigator.vibrate && navigator.vibrate(40); } catch (_) {}
+  }
+  stepBots(dt, t) {
+    const m = this.me, want = clamp(5 - this.others.size, 0, 4);
+    if (this.bots.length < want && t > this.botCd) { this.botCd = t + 2200; this.spawnBot(); }
+    while (this.bots.length > want) this.bots.pop();
+    for (const b of this.bots.slice()) {
+      b.wa += (Math.random() - .5) * dt * 3;
+      let target = b.wa; const dx = m.x - b.x, dy = m.y - b.y, dm = Math.hypot(dx, dy);
+      b.boost = false;
+      if (Math.hypot(b.x, b.y) > SNK.R - 380) target = Math.atan2(-b.y, -b.x);
+      else if (b.hunt && dm < 900) { target = Math.atan2(dy + Math.sin(m.ang) * 130, dx + Math.cos(m.ang) * 130); b.boost = dm < 450 && b.bal > 30; }
+      const w = clamp(snAng(target - b.ang) * 6, -4.5, 4.5); b.av += (w - b.av) * (1 - Math.exp(-dt * 10)); b.ang += b.av * dt;
+      const sp = b.boost ? SNK.BOOST * .85 : SNK.BASE * .9; b.x += Math.cos(b.ang) * sp * dt; b.y += Math.sin(b.ang) * sp * dt;
+      const h = b.pts[0]; if (Math.hypot(b.x - h.x, b.y - h.y) >= 3) b.pts.unshift({ x: b.x, y: b.y }); else { h.x = b.x; h.y = b.y; }
+      b.bal += dt * (1 + Math.random()); b.vb += (b.bal - b.vb) * (1 - Math.exp(-dt * 8));
+      b.body = snRes(b.pts, snSegs(b.vb), snSp(b.vb));
+      const rr = snRad(b.vb) + snRad(m.vb) - 2, r2 = rr * rr; let dead = Math.hypot(b.x, b.y) > SNK.R - 40;
+      for (let i = 2; i < m.body.length && !dead; i++) { const s = m.body[i], ex = s.x - b.x, ey = s.y - b.y; if (ex * ex + ey * ey < r2) dead = true; }
+      for (let i = 2; i < b.body.length && !dead; i++) { const s = b.body[i], ex = s.x - m.x, ey = s.y - m.y; if (ex * ex + ey * ey < r2) dead = true; }
+      if (dead) this.killBot(b, t);
+    }
+  }
+  spark(x, y, c, n, sp) { if (this.red) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = (sp || 60) * (.4 + Math.random()); this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1, c, r: 1.5 + Math.random() * 2.5 }); } }
+  move(d) {
     const m = this.me;
-    const want = clamp(snAng(this.tx - m.ang) * 9, -SNK.TURN, SNK.TURN); this.av = (this.av || 0) + (want - (this.av || 0)) * (1 - Math.exp(-dt * 16)); m.ang += this.av * dt;
-    const was = this.boosting;
-    this.boosting = (this.boostKey || this.boostBtn || this.mouseDown) && m.bal >= 6;
-    if (this.boosting && !was) C.sfx('click');
+    const want = clamp(snAng(this.tx - m.ang) * 9, -SNK.TURN, SNK.TURN); this.av = (this.av || 0) + (want - (this.av || 0)) * (1 - Math.exp(-d * 16)); m.ang += this.av * d;
     const sp = this.boosting ? SNK.BOOST : SNK.BASE;
-    m.x += Math.cos(m.ang) * sp * dt; m.y += Math.sin(m.ang) * sp * dt;
+    m.x += Math.cos(m.ang) * sp * d; m.y += Math.sin(m.ang) * sp * d;
+    const k = 1 - Math.exp(-d * 5), kx = this.cEx * k, ky = this.cEy * k; m.x += kx; m.y += ky; this.cEx -= kx; this.cEy -= ky;
     const h = m.pts[0];
     if (Math.hypot(m.x - h.x, m.y - h.y) >= 3) m.pts.unshift({ x: m.x, y: m.y }); else { h.x = m.x; h.y = m.y; }
+  }
+  step(dt, t) {
+    const m = this.me, was = this.boosting;
+    this.boosting = (this.boostKey || this.boostBtn || this.mouseDown) && m.bal >= 6;
+    if (this.boosting && !was) C.sfx('click');
+    let rem = dt, g = 0; while (rem > 1e-4 && g++ < 16) { const d = Math.min(rem, 1 / 60); this.move(d); rem -= d; }
     m.bal = this.sBal + this.qv + this.inflight;
     m.vb += (m.bal - m.vb) * (1 - Math.exp(-dt * 8));
     const r = snRad(m.vb), n = snSegs(m.vb);
@@ -1674,6 +1715,7 @@ class Snake {
       if (Math.hypot(o.x - oh.x, o.y - oh.y) >= 3) o.pts.unshift({ x: o.x, y: o.y }); else { oh.x = o.x; oh.y = o.y; }
       o.body = snRes(o.pts, snSegs(o.vb), snSp(o.vb));
     }
+    this.stepBots(dt, t);
     const er = r + 14;
     for (const [id, p] of this.pel) {
       const dx = m.x - p.x, dy = m.y - p.y, d2 = dx * dx + dy * dy;
@@ -1703,9 +1745,10 @@ class Snake {
     if (v > this.lastShown) { sm.classList.remove('bump'); void sm.offsetWidth; sm.classList.add('bump'); } this.lastShown = v;
     sm.textContent = fmt(v);
     const d = Math.round(m.bal - m.stake), e = q('#sdelta', this.el), dt_ = (d >= 0 ? '+' : '−') + fmt(Math.abs(d)); if (e.textContent !== dt_) { e.textContent = dt_; e.className = d >= 0 ? 'up' : 'dn'; }
-    const all = [{ n: m.name, b: m.bal, me: 1 }].concat([...this.others.values()].map(o => ({ n: o.name, b: o.bal }))).sort((a, b) => b.b - a.b);
+    const all = [{ n: m.name, b: m.bal, me: 1 }].concat([...this.others.values(), ...this.bots].map(o => ({ n: o.name, b: o.bal }))).sort((a, b) => b.b - a.b);
     const rk = all.findIndex(x => x.me) + 1, rt = (rk === 1 ? '👑 ' : '') + 'Miejsce ' + rk + ' / ' + all.length, re = q('#srank', this.el);
     if (re.textContent !== rt) re.textContent = rt;
+    const bt = this.bots.length || this.botKills ? '🤖 Pokonane boty: ' + this.botKills : '', be = q('#sbots', this.el); if (be.textContent !== bt) be.textContent = bt;
     const lb = '<h4>RANKING ARENY</h4>' + all.slice(0, 6).map((x, i) => '<div class="' + (x.me ? 'me' : '') + '"><span>' + (['🥇', '🥈', '🥉'][i] || (i + 1) + '.') + ' ' + C.esc(x.n) + '</span><b>' + fmt(Math.floor(x.b)) + '</b></div>').join('');
     if (lb !== this.lbH) { this.lbH = lb; q('#lb', this.el).innerHTML = lb; }
     const dW = SNK.R - Math.hypot(m.x, m.y);
@@ -1715,6 +1758,7 @@ class Snake {
   async sync(t) {
     this.syncing = true; this.lastSync = t;
     const m = this.me, ids = this.eatQ.splice(0, 60); this.inflight = ids.reduce((a, e) => a + e.v, 0); this.qv = this.eatQ.reduce((a, e) => a + e.v, 0);
+    const sent = { x: m.x, y: m.y };
     try {
       const r = await C.rpc('mp_snake_sync', { p_x: m.x, p_y: m.y, p_ang: m.ang, p_boost: !!this.boosting, p_eat: ids.map(e => e.id) });
       this.syncing = false; this.fails = 0;
@@ -1722,7 +1766,9 @@ class Snake {
       this.inflight = 0;
       if (!r.alive) { this.die(true); return; }
       this.sBal = +r.balance; this.online = r.online || this.online;
-      if (Math.hypot(m.x - r.sx, m.y - r.sy) > 320) { m.x = r.sx; m.y = r.sy; m.pts = snPrefill(m.x, m.y, m.ang, snSegs(m.bal), 6); }
+      const ex = r.sx - sent.x, ey = r.sy - sent.y, ed = Math.hypot(ex, ey);
+      if (ed > 900) { m.x = r.sx; m.y = r.sy; m.pts = snPrefill(m.x, m.y, m.ang, snSegs(m.bal), 6); this.cEx = this.cEy = 0; }
+      else if (ed > 30) { this.cEx = ex; this.cEy = ey; }
       const seen = new Set(), tNow = performance.now();
       for (const [id, te] of this.eaten) if (tNow - te > 3000) this.eaten.delete(id);
       for (const a of r.pellets) { seen.add(a[0]); if (!this.eaten.has(a[0]) && !this.pel.has(a[0])) this.pel.set(a[0], { x: a[1], y: a[2], v: a[3], ph: Math.random() * 6 }); }
@@ -1798,6 +1844,7 @@ class Snake {
     };
     if (m) for (const [id, p] of this.pel) drawPel(id, p); else this.dpel.forEach((p, i) => drawPel(i, p));
     for (const o of (m ? this.others.values() : this.demo)) this.snake(x, o, X, Y, z, W, H, t, false);
+    if (m) for (const o of this.bots) this.snake(x, o, X, Y, z, W, H, t, false);
     if (m) this.snake(x, m, X, Y, z, W, H, t, true);
     this.rings = this.rings.filter(k => now_ - k.t0 < (k.big ? 700 : 400));
     for (const k of this.rings) { const u = (now_ - k.t0) / (k.big ? 700 : 400); x.globalAlpha = 1 - u; x.strokeStyle = k.c; x.lineWidth = 3; x.beginPath(); x.arc(X(k.x), Y(k.y), (k.big ? 20 + u * 160 : 6 + u * 30) * z, 0, 6.2832); x.stroke(); }
@@ -1821,7 +1868,7 @@ class Snake {
     const px = new Array(n), py = new Array(n);
     for (let i = 0; i < n; i++) { px[i] = b[i].x; py[i] = b[i].y; }
     for (let pass = 0; pass < 2; pass++) { let ax = px[0], ay = py[0]; for (let i = 1; i < n - 1; i++) { const qx = px[i], qy = py[i]; px[i] = (ax + 2 * qx + px[i + 1]) / 4; py[i] = (ay + 2 * qy + py[i + 1]) / 4; ax = qx; ay = qy; } }
-    if (n > 4 && !reduce()) {
+    if (n > 4 && !this.red) {
       const A = rw * .3, ph = t / (boost ? 70 : 115), wx = new Array(n), wy = new Array(n);
       for (let i = 1; i < n; i++) {
         const j1 = Math.min(n - 1, i + 1), dx = px[j1] - px[i - 1], dy = py[j1] - py[i - 1], L = Math.hypot(dx, dy) || 1, off = Math.sin(ph - i * .5) * A * Math.min(1, i / 6) * (1 - .5 * i / n);
@@ -1848,7 +1895,7 @@ class Snake {
     if (o.demo || hx < -80 || hx > W + 80 || hy < -80 || hy > H + 80) return;
     x.textAlign = 'center'; x.font = '800 ' + Math.round(clamp(11 + z * 2, 11, 14)) + 'px Figtree,system-ui,sans-serif'; x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.7)';
     x.strokeText(o.name, hx, hy - r - 22); x.fillStyle = isMe ? '#5dffa0' : '#e6eef9'; x.fillText(o.name, hx, hy - r - 22);
-    const lb = fmt(Math.floor(o.bal)) + ' PLN*'; x.strokeText(lb, hx, hy - r - 8); x.fillStyle = '#ffd76a'; x.fillText(lb, hx, hy - r - 8);
+    if (!o.bot) { const lb = fmt(Math.floor(o.bal)) + ' PLN*'; x.strokeText(lb, hx, hy - r - 8); x.fillStyle = '#ffd76a'; x.fillText(lb, hx, hy - r - 8); }
     if (isMe && this.outAt) { const k = clamp(1 - (this.outAt - t) / 3000, 0, 1); x.strokeStyle = '#5dffa0'; x.lineWidth = 4; x.beginPath(); x.arc(hx, hy, r + 10, -1.5708, -1.5708 + k * 6.2832); x.stroke(); }
     if (isMe && t < this.safeUntil) {
       x.strokeStyle = '#8fe8ffcc'; x.lineWidth = 2.5; x.setLineDash([6, 6]); x.lineDashOffset = -t / 40; x.beginPath(); x.arc(hx, hy, r + 9 + 2 * Math.sin(t / 120), 0, 6.2832); x.stroke(); x.setLineDash([]);
@@ -1860,6 +1907,7 @@ class Snake {
     x.clearRect(0, 0, c.width, c.height);
     x.strokeStyle = '#ff3b5c66'; x.lineWidth = 2; x.beginPath(); x.arc(s, s, s - 3, 0, 6.2832); x.stroke();
     for (const o of this.others.values()) { x.fillStyle = o.col; x.beginPath(); x.arc(s + o.x * k, s + o.y * k, 3, 0, 6.2832); x.fill(); }
+    for (const o of this.bots) { x.fillStyle = '#9aa6b3'; x.beginPath(); x.arc(s + o.x * k, s + o.y * k, 2.5, 0, 6.2832); x.fill(); }
     const m = this.me; x.fillStyle = '#fff'; x.beginPath(); x.arc(s + m.x * k, s + m.y * k, 3.8, 0, 6.2832); x.fill();
   }
   destroy() {
