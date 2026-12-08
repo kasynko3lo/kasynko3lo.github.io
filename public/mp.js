@@ -129,9 +129,24 @@
 `;document.head.appendChild(s);}
 
 /* Snake Arena: style (v2) */
-{const s=document.createElement('style');s.textContent=`
-.mp-tile.g-snake{--g:#5dffa044;--gb:#5dffa0aa}
-.mp .sn-stage{aspect-ratio:auto;height:min(78vh,720px);min-height:460px;cursor:crosshair;background:#04080f;touch-action:none;overflow:hidden;border-radius:22px;-webkit-user-select:none;user-select:none}
+{const s=document.createElement('style');s.textContent='.mp-tile.g-snake{--g:#5dffa044;--gb:#5dffa0aa}';document.head.appendChild(s);}
+/* Snake gra się w osobnym Shadow DOM: style strony nie mają do niej dostępu */
+const SNCSS=`
+:host{display:block;font-family:Figtree,system-ui,sans-serif;color:#e6f1ff}
+*,*:before,*:after{box-sizing:border-box}
+button,input{font-family:inherit}
+@keyframes snIn{from{opacity:0}}
+@keyframes snFloat{50%{transform:translateY(-6px)}}
+.mut{color:#8aa0b6;font-size:13px}
+.mp-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:8}
+.sn-cta{width:100%;padding:15px 20px;border:0;border-radius:16px;font:900 17px Figtree,system-ui,sans-serif;color:#05220f;cursor:pointer;background:linear-gradient(180deg,#8dffae,#12b347 55%,#0b8a34);box-shadow:0 6px 0 #0a5e24,0 14px 28px -8px #00e70099,inset 0 2px 0 #ffffff77;transition:transform .1s,box-shadow .1s}
+.sn-cta:active{transform:translateY(5px);box-shadow:0 1px 0 #0a5e24}
+.sn-cta:disabled{opacity:.5;cursor:not-allowed}
+.sn-quick{display:flex;gap:6px}
+.sn-quick button{flex:1;padding:9px 0;border-radius:10px;border:1px solid #2d4d6b;background:#0d1d2d;color:#cfe3f5;font:800 12px Figtree,system-ui,sans-serif;cursor:pointer}
+.sn-quick button:active{background:#16304a}
+.sn-stage:before,.sn-stage:after{content:none!important}
+.sn-stage{position:relative;border:1px solid #ffffff14;aspect-ratio:auto;height:min(78vh,720px);min-height:460px;cursor:crosshair;background:#04080f;touch-action:none;overflow:hidden;border-radius:22px;-webkit-user-select:none;user-select:none}
 .sn-stage canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sn-glass{background:linear-gradient(160deg,#0d1a2bd9,#06101bcc);border:1px solid #ffffff1f;box-shadow:0 10px 30px -10px #000}
 .sn-vig{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;border-radius:inherit;box-shadow:inset 0 0 90px 12px #ff3b5cb8;transition:opacity .15s}
@@ -163,7 +178,7 @@
 #bOut:before{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--p,0)*100%);background:#ffffff66;transition:width .1s linear}
 #bOut.arm{background:linear-gradient(180deg,#ffd0d8,#ed4163);color:#2a0209;box-shadow:0 6px 0 #8a1226,0 12px 26px #000a}
 #bOut:active{transform:translateY(4px)}
-.sn-lobby,.sn-over{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:14px;background:radial-gradient(circle at 50% 40%,#0b1a2b99,#02060bdd);animation:mpIn .4s both;overflow:auto}
+.sn-lobby,.sn-over{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:14px;background:radial-gradient(circle at 50% 40%,#0b1a2b99,#02060bdd);animation:snIn .4s both;overflow:auto}
 .sn-lobby[hidden],.sn-over[hidden],.sn-hud[hidden],.sn-lb[hidden],.sn-map[hidden],.sn-ctl[hidden]{display:none}
 .sn-card{width:min(420px,100%);display:grid;gap:12px;padding:24px 20px 20px;border-radius:26px;text-align:center;background:linear-gradient(150deg,#18304a,#0b1623);border:1px solid #ffffff2a;box-shadow:0 40px 80px -20px #000,0 0 0 1px #5dffa022,inset 0 1px 0 #ffffff22;animation:snCard .6s cubic-bezier(.2,1.2,.3,1) both}
 @keyframes snCard{from{opacity:0;transform:translateY(30px) scale(.92)}}
@@ -173,7 +188,7 @@
 .sn-card label{display:grid;gap:6px;text-align:left;font-size:12px;font-weight:700;color:#b1bad3}
 .sn-card input{width:100%;padding:13px 14px;border-radius:14px;border:1px solid #2d4d6b;background:#09141f;color:#fff;font-size:18px;font-weight:800;transition:border-color .2s,box-shadow .2s}
 .sn-card input:focus{outline:0;border-color:#5dffa0;box-shadow:0 0 0 3px #5dffa033}
-.sn-ico{font-size:54px;line-height:1;filter:drop-shadow(0 8px 14px #5dffa055);animation:mpFloat 3.6s ease-in-out infinite}
+.sn-ico{font-size:54px;line-height:1;filter:drop-shadow(0 8px 14px #5dffa055);animation:snFloat 3.6s ease-in-out infinite}
 .sn-note{color:#8aa0b6;font-size:12px;line-height:1.5}
 .sn-keys{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
 .sn-keys span{padding:5px 10px;border-radius:99px;background:#ffffff12;color:#cfe3f5;font:800 11px Figtree,system-ui,sans-serif}
@@ -181,9 +196,9 @@
 .sn-card b.g{color:#ffd76a}
 .sn-big{font:900 44px Figtree,system-ui,sans-serif;color:#ffd76a;text-shadow:0 0 24px #ffd76a66;font-variant-numeric:tabular-nums}
 .sn-card.dead .sn-big{color:#ff8a9c;text-shadow:0 0 24px #ed416366}
-@media(max-width:600px){.mp .sn-stage{height:calc(100vh - 270px);height:calc(100svh - 270px);min-height:380px;border-radius:18px}.sn-lb{min-width:124px;font-size:11px}.sn-money b{font-size:24px}.sn-map{width:76px;height:76px}#bBoost{width:80px;height:80px}.sn-warn{top:96px}}
+@media(max-width:600px){.sn-stage{height:calc(100vh - 270px);height:calc(100svh - 270px);min-height:380px;border-radius:18px}.sn-lb{min-width:124px;font-size:11px}.sn-money b{font-size:24px}.sn-map{width:76px;height:76px}#bBoost{width:80px;height:80px}.sn-warn{top:96px}}
 @media(prefers-reduced-motion:reduce){.sn-ico,.sn-card,.sn-card h3,.sn-warn{animation:none}}
-`;document.head.appendChild(s);}
+`;
 
 /* Stół ruletki jak na stronie głównej (styl wstrzykiwany z JS, żeby nie zależeć od cache CSS) */
 {const s=document.createElement('style');s.textContent=`
@@ -1482,9 +1497,11 @@ class Floe extends Table {
 // Sterowanie: mysz (kierunek, LPM/spacja = przyspieszenie), klawisze strzałki/WASD,
 // dotyk: pływający joystick w dowolnym miejscu + przycisk ⚡.
 // =====================================================================
-const SNK = { R: 2000, BASE: 170, BOOST: 330, TURN: 7, SYNC: 250 };
+const SNQ = '<div class="sn-quick"><button type="button" data-q="half">½</button><button type="button" data-q="dbl">2×</button><button type="button" data-a="10">+10</button><button type="button" data-a="100">+100</button><button type="button" data-q="max">MAX</button></div>';
+const SNK = { R: 2000, BASE: 170, BOOST: 330, TURN: 8, SYNC: 250 };
 const SN_COL = ['#ff5a72', '#ffd76a', '#5dffa0', '#8fe8ff', '#c06bff', '#ff9f5a', '#5db3ff', '#ff7ac8', '#b6ff00', '#7dffc8', '#ffb347', '#9b5cff'];
-const snSegs = b => clamp(Math.round(8 + 2.6 * Math.sqrt(Math.max(0, b))), 8, 150);
+const snSegs = b => clamp(Math.round(1.25 * (8 + 2.6 * Math.sqrt(Math.max(0, b)))), 10, 190);
+const snSp = b => Math.max(4, snRad(b) * .62);
 const snRad = b => clamp(6 + Math.sqrt(Math.max(0, b)) * 0.32, 6, 19);
 const snAng = a => { while (a > Math.PI) a -= 6.2832; while (a < -Math.PI) a += 6.2832; return a; };
 const snPel = (id, v) => v >= 30 ? '#ffd76a' : v >= 8 ? '#c06bff' : v >= 3 ? '#8fe8ff' : ['#5dffa0', '#ff7ac8', '#ffb347'][id % 3];
@@ -1503,7 +1520,7 @@ function snRes(P, n, sp) {
   }
   return out;
 }
-const snPrefill = (x, y, ang, n, sp) => { const a = []; for (let k = 0; k < n * sp / 3 + 6; k++) a.push({ x: x - Math.cos(ang) * k * 3, y: y - Math.sin(ang) * k * 3 }); return a; };
+const snPrefill = (x, y, ang, n, sp) => { const a = []; for (let k = 0; k < n * 12 / 3 + 6; k++) a.push({ x: x - Math.cos(ang) * k * 3, y: y - Math.sin(ang) * k * 3 }); return a; };
 
 const SPR = {};
 function spr(c) { if (SPR[c]) return SPR[c]; const k = document.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1539,20 +1556,21 @@ class Snake {
     this.status();
   }
   build() {
+    this.el = this.el.attachShadow({ mode: 'open' });
     this.el.innerHTML =
-      '<div class="mp-stage sn-stage" id="st">' +
+      '<style>' + SNCSS + '</style><div class="sn-stage" id="st">' +
       '<canvas id="cv"></canvas>' +
       '<div class="sn-hud" id="hud" hidden><div class="sn-money sn-glass"><small>TWOJA KASA W GRZE</small><b id="smoney">0</b> <span class="mut">PLN*</span><em id="sdelta"></em></div><div class="sn-rank sn-glass" id="srank"></div></div>' +
       '<div class="sn-lb sn-glass" id="lb" hidden></div><div class="sn-vig" id="vig"></div><div class="sn-warn" id="warn">⚠ ŚCIANA ARENY</div><canvas class="sn-map" id="mm" width="96" height="96" hidden></canvas>' +
       '<div class="sn-ctl" id="ctl" hidden><button type="button" id="bOut">💰 Wypłać</button><button type="button" id="bBoost" aria-label="Przyspiesz">⚡</button></div>' +
       '<div class="sn-lobby" id="lobby"><div class="sn-card"><span class="sn-ico">🐍</span><h3>Snake Arena</h3>' +
       '<p>Jedz kulki, rośnij i zbieraj PLN*. Kulka to pieniądze. Wpadniesz w cudze ciało lub ścianę i tracisz całą kasę węża. Wypłacić możesz w każdej chwili (prowizja 5%). Zamknięcie gry bez wypłaty = strata.</p>' +
-      '<label>Wpisowe (PLN*, 10–5 000)<input id="am" type="number" min="10" max="5000" value="100" inputmode="numeric"></label>' + QUICK +
-      '<button class="mp-cta" id="go" type="button">Wejdź do areny</button>' +
+      '<label>Wpisowe (PLN*, 10–5 000)<input id="am" type="number" min="10" max="5000" value="100" inputmode="numeric"></label>' + SNQ +
+      '<button class="sn-cta" id="go" type="button">Wejdź do areny</button>' +
       '<div class="sn-keys"><span>🖱 mysz: kierunek</span><span>LPM / spacja: ⚡</span><span>WASD / strzałki</span><span>📱 palec: kierunek</span></div><small class="sn-note" id="note">Przyspieszenie kosztuje kasę, więc używaj go z głową.</small></div></div>' +
       '<div class="sn-over" id="over" hidden></div></div>';
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.inp = q('#am', this.el); this.btn = q('#go', this.el);
-    wireQuick(q('.mp-quick', this.el), this.inp);
+    wireQuick(q('.sn-quick', this.el), this.inp);
     this.inp.addEventListener('input', () => { if (+this.inp.value > 5000) this.inp.value = 5000; });
     this.btn.onclick = () => this.join();
     const cv = this.cv, aim = e => { const b = cv.getBoundingClientRect(), hs = this.hs || { x: b.width / 2, y: b.height / 2 }, dx = e.clientX - b.left - hs.x, dy = e.clientY - b.top - hs.y; if (Math.hypot(dx, dy) > 8) this.tx = Math.atan2(dy, dx); };
@@ -1583,7 +1601,7 @@ class Snake {
   }
   start(s) {
     const ang = Math.random() * 6.283, bal = +s.balance, x = +s.x, y = +s.y;
-    this.alive = true; this.outAt = 0; this.eatQ = []; this.qv = 0; this.inflight = 0; this.sBal = bal; this.shown = bal; this.joy = null; this.keys.clear();
+    this.alive = true; this.outAt = 0; this.eatQ = []; this.qv = 0; this.inflight = 0; this.sBal = bal; this.shown = bal; this.joy = null; this.keys.clear(); this.av = 0;
     this.pel.clear(); this.others.clear(); this.eaten.clear(); this.floats = []; this.parts = []; this.rings = []; this.fails = 0; this.shake = 0;
     this.me = { id: +s.id, name: s.name || 'Ty', x, y, ang, bal, vb: bal, stake: +s.stake || bal, col: SN_COL[+s.id % 12], pts: snPrefill(x, y, ang, snSegs(bal), 6), body: [] };
     this.tx = ang; this.cx = x; this.cy = y; this.safeUntil = performance.now() + 2500; this.lastSync = 0;
@@ -1628,13 +1646,13 @@ class Snake {
       o.sd += dt; const far = Math.hypot(o.x, o.y) > 380, want = far ? Math.atan2(-o.y, -o.x) : o.ang + Math.sin(o.sd * .9 + o.bal) * 1.4;
       o.ang += clamp(snAng(want - o.ang), -2.2 * dt, 2.2 * dt); o.x += Math.cos(o.ang) * 130 * dt; o.y += Math.sin(o.ang) * 130 * dt;
       const h = o.pts[0]; if (Math.hypot(o.x - h.x, o.y - h.y) >= 3) o.pts.unshift({ x: o.x, y: o.y }); else { h.x = o.x; h.y = o.y; }
-      o.body = snRes(o.pts, snSegs(o.bal), Math.max(5, snRad(o.bal) * .78));
+      o.body = snRes(o.pts, snSegs(o.bal), snSp(o.bal));
     }
   }
   spark(x, y, c, n, sp) { if (reduce()) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = (sp || 60) * (.4 + Math.random()); this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1, c, r: 1.5 + Math.random() * 2.5 }); } }
   step(dt, t) {
     const m = this.me;
-    m.ang += clamp(snAng(this.tx - m.ang) * (1 - Math.exp(-dt * 14)), -SNK.TURN * dt, SNK.TURN * dt);
+    const want = clamp(snAng(this.tx - m.ang) * 9, -SNK.TURN, SNK.TURN); this.av = (this.av || 0) + (want - (this.av || 0)) * (1 - Math.exp(-dt * 16)); m.ang += this.av * dt;
     const was = this.boosting;
     this.boosting = (this.boostKey || this.boostBtn || this.mouseDown) && m.bal >= 6;
     if (this.boosting && !was) C.sfx('click');
@@ -1645,7 +1663,7 @@ class Snake {
     m.bal = this.sBal + this.qv + this.inflight;
     m.vb += (m.bal - m.vb) * (1 - Math.exp(-dt * 8));
     const r = snRad(m.vb), n = snSegs(m.vb);
-    m.body = snRes(m.pts, n, Math.max(5, r * .78));
+    m.body = snRes(m.pts, n, snSp(m.vb));
     if (this.boosting && m.body.length > 3 && Math.random() < .7) { const b = m.body[Math.min(4, m.body.length - 1)]; this.parts.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40, l: .9, c: Math.random() < .5 ? '#ffd76a' : m.col, r: 2 + Math.random() * 3 }); }
     for (const o of this.others.values()) {
       o.vb = o.vb == null ? o.bal : o.vb + (o.bal - o.vb) * (1 - Math.exp(-dt * 8));
@@ -1654,7 +1672,7 @@ class Snake {
       o.x += (ex - o.x) * k; o.y += (ey - o.y) * k;
       const oh = o.pts[0];
       if (Math.hypot(o.x - oh.x, o.y - oh.y) >= 3) o.pts.unshift({ x: o.x, y: o.y }); else { oh.x = o.x; oh.y = o.y; }
-      o.body = snRes(o.pts, snSegs(o.vb), Math.max(5, snRad(o.vb) * .78));
+      o.body = snRes(o.pts, snSegs(o.vb), snSp(o.vb));
     }
     const er = r + 14;
     for (const [id, p] of this.pel) {
@@ -1749,8 +1767,8 @@ class Snake {
   over(kind, amt, r) {
     const o = q('#over', this.el);
     o.innerHTML = kind === 'dead'
-      ? '<div class="sn-card dead"><span class="sn-ico">💀</span><h3>Koniec gry</h3><div class="sn-big">−<span id="cu">0</span> PLN*</div><p>Twoje kulki rozsypały się po arenie, a ktoś je zaraz zje.</p><button class="mp-cta" id="again" type="button">Zagraj ponownie</button></div>'
-      : '<div class="sn-card out"><span class="sn-ico">💰</span><h3>Wypłacono!</h3><div class="sn-big">+<span id="cu">0</span> PLN*</div><p>Prowizja ' + fmt(r.fee) + ', wpisowe ' + fmt(r.stake) + '. Wynik: <b class="g">' + (amt - r.stake >= 0 ? '+' : '−') + fmt(Math.abs(amt - r.stake)) + ' PLN*</b></p><button class="mp-cta" id="again" type="button">Zagraj ponownie</button></div>';
+      ? '<div class="sn-card dead"><span class="sn-ico">💀</span><h3>Koniec gry</h3><div class="sn-big">−<span id="cu">0</span> PLN*</div><p>Twoje kulki rozsypały się po arenie, a ktoś je zaraz zje.</p><button class="sn-cta" id="again" type="button">Zagraj ponownie</button></div>'
+      : '<div class="sn-card out"><span class="sn-ico">💰</span><h3>Wypłacono!</h3><div class="sn-big">+<span id="cu">0</span> PLN*</div><p>Prowizja ' + fmt(r.fee) + ', wpisowe ' + fmt(r.stake) + '. Wynik: <b class="g">' + (amt - r.stake >= 0 ? '+' : '−') + fmt(Math.abs(amt - r.stake)) + ' PLN*</b></p><button class="sn-cta" id="again" type="button">Zagraj ponownie</button></div>';
     o.hidden = false; countUp(q('#cu', this.el), 0, Math.abs(amt), 900); q('#again', this.el).onclick = () => this.toLobby();
   }
   draw(t, dt) {
@@ -1799,15 +1817,29 @@ class Snake {
   }
   snake(x, o, X, Y, z, W, H, t, isMe) {
     const b = o.body; if (!b || !b.length) return;
-    const r = snRad(o.vb != null ? o.vb : o.bal) * z, col = o.col, lt = o.lt || (o.lt = snLt(col, .32)), boost = isMe ? this.boosting : o.boost;
-    x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = r * 2 + 4; x.beginPath();
-    b.forEach((s, i) => i ? x.lineTo(X(s.x), Y(s.y)) : x.moveTo(X(s.x), Y(s.y))); x.stroke();
-    if (boost) { const g = spr(col); x.globalAlpha = .4; for (let i = 0; i < b.length; i += 3) { const sx = X(b[i].x), sy = Y(b[i].y); if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue; x.drawImage(g, sx - r * 2.4, sy - r * 2.4, r * 4.8, r * 4.8); } x.globalAlpha = 1; }
-    for (let i = b.length - 1; i >= 0; i--) {
-      const sx = X(b[i].x), sy = Y(b[i].y); if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
-      x.fillStyle = i % 2 ? col : lt; x.beginPath(); x.arc(sx, sy, r * (1 - .18 * i / b.length), 0, 6.2832); x.fill();
+    const n = b.length, rw = snRad(o.vb != null ? o.vb : o.bal), r = rw * z, col = o.col, lt = o.lt || (o.lt = snLt(col, .32)), boost = isMe ? this.boosting : o.boost;
+    const px = new Array(n), py = new Array(n);
+    for (let i = 0; i < n; i++) { px[i] = b[i].x; py[i] = b[i].y; }
+    for (let pass = 0; pass < 2; pass++) { let ax = px[0], ay = py[0]; for (let i = 1; i < n - 1; i++) { const qx = px[i], qy = py[i]; px[i] = (ax + 2 * qx + px[i + 1]) / 4; py[i] = (ay + 2 * qy + py[i + 1]) / 4; ax = qx; ay = qy; } }
+    if (n > 4 && !reduce()) {
+      const A = rw * .3, ph = t / (boost ? 70 : 115), wx = new Array(n), wy = new Array(n);
+      for (let i = 1; i < n; i++) {
+        const j1 = Math.min(n - 1, i + 1), dx = px[j1] - px[i - 1], dy = py[j1] - py[i - 1], L = Math.hypot(dx, dy) || 1, off = Math.sin(ph - i * .5) * A * Math.min(1, i / 6) * (1 - .5 * i / n);
+        wx[i] = px[i] - dy / L * off; wy[i] = py[i] + dx / L * off;
+      }
+      for (let i = 1; i < n; i++) { px[i] = wx[i]; py[i] = wy[i]; }
     }
-    const hx = X(b[0].x), hy = Y(b[0].y), a = o.ang; if (isMe) this.hs = { x: hx, y: hy };
+    const sx = new Array(n), sy = new Array(n);
+    for (let i = 0; i < n; i++) { sx[i] = X(px[i]); sy[i] = Y(py[i]); }
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = r * 2 + 4; x.beginPath(); x.moveTo(sx[0], sy[0]);
+    for (let i = 1; i < n - 1; i++) x.quadraticCurveTo(sx[i], sy[i], (sx[i] + sx[i + 1]) / 2, (sy[i] + sy[i + 1]) / 2);
+    x.lineTo(sx[n - 1], sy[n - 1]); x.stroke();
+    if (boost) { const g = spr(col); x.globalAlpha = .4; for (let i = 0; i < n; i += 3) { if (sx[i] < -60 || sx[i] > W + 60 || sy[i] < -60 || sy[i] > H + 60) continue; x.drawImage(g, sx[i] - r * 2.4, sy[i] - r * 2.4, r * 4.8, r * 4.8); } x.globalAlpha = 1; }
+    for (let i = n - 1; i >= 0; i--) {
+      if (sx[i] < -40 || sx[i] > W + 40 || sy[i] < -40 || sy[i] > H + 40) continue;
+      x.fillStyle = i % 2 ? col : lt; x.beginPath(); x.arc(sx[i], sy[i], r * (1 - .35 * i / n) * (i < 3 ? 1.06 : 1), 0, 6.2832); x.fill();
+    }
+    const hx = sx[0], hy = sy[0], a = o.ang; if (isMe) this.hs = { x: hx, y: hy };
     for (const sd of [1, -1]) {
       const ex = hx + Math.cos(a) * r * .35 - Math.sin(a) * r * .5 * sd, ey = hy + Math.sin(a) * r * .35 + Math.cos(a) * r * .5 * sd;
       x.fillStyle = '#fff'; x.beginPath(); x.arc(ex, ey, r * .34, 0, 6.2832); x.fill();
@@ -1818,7 +1850,10 @@ class Snake {
     x.strokeText(o.name, hx, hy - r - 22); x.fillStyle = isMe ? '#5dffa0' : '#e6eef9'; x.fillText(o.name, hx, hy - r - 22);
     const lb = fmt(Math.floor(o.bal)) + ' PLN*'; x.strokeText(lb, hx, hy - r - 8); x.fillStyle = '#ffd76a'; x.fillText(lb, hx, hy - r - 8);
     if (isMe && this.outAt) { const k = clamp(1 - (this.outAt - t) / 3000, 0, 1); x.strokeStyle = '#5dffa0'; x.lineWidth = 4; x.beginPath(); x.arc(hx, hy, r + 10, -1.5708, -1.5708 + k * 6.2832); x.stroke(); }
-    if (isMe && t < this.safeUntil) { x.strokeStyle = '#8fe8ffcc'; x.lineWidth = 2.5; x.setLineDash([6, 6]); x.lineDashOffset = -t / 40; x.beginPath(); x.arc(hx, hy, r + 9 + 2 * Math.sin(t / 120), 0, 6.2832); x.stroke(); x.setLineDash([]); x.font = '800 11px Figtree,system-ui,sans-serif'; x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.7)'; const st_ = '🛡 ochrona ' + ((this.safeUntil - t) / 1000).toFixed(1) + ' s'; x.strokeText(st_, hx, hy + r + 24); x.fillStyle = '#8fe8ff'; x.fillText(st_, hx, hy + r + 24); }
+    if (isMe && t < this.safeUntil) {
+      x.strokeStyle = '#8fe8ffcc'; x.lineWidth = 2.5; x.setLineDash([6, 6]); x.lineDashOffset = -t / 40; x.beginPath(); x.arc(hx, hy, r + 9 + 2 * Math.sin(t / 120), 0, 6.2832); x.stroke(); x.setLineDash([]);
+      x.font = '800 11px Figtree,system-ui,sans-serif'; x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.7)'; const st_ = '🛡 ochrona ' + ((this.safeUntil - t) / 1000).toFixed(1) + ' s'; x.strokeText(st_, hx, hy + r + 24); x.fillStyle = '#8fe8ff'; x.fillText(st_, hx, hy + r + 24);
+    }
   }
   minimap() {
     const c = q('#mm', this.el), x = c.getContext('2d'), s = c.width / 2, k = (s - 6) / SNK.R;
