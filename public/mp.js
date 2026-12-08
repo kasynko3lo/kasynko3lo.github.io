@@ -149,11 +149,11 @@
 .sn-lb div{display:flex;justify-content:space-between;gap:10px;padding:3px 6px;margin:0 -6px;border-radius:8px;font-weight:700;color:#dfe8f5;transition:background .3s}
 .sn-lb div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sn-lb div.me{color:#5dffa0;background:#5dffa01c}.sn-lb div b{color:#ffd76a;font-variant-numeric:tabular-nums}
-.sn-map{position:absolute;left:12px;bottom:12px;z-index:3;width:96px;height:96px;border-radius:50%;pointer-events:none;background:#06101bb3;border:1px solid #ffffff2a;box-shadow:0 0 24px #000a,inset 0 0 18px #5dffa012}
+.sn-map{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:3;width:96px;height:96px;border-radius:50%;pointer-events:none;background:#06101bb3;border:1px solid #ffffff2a;box-shadow:0 0 24px #000a,inset 0 0 18px #5dffa012}
 .sn-warn{position:absolute;left:50%;top:76px;transform:translateX(-50%);z-index:4;pointer-events:none;padding:7px 18px;border-radius:99px;background:#3a0a14ee;border:2px solid #ff3b5c;color:#ffb3c0;font:900 13px Figtree,system-ui,sans-serif;letter-spacing:.1em;opacity:0;transition:opacity .2s;animation:snBlink .5s infinite alternate}
 .sn-warn.on{opacity:1}
 @keyframes snBlink{to{box-shadow:0 0 26px #ff3b5ccc}}
-.sn-ctl{position:absolute;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;align-items:flex-end;gap:14px;padding:0 16px 18px;pointer-events:none}
+.sn-ctl{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:row-reverse;justify-content:space-between;align-items:flex-end;padding:0 16px 18px;pointer-events:none}
 .sn-ctl button{pointer-events:auto;border:0;font:900 15px Figtree,system-ui,sans-serif;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;transition:transform .1s,box-shadow .1s,filter .2s}
 #bBoost{position:relative;width:88px;height:88px;border-radius:50%;font-size:36px;color:#3a2400;background:radial-gradient(circle at 35% 30%,#fff2b8,#ffc93c 55%,#e0900a);box-shadow:0 7px 0 #8a5a08,0 14px 30px #000b,0 0 0 4px #ffffff22}
 #bBoost:after{content:"";position:absolute;inset:-8px;border-radius:50%;border:3px solid #ffd76a;opacity:0;transform:scale(.8)}
@@ -1482,7 +1482,7 @@ class Floe extends Table {
 // Sterowanie: mysz (kierunek, LPM/spacja = przyspieszenie), klawisze strzałki/WASD,
 // dotyk: pływający joystick w dowolnym miejscu + przycisk ⚡.
 // =====================================================================
-const SNK = { R: 2000, BASE: 170, BOOST: 330, TURN: 3.8, SYNC: 250 };
+const SNK = { R: 2000, BASE: 170, BOOST: 330, TURN: 7, SYNC: 250 };
 const SN_COL = ['#ff5a72', '#ffd76a', '#5dffa0', '#8fe8ff', '#c06bff', '#ff9f5a', '#5db3ff', '#ff7ac8', '#b6ff00', '#7dffc8', '#ffb347', '#9b5cff'];
 const snSegs = b => clamp(Math.round(8 + 2.6 * Math.sqrt(Math.max(0, b))), 8, 150);
 const snRad = b => clamp(6 + Math.sqrt(Math.max(0, b)) * 0.32, 6, 19);
@@ -1549,24 +1549,15 @@ class Snake {
       '<p>Jedz kulki, rośnij i zbieraj PLN*. Kulka to pieniądze. Wpadniesz w cudze ciało lub ścianę i tracisz całą kasę węża. Wypłacić możesz w każdej chwili (prowizja 5%). Zamknięcie gry bez wypłaty = strata.</p>' +
       '<label>Wpisowe (PLN*, 10–5 000)<input id="am" type="number" min="10" max="5000" value="100" inputmode="numeric"></label>' + QUICK +
       '<button class="mp-cta" id="go" type="button">Wejdź do areny</button>' +
-      '<div class="sn-keys"><span>🖱 mysz: kierunek</span><span>LPM / spacja: ⚡</span><span>WASD / strzałki</span><span>📱 joystick pod palcem</span></div><small class="sn-note" id="note">Przyspieszenie kosztuje kasę, więc używaj go z głową.</small></div></div>' +
+      '<div class="sn-keys"><span>🖱 mysz: kierunek</span><span>LPM / spacja: ⚡</span><span>WASD / strzałki</span><span>📱 palec: kierunek</span></div><small class="sn-note" id="note">Przyspieszenie kosztuje kasę, więc używaj go z głową.</small></div></div>' +
       '<div class="sn-over" id="over" hidden></div></div>';
     this.st = q('#st', this.el); this.cv = q('#cv', this.el); this.inp = q('#am', this.el); this.btn = q('#go', this.el);
     wireQuick(q('.mp-quick', this.el), this.inp);
     this.inp.addEventListener('input', () => { if (+this.inp.value > 5000) this.inp.value = 5000; });
     this.btn.onclick = () => this.join();
-    const cv = this.cv, rel = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top, w: b.width, h: b.height }; };
-    const aim = e => { const p = rel(e), dx = p.x - p.w / 2, dy = p.y - p.h / 2; if (Math.hypot(dx, dy) > 8) this.tx = Math.atan2(dy, dx); };
-    cv.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch') { const p = rel(e); if (!this.joy) { this.joy = { id: e.pointerId, ox: p.x, oy: p.y, x: p.x, y: p.y }; try { cv.setPointerCapture(e.pointerId); } catch (_) {} } }
-      else { aim(e); if (e.button === 0) this.mouseDown = true; }
-    });
-    cv.addEventListener('pointermove', e => {
-      if (e.pointerType === 'touch') { const j = this.joy; if (!j || j.id !== e.pointerId) return; const p = rel(e); let dx = p.x - j.ox, dy = p.y - j.oy; const d = Math.hypot(dx, dy);
-        if (d > 56) { dx *= 56 / d; dy *= 56 / d; } j.x = j.ox + dx; j.y = j.oy + dy; if (d > 10) this.tx = Math.atan2(dy, dx); }
-      else aim(e);
-    });
-    ['pointerup', 'pointercancel'].forEach(ev => cv.addEventListener(ev, e => { if (this.joy && this.joy.id === e.pointerId) this.joy = null; }));
+    const cv = this.cv, aim = e => { const b = cv.getBoundingClientRect(), hs = this.hs || { x: b.width / 2, y: b.height / 2 }, dx = e.clientX - b.left - hs.x, dy = e.clientY - b.top - hs.y; if (Math.hypot(dx, dy) > 8) this.tx = Math.atan2(dy, dx); };
+    cv.addEventListener('pointerdown', e => { aim(e); if (e.pointerType === 'mouse') { if (e.button === 0) this.mouseDown = true; } else { try { cv.setPointerCapture(e.pointerId); } catch (_) {} } });
+    cv.addEventListener('pointermove', aim);
     cv.addEventListener('contextmenu', e => e.preventDefault());
     const bb = q('#bBoost', this.el);
     bb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.boostBtn = true; bb.classList.add('on'); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} });
@@ -1641,7 +1632,7 @@ class Snake {
   spark(x, y, c, n, sp) { if (reduce()) return; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = (sp || 60) * (.4 + Math.random()); this.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: 1, c, r: 1.5 + Math.random() * 2.5 }); } }
   step(dt, t) {
     const m = this.me;
-    m.ang += clamp(snAng(this.tx - m.ang), -SNK.TURN * dt, SNK.TURN * dt);
+    m.ang += clamp(snAng(this.tx - m.ang) * (1 - Math.exp(-dt * 14)), -SNK.TURN * dt, SNK.TURN * dt);
     const was = this.boosting;
     this.boosting = (this.boostKey || this.boostBtn || this.mouseDown) && m.bal >= 6;
     if (this.boosting && !was) C.sfx('click');
@@ -1763,7 +1754,7 @@ class Snake {
     const tz = m ? clamp(1.08 - snSegs(m.bal) / 380, .55, 1) : .9; this.z += (tz - this.z) * (1 - Math.exp(-dt * 3));
     const tx = m ? m.x : 0, ty = m ? m.y : 0;
     if (this.cx == null) { this.cx = tx; this.cy = ty; }
-    const kc = 1 - Math.exp(-dt * (m ? 14 : 6)); this.cx += (tx - this.cx) * kc; this.cy += (ty - this.cy) * kc;
+    const kc = 1 - Math.exp(-dt * (m ? 30 : 6)); this.cx += (tx - this.cx) * kc; this.cy += (ty - this.cy) * kc;
     let shx = 0, shy = 0; if (this.shake > .3) { shx = (Math.random() - .5) * this.shake; shy = (Math.random() - .5) * this.shake; this.shake *= .88; }
     const z = this.z, cx = this.cx, cy = this.cy, X = wx => (wx - cx) * z + W / 2 + shx, Y = wy => (wy - cy) * z + H / 2 + shy;
     x.fillStyle = '#0a1b2d'; x.fillRect(0, 0, W, H);
@@ -1799,7 +1790,6 @@ class Snake {
     x.globalAlpha = 1;
     if (m) {
       if (this.boosting) { x.strokeStyle = '#ffd76a22'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i < 10; i++) { const a = m.ang + Math.PI + (i - 4.5) * .22, d0 = Math.min(W, H) * .32, d1 = d0 + 60 + (i * 37 + t * .6) % 80; x.moveTo(W / 2 + Math.cos(a) * d0, H / 2 + Math.sin(a) * d0); x.lineTo(W / 2 + Math.cos(a) * d1, H / 2 + Math.sin(a) * d1); } x.stroke(); }
-      if (this.joy) { const j = this.joy; x.globalAlpha = .5; x.strokeStyle = '#fff'; x.lineWidth = 2; x.fillStyle = '#ffffff14'; x.beginPath(); x.arc(j.ox, j.oy, 56, 0, 6.2832); x.fill(); x.stroke(); x.globalAlpha = .9; x.fillStyle = '#5dffa0'; x.beginPath(); x.arc(j.x, j.y, 24, 0, 6.2832); x.fill(); x.globalAlpha = 1; }
       if (now_ - (this.lastMm || 0) > 100) { this.lastMm = now_; this.minimap(); }
     }
   }
@@ -1813,7 +1803,7 @@ class Snake {
       const sx = X(b[i].x), sy = Y(b[i].y); if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
       x.fillStyle = i % 2 ? col : lt; x.beginPath(); x.arc(sx, sy, r * (1 - .18 * i / b.length), 0, 6.2832); x.fill();
     }
-    const hx = X(b[0].x), hy = Y(b[0].y), a = o.ang;
+    const hx = X(b[0].x), hy = Y(b[0].y), a = o.ang; if (isMe) this.hs = { x: hx, y: hy };
     for (const sd of [1, -1]) {
       const ex = hx + Math.cos(a) * r * .35 - Math.sin(a) * r * .5 * sd, ey = hy + Math.sin(a) * r * .35 + Math.cos(a) * r * .5 * sd;
       x.fillStyle = '#fff'; x.beginPath(); x.arc(ex, ey, r * .34, 0, 6.2832); x.fill();
