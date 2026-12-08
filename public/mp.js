@@ -1543,7 +1543,7 @@ class Snake {
       '<div class="mp-stage sn-stage" id="st">' +
       '<canvas id="cv"></canvas>' +
       '<div class="sn-hud" id="hud" hidden><div class="sn-money sn-glass"><small>TWOJA KASA W GRZE</small><b id="smoney">0</b> <span class="mut">PLN*</span><em id="sdelta"></em></div><div class="sn-rank sn-glass" id="srank"></div></div>' +
-      '<div class="sn-lb sn-glass" id="lb" hidden></div><div class="sn-warn" id="warn">⚠ ŚCIANA ARENY</div><canvas class="sn-map" id="mm" width="96" height="96" hidden></canvas>' +
+      '<div class="sn-lb sn-glass" id="lb" hidden></div><div class="sn-vig" id="vig"></div><div class="sn-warn" id="warn">⚠ ŚCIANA ARENY</div><canvas class="sn-map" id="mm" width="96" height="96" hidden></canvas>' +
       '<div class="sn-ctl" id="ctl" hidden><button type="button" id="bOut">💰 Wypłać</button><button type="button" id="bBoost" aria-label="Przyspiesz">⚡</button></div>' +
       '<div class="sn-lobby" id="lobby"><div class="sn-card"><span class="sn-ico">🐍</span><h3>Snake Arena</h3>' +
       '<p>Jedz kulki, rośnij i zbieraj PLN*. Kulka to pieniądze. Wpadniesz w cudze ciało lub ścianę i tracisz całą kasę węża. Wypłacić możesz w każdej chwili (prowizja 5%). Zamknięcie gry bez wypłaty = strata.</p>' +
@@ -1585,7 +1585,7 @@ class Snake {
     const ang = Math.random() * 6.283, bal = +s.balance, x = +s.x, y = +s.y;
     this.alive = true; this.outAt = 0; this.eatQ = []; this.qv = 0; this.inflight = 0; this.sBal = bal; this.shown = bal; this.joy = null; this.keys.clear();
     this.pel.clear(); this.others.clear(); this.eaten.clear(); this.floats = []; this.parts = []; this.rings = []; this.fails = 0; this.shake = 0;
-    this.me = { id: +s.id, name: s.name || 'Ty', x, y, ang, bal, stake: +s.stake || bal, col: SN_COL[+s.id % 12], pts: snPrefill(x, y, ang, snSegs(bal), 6), body: [] };
+    this.me = { id: +s.id, name: s.name || 'Ty', x, y, ang, bal, vb: bal, stake: +s.stake || bal, col: SN_COL[+s.id % 12], pts: snPrefill(x, y, ang, snSegs(bal), 6), body: [] };
     this.tx = ang; this.cx = x; this.cy = y; this.safeUntil = performance.now() + 2500; this.lastSync = 0;
     ['lobby', 'over'].forEach(i => q('#' + i, this.el).hidden = true);
     ['hud', 'lb', 'mm', 'ctl'].forEach(i => q('#' + i, this.el).hidden = false);
@@ -1617,9 +1617,11 @@ class Snake {
     const raw = t - (this.pt || t), dt = Math.min(.05, raw / 1000); this.pt = t;
     this.ema = (this.ema || 16) * .94 + Math.min(raw, 100) * .06;
     if (this.ema > 24 && t - (this.lq || 0) > 1500 && (this.dprMax || 2) > 1) { this.lq = t; this.dprMax = Math.max(1, (this.dprMax || 2) - .25); }
-    if (this.alive) { this.step(dt, t); if (this.alive && !this.syncing && t - this.lastSync >= SNK.SYNC) this.sync(t); }
-    else if (!this.me) this.stepDemo(dt);
-    this.draw(t, dt);
+    try {
+      if (this.alive) { this.step(dt, t); if (this.alive && !this.syncing && t - this.lastSync >= SNK.SYNC) this.sync(t); }
+      else if (!this.me) this.stepDemo(dt);
+    } catch (e) { if (!this.err) { this.err = 1; console.error('Snake step', e); } }
+    try { this.draw(t, dt); } catch (e) { if (!this.err2) { this.err2 = 1; console.error('Snake draw', e); } }
   }
   stepDemo(dt) {
     for (const o of this.demo) {
@@ -1641,16 +1643,18 @@ class Snake {
     const h = m.pts[0];
     if (Math.hypot(m.x - h.x, m.y - h.y) >= 3) m.pts.unshift({ x: m.x, y: m.y }); else { h.x = m.x; h.y = m.y; }
     m.bal = this.sBal + this.qv + this.inflight;
-    const r = snRad(m.bal), n = snSegs(m.bal);
+    m.vb += (m.bal - m.vb) * (1 - Math.exp(-dt * 8));
+    const r = snRad(m.vb), n = snSegs(m.vb);
     m.body = snRes(m.pts, n, Math.max(5, r * .78));
     if (this.boosting && m.body.length > 3 && Math.random() < .7) { const b = m.body[Math.min(4, m.body.length - 1)]; this.parts.push({ x: b.x, y: b.y, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40, l: .9, c: Math.random() < .5 ? '#ffd76a' : m.col, r: 2 + Math.random() * 3 }); }
     for (const o of this.others.values()) {
+      o.vb = o.vb == null ? o.bal : o.vb + (o.bal - o.vb) * (1 - Math.exp(-dt * 8));
       const age = Math.min(.7, (t - o.up) / 1000), spd = o.boost ? SNK.BOOST : SNK.BASE;
       const ex = o.tx + Math.cos(o.ang) * spd * age, ey = o.ty + Math.sin(o.ang) * spd * age, k = Math.min(1, dt * 9);
       o.x += (ex - o.x) * k; o.y += (ey - o.y) * k;
       const oh = o.pts[0];
       if (Math.hypot(o.x - oh.x, o.y - oh.y) >= 3) o.pts.unshift({ x: o.x, y: o.y }); else { oh.x = o.x; oh.y = o.y; }
-      o.body = snRes(o.pts, snSegs(o.bal), Math.max(5, snRad(o.bal) * .78));
+      o.body = snRes(o.pts, snSegs(o.vb), Math.max(5, snRad(o.vb) * .78));
     }
     const er = r + 14;
     for (const [id, p] of this.pel) {
@@ -1751,7 +1755,7 @@ class Snake {
   }
   draw(t, dt) {
     const { x, W, H } = this.fit(), m = this.me, R = SNK.R, now_ = performance.now();
-    const tz = m ? clamp(1.08 - snSegs(m.bal) / 380, .55, 1) : .9; this.z += (tz - this.z) * (1 - Math.exp(-dt * 3));
+    const tz = m ? clamp(1.08 - snSegs(m.vb) / 380, .55, 1) : .9; this.z += (tz - this.z) * (1 - Math.exp(-dt * 3));
     const tx = m ? m.x : 0, ty = m ? m.y : 0;
     if (this.cx == null) { this.cx = tx; this.cy = ty; }
     const kc = 1 - Math.exp(-dt * (m ? 30 : 6)); this.cx += (tx - this.cx) * kc; this.cy += (ty - this.cy) * kc;
@@ -1795,7 +1799,7 @@ class Snake {
   }
   snake(x, o, X, Y, z, W, H, t, isMe) {
     const b = o.body; if (!b || !b.length) return;
-    const r = snRad(o.bal) * z, col = o.col, lt = o.lt || (o.lt = snLt(col, .32)), boost = isMe ? this.boosting : o.boost;
+    const r = snRad(o.vb != null ? o.vb : o.bal) * z, col = o.col, lt = o.lt || (o.lt = snLt(col, .32)), boost = isMe ? this.boosting : o.boost;
     x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = r * 2 + 4; x.beginPath();
     b.forEach((s, i) => i ? x.lineTo(X(s.x), Y(s.y)) : x.moveTo(X(s.x), Y(s.y))); x.stroke();
     if (boost) { const g = spr(col); x.globalAlpha = .4; for (let i = 0; i < b.length; i += 3) { const sx = X(b[i].x), sy = Y(b[i].y); if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue; x.drawImage(g, sx - r * 2.4, sy - r * 2.4, r * 4.8, r * 4.8); } x.globalAlpha = 1; }
