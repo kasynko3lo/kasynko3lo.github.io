@@ -181,7 +181,7 @@
 .sn-card b.g{color:#ffd76a}
 .sn-big{font:900 44px Figtree,system-ui,sans-serif;color:#ffd76a;text-shadow:0 0 24px #ffd76a66;font-variant-numeric:tabular-nums}
 .sn-card.dead .sn-big{color:#ff8a9c;text-shadow:0 0 24px #ed416366}
-@media(max-width:600px){.mp .sn-stage{height:calc(100dvh - 200px);min-height:430px;border-radius:18px}.sn-lb{min-width:124px;font-size:11px}.sn-money b{font-size:24px}.sn-map{width:76px;height:76px}#bBoost{width:80px;height:80px}.sn-warn{top:96px}}
+@media(max-width:600px){.mp .sn-stage{height:calc(100vh - 270px);height:calc(100svh - 270px);min-height:380px;border-radius:18px}.sn-lb{min-width:124px;font-size:11px}.sn-money b{font-size:24px}.sn-map{width:76px;height:76px}#bBoost{width:80px;height:80px}.sn-warn{top:96px}}
 @media(prefers-reduced-motion:reduce){.sn-ico,.sn-card,.sn-card h3,.sn-warn{animation:none}}
 `;document.head.appendChild(s);}
 
@@ -1589,7 +1589,7 @@ class Snake {
     this.tx = ang; this.cx = x; this.cy = y; this.safeUntil = performance.now() + 2500; this.lastSync = 0;
     ['lobby', 'over'].forEach(i => q('#' + i, this.el).hidden = true);
     ['hud', 'lb', 'mm', 'ctl'].forEach(i => q('#' + i, this.el).hidden = false);
-    this.paintCtl(); launch(this.st, 'START!', 'Ochrona przez 2,5 s');
+    this.paintCtl(); try { this.st.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
   }
   toLobby() {
     this.alive = false; this.me = null; this.others.clear(); this.pel.clear(); this.joy = null;
@@ -1727,7 +1727,7 @@ class Snake {
     if (!this.alive) return; const m = this.me; this.alive = false; this.outAt = 0; this.joy = null;
     const lost = Math.floor(m.bal);
     if (!server) C.rpc('mp_snake_die', {}).catch(() => {});
-    C.sfx('boom'); flash(this.st, 'lose'); this.shake = 18; this.flashK = 1;
+    C.sfx('boom'); this.shake = 18; const vg = q('#vig', this.el); if (vg) { vg.style.opacity = 1; setTimeout(() => { vg.style.opacity = 0; }, 450); }
     try { navigator.vibrate && navigator.vibrate([80, 40, 160]); } catch (_) {}
     (m.body || []).forEach((b, i) => { if (i % 2 === 0) this.spark(b.x, b.y, i % 4 === 0 ? '#fff' : m.col, 4, 220); });
     this.rings.push({ x: m.x, y: m.y, t0: performance.now(), c: m.col, big: 1 });
@@ -1818,7 +1818,7 @@ class Snake {
     x.strokeText(o.name, hx, hy - r - 22); x.fillStyle = isMe ? '#5dffa0' : '#e6eef9'; x.fillText(o.name, hx, hy - r - 22);
     const lb = fmt(Math.floor(o.bal)) + ' PLN*'; x.strokeText(lb, hx, hy - r - 8); x.fillStyle = '#ffd76a'; x.fillText(lb, hx, hy - r - 8);
     if (isMe && this.outAt) { const k = clamp(1 - (this.outAt - t) / 3000, 0, 1); x.strokeStyle = '#5dffa0'; x.lineWidth = 4; x.beginPath(); x.arc(hx, hy, r + 10, -1.5708, -1.5708 + k * 6.2832); x.stroke(); }
-    if (isMe && t < this.safeUntil) { x.strokeStyle = '#8fe8ffcc'; x.lineWidth = 2.5; x.setLineDash([6, 6]); x.lineDashOffset = -t / 40; x.beginPath(); x.arc(hx, hy, r + 9 + 2 * Math.sin(t / 120), 0, 6.2832); x.stroke(); x.setLineDash([]); }
+    if (isMe && t < this.safeUntil) { x.strokeStyle = '#8fe8ffcc'; x.lineWidth = 2.5; x.setLineDash([6, 6]); x.lineDashOffset = -t / 40; x.beginPath(); x.arc(hx, hy, r + 9 + 2 * Math.sin(t / 120), 0, 6.2832); x.stroke(); x.setLineDash([]); x.font = '800 11px Figtree,system-ui,sans-serif'; x.lineWidth = 3; x.strokeStyle = 'rgba(0,0,0,.7)'; const st_ = '🛡 ochrona ' + ((this.safeUntil - t) / 1000).toFixed(1) + ' s'; x.strokeText(st_, hx, hy + r + 24); x.fillStyle = '#8fe8ff'; x.fillText(st_, hx, hy + r + 24); }
   }
   minimap() {
     const c = q('#mm', this.el), x = c.getContext('2d'), s = c.width / 2, k = (s - 6) / SNK.R;
