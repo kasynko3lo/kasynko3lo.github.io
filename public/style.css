@@ -792,3 +792,28 @@ header.top a.brand,.ai-brand,.ax-brand,.auth-brand{align-items:center}
 #view .card input.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0006;transition:transform .2s}
 #view .card input.sw:checked{background:#00c853!important}
 #view .card input.sw:checked::after{transform:translateX(20px)}
+/* ===== Dodatkowe animacje Bitew (bez efektów po wygranej) ===== */
+.btn{position:relative;overflow:hidden}
+.btn:not(.ghost):not(:disabled)::after{content:"";position:absolute;top:0;bottom:0;left:-70%;width:45%;background:linear-gradient(100deg,transparent,#ffffff55,transparent);transform:skewX(-18deg);pointer-events:none}
+.btn:not(.ghost):not(:disabled):hover::after{animation:bxSweep .7s ease-out}
+.btn:active:not(:disabled){transform:translateY(1px) scale(.98)}
+@keyframes bxSweep{to{left:130%}}
+.card{transition:transform .25s ease,border-color .25s ease,box-shadow .25s ease}
+@media(hover:hover){.card:hover{transform:translateY(-2px);border-color:#b8ff6544;box-shadow:0 22px 54px #0006,0 0 0 1px #b8ff6522}}
+.tabs button{transition:background .2s,color .2s,transform .2s,box-shadow .2s}
+.tabs button:active{transform:scale(.95)}
+.tabs button.on,.tabs button.active{box-shadow:0 0 18px #b8ff6540}
+.row{transition:transform .2s,background .2s}
+@media(hover:hover){.row:hover{transform:translateX(3px);background:#15233a}}
+.lobby-row,.fr-row{animation:bxRow .4s ease backwards}
+.lobby-row:nth-child(2),.fr-row:nth-child(2){animation-delay:.05s}.lobby-row:nth-child(3),.fr-row:nth-child(3){animation-delay:.1s}.lobby-row:nth-child(4),.fr-row:nth-child(4){animation-delay:.15s}.lobby-row:nth-child(n+5),.fr-row:nth-child(n+5){animation-delay:.2s}
+@keyframes bxRow{from{opacity:0;transform:translateX(-12px)}}
+.nbadge{animation:bxBadge 1.8s ease-out infinite}
+@keyframes bxBadge{0%{box-shadow:0 0 0 0 #ff5d7acc}70%,100%{box-shadow:0 0 0 9px #ff5d7a00}}
+.code{animation:bxCode .6s cubic-bezier(.2,1.5,.4,1) backwards}
+@keyframes bxCode{from{transform:scale(.6);opacity:0;letter-spacing:.6em}}
+.vs .pl{animation:bxVs .5s cubic-bezier(.2,1.2,.4,1) backwards}.vs .pl:last-child{animation-name:bxVs2}
+@keyframes bxVs{from{opacity:0;transform:translateX(-26px)}}@keyframes bxVs2{from{opacity:0;transform:translateX(26px)}}
+.av{transition:transform .25s}@media(hover:hover){.av:hover{transform:rotate(-6deg) scale(1.1)}}
+.chip b{display:inline-block;transition:transform .2s}.chip:hover b{transform:scale(1.15)}
+@media(prefers-reduced-motion:reduce){.btn::after,.nbadge,.code,.vs .pl,.lobby-row,.fr-row{animation:none!important}}
