@@ -1355,137 +1355,217 @@ async function logs(v) {
 }
 
 /* ======================= POŁĄCZENIA ======================= */
+const GEO_DAYS = 7;
+const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+const lsSet = (k, val) => { try { localStorage.setItem(k, val); } catch (_) { /* brak storage */ } };
+const geoCache = (() => { try { return JSON.parse(lsGet('axGeo') || '{}') || {}; } catch (_) { return {}; } })();
+const geoFresh = ip => geoCache[ip] && Date.now() - geoCache[ip].at < GEO_DAYS * 864e5 && (geoCache[ip].full || !lsGet('axGeoKey'));
+let geoError = '';
+
+// Miasto i dostawca: ipwho.is (bez klucza). Z kluczem ipapi.is dochodzi wykrywanie VPN / proxy / Tor.
+async function geoLookup(ip) {
+  if (!ip || geoFresh(ip)) return geoCache[ip];
+  const key = lsGet('axGeoKey');
+  try {
+    const res = await fetch(key ? 'https://api.ipapi.is/?q=' + encodeURIComponent(ip) + '&key=' + encodeURIComponent(key) : 'https://ipwho.is/' + encodeURIComponent(ip));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const j = await res.json();
+    if (j.success === false || j.error) throw new Error(j.message || j.error);
+    geoCache[ip] = key ? {
+      at: Date.now(), full: true, city: j.location && j.location.city, region: j.location && j.location.state, tz: j.location && j.location.timezone,
+      isp: (j.company && j.company.name) || (j.asn && j.asn.org),
+      flags: [j.is_vpn && 'VPN', j.is_proxy && 'Proxy', j.is_tor && 'Tor', j.is_datacenter && 'Serwerownia'].filter(Boolean)
+    } : {
+      at: Date.now(), full: false, city: j.city, region: j.region, tz: j.timezone && j.timezone.id,
+      isp: j.connection && (j.connection.isp || j.connection.org), flags: []
+    };
+  } catch (x) { geoError = String(x.message || x); }
+  return geoCache[ip];
+}
+async function geoMany(ips) {
+  geoError = '';
+  const todo = [...new Set(ips.filter(ip => ip && !geoFresh(ip)))].slice(0, 30);
+  for (let i = 0; i < todo.length && !geoError; i += 5) await Promise.all(todo.slice(i, i + 5).map(geoLookup));
+  if (todo.length) lsSet('axGeo', JSON.stringify(geoCache));
+  return todo.length;
+}
+
 async function connections(v) {
-const PER = 25;
-const fmtTime = d => new Date(d).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-let names = null;
-try { names = new Intl.DisplayNames(['pl'], { type: 'region' }); } catch (_) {}
-
-function country(code) {
-  if (!code || code === 'XX') return 'Nieznany';
-  if (code === 'T1') return '🧅 Tor';
-  if (!/^[A-Z]{2}$/.test(code)) return code;
-  const flag = String.fromCodePoint(...[...code].map(c => 127397 + c.charCodeAt(0)));
-  let n = code; try { n = (names && names.of(code)) || code; } catch (_) {}
-  return flag + ' ' + n;
-}
-function browser(ua) {
-  ua = ua || '';
-  if (/bot|crawl|spider|headless|curl|wget|python/i.test(ua)) return 'Bot / skrypt';
-  if (/Edg(e|A|iOS)?\//.test(ua)) return 'Edge';
-  if (/OPR\/|Opera/.test(ua)) return 'Opera';
-  if (/SamsungBrowser/.test(ua)) return 'Samsung Internet';
-  if (/Firefox\/|FxiOS/.test(ua)) return 'Firefox';
-  if (/Chrome\/|CriOS/.test(ua)) return 'Chrome';
-  if (/Safari\//.test(ua)) return 'Safari';
-  return 'Inna';
-}
-function system(ua) {
-  ua = ua || '';
-  if (/iPhone/.test(ua)) return 'iPhone';
-  if (/iPad/.test(ua)) return 'iPad';
-  if (/Android/.test(ua)) return 'Android';
-  if (/Windows/.test(ua)) return 'Windows';
-  if (/Mac OS X/.test(ua)) return 'macOS';
-  if (/Linux/.test(ua)) return 'Linux';
-  return 'Inny';
-}
-
-v.innerHTML =
-  '<div class="ax-grid ax-g4" id="kStats"></div>' +
-  '<div class="ax-toolbar"><label class="ax-f grow">Szukaj (IP, nick, strona, przeglądarka)<input id="kq" autocomplete="off" placeholder="np. 83.12, anna, index…"></label>' +
-  '<label class="ax-f">Kraj<select id="kc"><option value="">Wszystkie</option></select></label>' +
-  '<label class="ax-chk" style="min-height:44px"><input type="checkbox" id="kAuto"> Odświeżaj co 30 s</label>' +
-  '<div class="ax-tools"><button class="ax-btn ghost sm" id="kCsv">⬇ CSV</button><button class="ax-btn danger sm" id="kClear">Wyczyść log</button></div></div>' +
-  '<section class="ax-card"><div id="kList"></div></section>' +
-  '<p class="mut" style="font-size:12px;margin-top:12px">Ostatnie 1000 wpisów. Godziny w czasie polskim. Wpisy starsze niż 30 dni są automatycznie kasowane.</p>';
-
-const $v = s => v.querySelector(s);
-let rows = [], pg = 0;
-
-const filtered = () => {
-  const q = $v('#kq').value.trim().toLowerCase(), c = $v('#kc').value;
-  return rows.filter(r => (!c || (r.country || '??') === c) &&
-    (!q || [r.ip, r.username || 'gość', r.page, browser(r.user_agent), system(r.user_agent), country(r.country)].join(' ').toLowerCase().includes(q)));
-};
-
-function details(r) {
-  const same = rows.filter(x => x.ip === r.ip);
-  const accounts = [...new Set(same.map(x => x.username).filter(Boolean))];
-  const list = [
-    ['Data i godzina', fmtTime(r.created_at)], ['Adres IP', r.ip], ['Kraj', country(r.country)],
-    ['Konto', r.username || 'gość'], ['ID konta', r.user_id], ['ID przeglądarki', r.visitor_id],
-    ['Strona', r.page], ['Skąd wszedł', r.referrer], ['Przeglądarka', browser(r.user_agent)], ['System', system(r.user_agent)],
-    ['Platforma', r.platform], ['Ekran dotykowy', r.touch ? 'tak' : 'nie'], ['Rozdzielczość', r.screen], ['Okno', r.viewport],
-    ['Język', r.language], ['Języki (nagłówek)', r.accept_lang], ['Strefa czasowa', r.timezone], ['Typ łącza (szacowany)', r.network],
-    ['User-Agent', r.user_agent], ['Wpisy z tego IP', same.length], ['Konta z tego IP', accounts.join(', ')]
-  ];
-  const box = openModal('<div class="ax-mh"><h3>Szczegóły połączenia</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
-    '<div class="ax-list">' + list.map(x => '<div class="ax-li wrap"><div><small>' + x[0] + '</small><b>' + esc(x[1] || x[1] === 0 ? String(x[1]) : '—') + '</b></div></div>').join('') + '</div>' +
-    '<div class="ax-btns end" style="margin-top:12px"><button class="ax-btn" id="kCopy">Kopiuj IP</button></div>', true);
-  box.querySelector('#mClose').onclick = () => closeModal();
-  box.querySelector('#kCopy').onclick = async () => {
-    try { await navigator.clipboard.writeText(r.ip || ''); toast('IP skopiowane.'); } catch (_) { toast(r.ip || '—'); }
-  };
-}
-
-function draw() {
-  const list = filtered();
-  const pages = Math.max(1, Math.ceil(list.length / PER)); if (pg >= pages) pg = pages - 1;
-  $v('#kList').innerHTML = list.length ? table(['Kiedy', 'IP', 'Kraj', 'Konto', 'Strona', 'Urządzenie', 'Akcje'],
-    list.slice(pg * PER, (pg + 1) * PER).map(r => ({ c: [
-      esc(fmtTime(r.created_at)), '<b>' + esc(r.ip || '—') + '</b>', esc(country(r.country)),
-      r.username ? esc(r.username) : '<span class="mut">gość</span>', esc(r.page || '—'),
-      esc(system(r.user_agent) + ' · ' + browser(r.user_agent)),
-      '<div class="ax-act"><button class="ax-btn ghost sm" data-k="' + Number(r.id) + '">Szczegóły</button></div>'
-    ] }))) + pager(list.length, pg, PER)
-    : '<p class="ax-empty">Brak połączeń do wyświetlenia.</p>';
-  v.querySelectorAll('[data-k]').forEach(b => b.onclick = () => details(rows.find(r => String(r.id) === b.dataset.k)));
-  wirePager($v('#kList'), p => { pg = p; draw(); });
-}
-
-async function load() {
-  try { rows = (await rpc('admin_connections', { p_limit: 1000 })) || []; }
-  catch (x) {
-    $v('#kList').innerHTML = notReady('Połączenia', 'Nie udało się pobrać logu. Uruchom w Supabase plik connections.sql.', null, errMsg(x));
-    return;
+  const PER = 25;
+  const fmtTime = d => d ? new Date(d).toLocaleString('pl-PL', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+  const seen = r => r.last_seen || r.created_at;
+  const online = r => Date.now() - new Date(seen(r)) < 150e3;
+  const dur = s => { s = Number(s) || 0; return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min'; };
+  let names = null;
+  try { names = new Intl.DisplayNames(['pl'], { type: 'region' }); } catch (_) {}
+  function country(code) {
+    if (!code || code === 'XX') return 'Nieznany';
+    if (code === 'T1') return '🧅 Tor';
+    if (!/^[A-Z]{2}$/.test(code)) return code;
+    const flag = String.fromCodePoint(...[...code].map(c => 127397 + c.charCodeAt(0)));
+    let n = code; try { n = (names && names.of(code)) || code; } catch (_) {}
+    return flag + ' ' + n;
   }
-  const now = Date.now();
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' });
-  const uniq = a => new Set(a.filter(Boolean)).size;
-  $v('#kStats').innerHTML =
-    statCard('online', 'Aktywne IP', uniq(rows.filter(r => now - new Date(r.created_at) < 5 * 60e3).map(r => r.ip)), 'Wejścia z ostatnich 5 minut', { i: 0 }) +
-    statCard('traffic', 'Wejścia dzisiaj', rows.filter(r => new Date(r.created_at).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }) === today).length, 'Z załadowanych wpisów', { i: 1 }) +
-    statCard('users', 'Unikalne IP', uniq(rows.map(r => r.ip)), 'Z załadowanych wpisów', { i: 2 }) +
-    statCard('rank', 'Kraje', uniq(rows.map(r => r.country)), 'Z załadowanych wpisów', { i: 3 });
-  animateNums(v);
-  const sel = $v('#kc'), cur = sel.value;
-  sel.innerHTML = '<option value="">Wszystkie</option>' + [...new Set(rows.map(r => r.country || '??'))].sort()
-    .map(c => '<option value="' + esc(c) + '">' + esc(country(c === '??' ? null : c)) + '</option>').join('');
-  sel.value = cur; if (sel.selectedIndex < 0) sel.value = '';
-  draw();
-}
+  function browser(ua) {
+    ua = ua || '';
+    if (/bot|crawl|spider|headless|curl|wget|python/i.test(ua)) return 'Bot / skrypt';
+    const list = [['Edge', /Edg(?:e|A|iOS)?\/(\d+)/], ['Opera', /(?:OPR|Opera)\/(\d+)/], ['Samsung Internet', /SamsungBrowser\/(\d+)/], ['Firefox', /(?:Firefox|FxiOS)\/(\d+)/], ['Chrome', /(?:Chrome|CriOS)\/(\d+)/], ['Safari', /Version\/(\d+).*Safari/]];
+    for (const [n, re] of list) { const m = ua.match(re); if (m) return n + ' ' + m[1]; }
+    return 'Inna';
+  }
+  function system(r) {
+    const ua = r.user_agent || '', ver = r.os_version || '', m = re => (ua.match(re) || [])[1];
+    if (/iPhone|iPad/.test(ua)) return (/iPad/.test(ua) ? 'iPad' : 'iPhone') + ' iOS ' + (m(/OS (\d+[_\d]*)/) || '').replace(/_/g, '.');
+    if (/Android/.test(ua)) return 'Android ' + (ver.split('.')[0] || m(/Android (\d+)/) || '');
+    if (/Windows/.test(ua)) return ver ? (parseInt(ver, 10) >= 13 ? 'Windows 11' : 'Windows 10 lub starszy') : 'Windows';
+    if (/Mac OS X/.test(ua)) return 'macOS ' + ver;
+    if (/Linux/.test(ua)) return 'Linux';
+    return 'Inny';
+  }
+  const geo = r => geoCache[r.ip] || {};
+  const place = r => [geo(r).city, geo(r).region].filter(Boolean).join(', ');
+  // bez klucza nie ma pewnego wykrywania VPN, więc pokazujemy tylko podejrzenie
+  const risk = r => {
+    const g = geo(r);
+    if (g.flags && g.flags.length) return '<span class="ax-badge adm">' + esc(g.flags.join(' · ')) + '</span>';
+    if (g.tz && r.timezone && g.tz !== r.timezone) return '<span class="ax-badge">możliwy VPN</span>';
+    return '';
+  };
 
-$v('#kq').oninput = () => { pg = 0; draw(); };
-$v('#kc').onchange = () => { pg = 0; draw(); };
-$v('#kCsv').onclick = () => {
-  const cell = x => { let s = String(x ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
-  const cols = ['created_at', 'ip', 'country', 'username', 'user_id', 'visitor_id', 'page', 'referrer', 'user_agent', 'language', 'accept_lang', 'timezone', 'screen', 'viewport', 'platform', 'touch', 'network'];
-  download('astra-polaczenia.csv', [cols.join(',')].concat(filtered().map(r => cols.map(c => cell(r[c])).join(','))).join('\n'));
-};
-$v('#kClear').onclick = async () => {
-  if (!await ask('Wyczyścić cały log?', 'Wszystkie zapisane połączenia zostaną usunięte.', { danger: true, ok: 'Usuń' })) return;
-  try { await rpc('admin_connections_clear'); toast('Log wyczyszczony.'); pg = 0; await load(); }
-  catch (x) { toast(errMsg(x), 1); }
-};
+  v.innerHTML =
+    '<div class="ax-grid ax-g4" id="kStats"></div>' +
+    '<div id="kAlerts"></div>' +
+    '<div class="ax-toolbar"><label class="ax-f grow">Szukaj (IP, nick, miasto, dostawca, gra)<input id="kq" autocomplete="off" placeholder="np. anna, Kraków, cups…"></label>' +
+    '<label class="ax-f">Kraj<select id="kc"><option value="">Wszystkie</option></select></label>' +
+    '<label class="ax-chk" style="min-height:44px"><input type="checkbox" id="kAuto"> Odświeżaj co 30 s</label>' +
+    '<div class="ax-tools"><button class="ax-btn ghost sm" id="kKey">🛡 Klucz VPN</button><button class="ax-btn ghost sm" id="kCsv">⬇ CSV</button><button class="ax-btn danger sm" id="kClear">Wyczyść log</button></div></div>' +
+    '<section class="ax-card"><div id="kList"></div></section>' +
+    '<p class="mut" id="kNote" style="font-size:12px;margin-top:12px"></p>';
 
-// auto-odświeżanie kończy się samo po zmianie zakładki
-const timer = setInterval(() => {
-  if (!v.isConnected) return clearInterval(timer);
-  if ($v('#kAuto').checked && !document.hidden) load();
-}, 30000);
+  const $v = s => v.querySelector(s);
+  let rows = [], pg = 0;
 
-await load();
+  const filtered = () => {
+    const q = $v('#kq').value.trim().toLowerCase(), c = $v('#kc').value;
+    return rows.filter(r => (!c || (r.country || '??') === c) &&
+      (!q || [r.ip, r.username || 'gość', r.page, browser(r.user_agent), system(r), r.model, country(r.country), place(r), geo(r).isp, (r.games || []).map(x => x.g).join(' ')].join(' ').toLowerCase().includes(q)));
+  };
+
+  async function details(r) {
+    await geoMany([r.ip]);
+    const same = rows.filter(x => x.ip === r.ip);
+    const accounts = list => [...new Set(list.map(x => x.username).filter(Boolean))].join(', ');
+    const g = geo(r);
+    const list = [
+      ['Pierwsze wejście', fmtTime(r.created_at)], ['Ostatnia aktywność', fmtTime(seen(r))], ['Czas na stronie', dur(r.active_seconds)],
+      ['Adres IP', r.ip], ['Kraj', country(r.country)], ['Miasto i region (przybliżone)', place(r)], ['Dostawca internetu', g.isp],
+      ['VPN / proxy', g.full ? (g.flags.join(', ') || 'nie wykryto') : (g.tz && r.timezone && g.tz !== r.timezone ? 'możliwy (strefa czasowa nie pasuje do IP)' : 'brak klucza, nie sprawdzono')],
+      ['Konto', r.username || 'gość'], ['ID konta', r.user_id], ['ID przeglądarki', r.visitor_id],
+      ['Konta z tej przeglądarki', accounts(rows.filter(x => r.visitor_id && x.visitor_id === r.visitor_id))], ['Konta z tego IP', accounts(same)], ['Wpisy z tego IP', same.length],
+      ['Strona', r.page], ['Skąd wszedł', r.referrer], ['System', system(r)], ['Przeglądarka', r.browser_version || browser(r.user_agent)], ['Model urządzenia', r.model],
+      ['Rdzenie procesora', r.cores], ['Pamięć RAM (przybliżona, GB)', r.memory], ['Gęstość ekranu', r.dpr], ['Ekran dotykowy', r.touch ? 'tak' : 'nie'], ['Rozdzielczość', r.screen], ['Okno', r.viewport],
+      ['Język', r.language], ['Języki (nagłówek)', r.accept_lang], ['Strefa czasowa', r.timezone], ['Typ łącza (szacowany)', r.network], ['User-Agent', r.user_agent]
+    ];
+    const li = (label, val) => '<div class="ax-li wrap"><div><small>' + esc(label) + '</small><b>' + esc(val || val === 0 ? String(val) : '—') + '</b></div></div>';
+    const games = (r.games || []).slice().reverse();
+    const box = openModal('<div class="ax-mh"><h3>Szczegóły połączenia</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
+      '<h4>Otwierane gry</h4><div class="ax-list">' + (games.length ? games.map(x => li(fmtTime(x.t), x.g)).join('') : '<p class="ax-empty">Nie zapisano żadnej gry.</p>') + '</div>' +
+      '<h4>Dane połączenia</h4><div class="ax-list">' + list.map(x => li(x[0], x[1])).join('') + '</div>' +
+      '<div class="ax-btns end" style="margin-top:12px"><button class="ax-btn" id="kCopy">Kopiuj IP</button></div>', true);
+    box.querySelector('#mClose').onclick = () => closeModal();
+    box.querySelector('#kCopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(r.ip || ''); toast('IP skopiowane.'); } catch (_) { toast(r.ip || '—'); }
+    };
+  }
+
+  function alerts() {
+    const group = key => {
+      const m = new Map();
+      rows.forEach(r => { if (r[key] && r.username) { if (!m.has(r[key])) m.set(r[key], new Set()); m.get(r[key]).add(r.username); } });
+      return [...m.values()].filter(s => s.size > 1).map(s => [...s].sort().join(', '));
+    };
+    const strong = [...new Set(group('visitor_id'))], weak = [...new Set(group('ip'))].filter(x => !strong.includes(x));
+    const items = strong.map(x => ['Ta sama przeglądarka (mocny sygnał)', x]).concat(weak.map(x => ['To samo IP (może to być dom, szkoła lub sieć komórkowa)', x]));
+    $v('#kAlerts').innerHTML = items.length ? '<section class="ax-card" style="margin-bottom:16px">' + cardHead('UWAGA', 'Możliwe multikonta', 'mod') +
+      '<div class="ax-list">' + items.slice(0, 20).map(x => '<div class="ax-li wrap"><div><small>' + x[0] + '</small><b>' + esc(x[1]) + '</b></div></div>').join('') + '</div></section>' : '';
+  }
+
+  function draw() {
+    const list = filtered();
+    const pages = Math.max(1, Math.ceil(list.length / PER)); if (pg >= pages) pg = pages - 1;
+    const shown = list.slice(pg * PER, (pg + 1) * PER);
+    $v('#kList').innerHTML = list.length ? table(['Ostatnio', 'IP', 'Skąd', 'Konto', 'Na stronie', 'Gra', 'Urządzenie', 'Akcje'],
+      shown.map(r => ({ c: [
+        (online(r) ? '🟢 ' : '') + esc(fmtTime(seen(r))),
+        '<b>' + esc(r.ip || '—') + '</b> ' + risk(r),
+        esc(country(r.country)) + '<br><small class="mut">' + esc([geo(r).city, geo(r).isp].filter(Boolean).join(' · ')) + '</small>',
+        r.username ? esc(r.username) : '<span class="mut">gość</span>',
+        esc(dur(r.active_seconds)),
+        esc(((r.games || []).slice(-1)[0] || {}).g || '—'),
+        esc([system(r), browser(r.user_agent), r.model].filter(Boolean).join(' · ')),
+        '<div class="ax-act"><button class="ax-btn ghost sm" data-k="' + Number(r.id) + '">Szczegóły</button></div>'
+      ] }))) + pager(list.length, pg, PER)
+      : '<p class="ax-empty">Brak połączeń do wyświetlenia.</p>';
+    v.querySelectorAll('[data-k]').forEach(b => b.onclick = () => details(rows.find(r => String(r.id) === b.dataset.k)));
+    wirePager($v('#kList'), p => { pg = p; draw(); enrich(); });
+    $v('#kNote').textContent = 'Ostatnie 1000 wpisów, czas polski, kasowane po 30 dniach. 🟢 = aktywny teraz. Miasto i dostawca są przybliżone.' + (geoError ? ' Nie udało się sprawdzić części adresów: ' + geoError : '');
+  }
+
+  // dociąga miasto i dostawcę dla widocznej strony
+  async function enrich() {
+    const n = await geoMany(filtered().slice(pg * PER, (pg + 1) * PER).map(r => r.ip));
+    if (n && v.isConnected) draw();
+  }
+
+  async function load() {
+    try { rows = (await rpc('admin_connections', { p_limit: 1000 })) || []; }
+    catch (x) {
+      $v('#kList').innerHTML = notReady('Połączenia', 'Nie udało się pobrać logu. Uruchom w Supabase plik connections.sql.', null, errMsg(x));
+      return;
+    }
+    const uniq = a => new Set(a.filter(Boolean)).size;
+    $v('#kStats').innerHTML =
+      statCard('online', 'Aktywni teraz', uniq(rows.filter(online).map(r => r.visitor_id || r.ip)), 'Przeglądarki z ostatnich 2,5 min', { i: 0 }) +
+      statCard('traffic', 'Wejścia dzisiaj', rows.filter(r => dayKey(r.created_at) === dayKey(Date.now())).length, 'Z załadowanych wpisów', { i: 1 }) +
+      statCard('users', 'Unikalne IP', uniq(rows.map(r => r.ip)), 'Z załadowanych wpisów', { i: 2 }) +
+      statCard('rank', 'Kraje', uniq(rows.map(r => r.country)), 'Z załadowanych wpisów', { i: 3 });
+    animateNums(v);
+    const sel = $v('#kc'), cur = sel.value;
+    sel.innerHTML = '<option value="">Wszystkie</option>' + [...new Set(rows.map(r => r.country || '??'))].sort()
+      .map(c => '<option value="' + esc(c) + '">' + esc(country(c === '??' ? null : c)) + '</option>').join('');
+    sel.value = cur; if (sel.selectedIndex < 0) sel.value = '';
+    alerts(); draw(); enrich();
+  }
+
+  $v('#kq').oninput = () => { pg = 0; draw(); };
+  $v('#kc').onchange = () => { pg = 0; draw(); enrich(); };
+  $v('#kKey').onclick = () => {
+    const box = openModal('<div class="ax-mh"><h3>🛡 Wykrywanie VPN</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
+      '<p class="mut">Wklej darmowy klucz API z ipapi.is. Zostanie zapisany tylko w tej przeglądarce. Puste pole usuwa klucz.</p>' +
+      '<label class="ax-f">Klucz<input id="kKeyIn" autocomplete="off"></label><div class="ax-btns end" style="margin-top:12px"><button class="ax-btn" id="kKeyOk">Zapisz</button></div>');
+    box.querySelector('#kKeyIn').value = lsGet('axGeoKey') || '';
+    box.querySelector('#mClose').onclick = () => closeModal();
+    box.querySelector('#kKeyOk').onclick = () => { lsSet('axGeoKey', box.querySelector('#kKeyIn').value.trim()); closeModal(); toast('Zapisano.'); draw(); enrich(); };
+  };
+  $v('#kCsv').onclick = () => {
+    const cell = x => { let s = String(x ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const cols = ['created_at', 'last_seen', 'active_seconds', 'ip', 'country', 'city', 'region', 'isp', 'vpn', 'username', 'user_id', 'visitor_id', 'page', 'games', 'referrer', 'model', 'os_version', 'browser_version', 'user_agent', 'language', 'accept_lang', 'timezone', 'screen', 'viewport', 'platform', 'touch', 'network', 'cores', 'memory', 'dpr'];
+    const flat = r => Object.assign({}, r, { city: geo(r).city, region: geo(r).region, isp: geo(r).isp, vpn: (geo(r).flags || []).join(' '), games: (r.games || []).map(x => x.g).join(' > ') });
+    download('astra-polaczenia.csv', [cols.join(',')].concat(filtered().map(flat).map(r => cols.map(c => cell(r[c])).join(','))).join('\n'));
+  };
+  $v('#kClear').onclick = async () => {
+    if (!await ask('Wyczyścić cały log?', 'Wszystkie zapisane połączenia zostaną usunięte.', { danger: true, ok: 'Usuń' })) return;
+    try { await rpc('admin_connections_clear'); toast('Log wyczyszczony.'); pg = 0; await load(); }
+    catch (x) { toast(errMsg(x), 1); }
+  };
+
+  // auto-odświeżanie kończy się samo po zmianie zakładki
+  const timer = setInterval(() => {
+    if (!v.isConnected) return clearInterval(timer);
+    if ($v('#kAuto').checked && !document.hidden) load();
+  }, 30000);
+
+  await load();
 }
 
 /* ======================= NAWIGACJA I POWŁOKA ======================= */
