@@ -1448,6 +1448,7 @@ async function connections(v) {
     '<section class="ax-card">' + cardHead('DZIENNIK', 'Ostatnie połączenia', 'log', 'Kliknij „Szczegóły”, aby zobaczyć wszystkie dane') +
       '<div class="ax-toolbar"><label class="ax-f grow">Szukaj<input id="kq" autocomplete="off" placeholder="IP, nick, miasto, dostawca, gra…"></label>' +
       '<label class="ax-f">Kraj<select id="kc"><option value="">Wszystkie</option></select></label>' +
+      '<label class="ax-chk" style="min-height:44px"><input type="checkbox" id="kGroup" checked> Jeden wiersz na IP</label>' +
       '<label class="ax-chk" style="min-height:44px"><input type="checkbox" id="kAuto"> Odświeżaj co 30 s</label>' +
       '<div class="ax-tools"><button class="ax-btn ghost sm" id="kKey">🛡 Klucz VPN</button><button class="ax-btn ghost sm" id="kCsv">⬇ CSV</button><button class="ax-btn danger sm" id="kClear">Wyczyść log</button></div></div>' +
       '<div id="kList">' + skelRows(5) + '</div></section>' +
@@ -1463,6 +1464,20 @@ async function connections(v) {
     return rows.filter(r => inMode(r) && (!c || (r.country || '??') === c) &&
       (!q || [r.ip, r.username || 'gość', r.page, browser(r.user_agent), system(r), r.model, country(r.country), place(r), geo(r).isp, (r.games || []).map(x => x.g).join(' ')].join(' ').toLowerCase().includes(q)));
   };
+
+  // jeden wiersz na adres IP: dane z ostatniego wejścia, czas i gry zsumowane
+  function grouped(list) {
+    const m = new Map();
+    list.forEach(r => { const k = r.ip || 'id' + r.id; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); // lista jest od najnowszych
+    return [...m.values()].map(g => Object.assign({}, g[0], {
+      visits: g.length,
+      username: [...new Set(g.map(x => x.username).filter(Boolean))].join(', ') || null,
+      active_seconds: g.reduce((a, x) => a + (Number(x.active_seconds) || 0), 0),
+      created_at: g.reduce((a, x) => new Date(x.created_at) < new Date(a) ? x.created_at : a, g[0].created_at),
+      games: g.flatMap(x => x.games || []).sort((a, b) => new Date(a.t) - new Date(b.t))
+    }));
+  }
+  const visible = () => $v('#kGroup').checked ? grouped(filtered()) : filtered();
 
   async function details(r) {
     await geoMany([r.ip]);
@@ -1504,7 +1519,7 @@ async function connections(v) {
   }
 
   function draw() {
-    const list = filtered();
+    const list = visible();
     const pages = Math.max(1, Math.ceil(list.length / PER)); if (pg >= pages) pg = pages - 1;
     const shown = list.slice(pg * PER, (pg + 1) * PER);
     const icon = { Telefon: '📱', Tablet: '📱', Komputer: '💻' };
@@ -1514,12 +1529,12 @@ async function connections(v) {
         '<div class="ax-ucell"><span class="ax-uav">' + icon[device(r)] + '</span><div><b>' + esc(r.username || 'Gość') + '</b><br><small class="mut">' + esc([system(r), browser(r.user_agent), r.model].filter(Boolean).join(' · ')) + '</small></div></div>',
         two(online(r) ? '<span class="ax-badge ok">ONLINE</span>' : '<span class="ax-badge">OFFLINE</span>', esc(fmtTime(seen(r)))),
         two(esc(country(r.country)), esc([geo(r).city, geo(r).isp].filter(Boolean).join(' · ') || '—')),
-        two('<b>' + esc(r.ip || '—') + '</b>', risk(r)),
+        two('<b>' + esc(r.ip || '—') + '</b>', (r.visits > 1 ? '<span class="ax-badge">WEJŚCIA: ' + r.visits + '</span> ' : '') + risk(r)),
         two(esc(dur(r.active_seconds)), esc(((r.games || []).slice(-1)[0] || {}).g || '')),
         '<div class="ax-act"><button class="ax-btn ghost sm" data-k="' + Number(r.id) + '">Szczegóły</button></div>'
       ] }))) + pager(list.length, pg, PER)
       : '<p class="ax-empty">Brak połączeń do wyświetlenia.</p>';
-    v.querySelectorAll('[data-k]').forEach(b => b.onclick = () => details(rows.find(r => String(r.id) === b.dataset.k)));
+    v.querySelectorAll('[data-k]').forEach(b => b.onclick = () => details(list.find(r => String(r.id) === b.dataset.k)));
     wirePager($v('#kList'), p => { pg = p; draw(); enrich(); });
     $v('#kNote').textContent = 'Ostatnie 1000 wpisów, czas polski, kasowane po 30 dniach. 🟢 = aktywny teraz. Miasto i dostawca są przybliżone.' + (geoError ? ' Nie udało się sprawdzić części adresów: ' + geoError : '');
   }
@@ -1542,7 +1557,7 @@ async function connections(v) {
 
   // dociąga miasto i dostawcę dla widocznej strony
   async function enrich() {
-    const n = await geoMany(filtered().slice(pg * PER, (pg + 1) * PER).map(r => r.ip));
+    const n = await geoMany(visible().slice(pg * PER, (pg + 1) * PER).map(r => r.ip));
     if (n && v.isConnected) { draw(); charts(); }
   }
 
@@ -1572,6 +1587,7 @@ async function connections(v) {
     draw(); enrich();
   });
   $v('#kq').oninput = () => { pg = 0; draw(); };
+  $v('#kGroup').onchange = () => { pg = 0; draw(); enrich(); };
   $v('#kc').onchange = () => { pg = 0; draw(); enrich(); };
   $v('#kKey').onclick = () => {
     const box = openModal('<div class="ax-mh"><h3>🛡 Wykrywanie VPN</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
