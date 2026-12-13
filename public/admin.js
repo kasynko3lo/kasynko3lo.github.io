@@ -1618,15 +1618,64 @@ async function connections(v) {
   await load();
 }
 
+/* ======================= STRAŻNIK ======================= */
+let guardSeen = null, guardTimer = 0;
+function guardBadge(n) {
+  qa('.ax-nav button[data-t="guard"] span').forEach(s => { s.textContent = 'Strażnik' + (n ? ' (' + n + ')' : ''); });
+}
+// sprawdza co 30 s, czy są nowe alerty, niezależnie od otwartej zakładki
+async function guardPoll() {
+  if (!qs('#ax') || document.hidden) return;
+  try {
+    const rows = (await rpc('admin_guard_list')) || [];
+    const open = rows.filter(r => r.status === 'open').length;
+    const top = rows.reduce((m, r) => Math.max(m, Number(r.id)), 0);
+    const fresh = rows.filter(r => guardSeen !== null && Number(r.id) > guardSeen);
+    guardBadge(open);
+    if (guardSeen === null && open) toast('🛡 Strażnik: alerty do sprawdzenia: ' + open, 1);
+    fresh.slice(0, 3).forEach(r => toast('🛡 ' + (r.kind === 'auto' ? 'Zresetowano konto: ' : 'Podejrzane: ') + (r.username || 'gracz') + '. ' + r.reason, 1));
+    guardSeen = top;
+  } catch (_) { /* brak guard.sql albo sieci: zakładka pokaże błąd */ }
+}
+
+async function guard(v) {
+  let rows;
+  try { rows = (await rpc('admin_guard_list')) || []; }
+  catch (x) { v.innerHTML = notReady('Strażnik', 'Nie udało się pobrać alertów. Uruchom w Supabase plik guard.sql.', null, errMsg(x)); return; }
+  const open = rows.filter(r => r.status === 'open'), auto = rows.filter(r => r.kind === 'auto');
+  guardBadge(open.length);
+  const ST = { open: ['cfg', 'DO SPRAWDZENIA'], dismissed: ['', 'W PORZĄDKU'], reset: ['ban', 'WYZEROWANE'], restored: ['ok', 'PRZYWRÓCONE'] };
+  const btn = (r, a, label, cls) => '<button class="ax-btn sm ' + cls + '" data-g="' + Number(r.id) + '" data-a="' + a + '">' + label + '</button>';
+  const item = r => '<div class="ax-li wrap" style="flex-wrap:wrap"><span class="ax-uav">' + (r.kind === 'auto' ? '🚨' : '⚠️') + '</span>' +
+    '<div style="min-width:200px"><b>' + esc(r.username || 'gracz') + '</b> <span class="ax-badge ' + ST[r.status][0] + '">' + ST[r.status][1] + '</span><br>' + esc(r.reason) +
+    '<br><small>' + esc(fdate(r.created_at)) + ' · saldo teraz: ' + fmtN(r.balance) + ' PLN' + (r.old_balance != null ? ' · przed zerowaniem: ' + fmtN(r.old_balance) + ' PLN' : '') + '</small></div>' +
+    '<div class="ax-btns">' + (r.status === 'open' ? btn(r, 'dismiss', 'W porządku', 'ghost') + btn(r, 'reset', 'Wyzeruj konto', 'danger') : r.status === 'reset' ? btn(r, 'restore', 'Przywróć saldo', 'ghost') : '') + '</div></div>';
+  const card = (kick, title, sub, list, empty) => '<section class="ax-card" style="margin-bottom:16px">' + cardHead(kick, title, 'mod', sub) +
+    (list.length ? '<div class="ax-list">' + list.map(item).join('') + '</div>' : '<p class="ax-empty">' + empty + '</p>') + '</section>';
+  v.innerHTML =
+    '<div class="ax-grid">' +
+      statCard('report', 'Do sprawdzenia', open.length, 'Czekają na Twoją decyzję', { i: 0 }) +
+      statCard('mod', 'Zerowania automatyczne', auto.length, 'Z ostatnich 300 alertów', { i: 1 }) +
+      statCard('log', 'Wszystkie alerty', rows.length, 'Ostatnie 300', { i: 2 }) + '</div>' +
+    card('UWAGA', 'Do sprawdzenia', 'Strażnik nie ma pewności. Nic nie zostało zmienione.', open, 'Brak podejrzanych ruchów.') +
+    card('HISTORIA', 'Zerowania i rozpatrzone', 'Zerowanie można cofnąć.', rows.filter(r => r.status !== 'open').slice(0, 50), 'Jeszcze nic tu nie ma.');
+  animateNums(v);
+  qa('[data-g]', v).forEach(b => b.onclick = async () => {
+    const a = b.dataset.a;
+    if (a !== 'dismiss' && !await ask(a === 'reset' ? 'Wyzerować konto?' : 'Przywrócić saldo?', a === 'reset' ? 'Saldo spadnie do 0, a gracz dostanie powiadomienie z powodem.' : 'Dawne saldo zostanie dodane do obecnego.', { danger: a === 'reset', ok: a === 'reset' ? 'Wyzeruj' : 'Przywróć' })) return;
+    busy(b, async () => { try { await rpc('admin_guard_action', { p_id: Number(b.dataset.g), p_action: a }); toast('Zapisano.'); await guard(v); } catch (x) { toast(errMsg(x), 1); } });
+  });
+}
+
 /* ======================= NAWIGACJA I POWŁOKA ======================= */
 const NAV = [
-  ['Przegląd', [['dash', 'dash', 'Dashboard'], ['traffic', 'traffic', 'Ruch strony'], ['connections', 'online', 'Połączenia']]],
+  ['Przegląd', [['dash', 'dash', 'Dashboard'], ['traffic', 'traffic', 'Ruch strony'], ['connections', 'online', 'Połączenia'], ['guard', 'lock', 'Strażnik']]],
   ['Społeczność', [['users', 'users', 'Użytkownicy'], ['duels', 'games', 'Pojedynki'], ['rankings', 'rank', 'Rankingi'], ['reports', 'report', 'Raporty'], ['moderation', 'mod', 'Moderacja']]],
   ['Ekonomia', [['economy', 'econ', 'Ekonomia'], ['vip', 'vip', 'VIP'], ['shop', 'shop', 'Sklep'], ['inventory', 'inv', 'Ekwipunek'], ['badges', 'badge', 'Odznaki']]],
   ['Treści i system', [['content', 'content', 'Nowości i misje'], ['notify', 'bell', 'Powiadomienia'], ['settings', 'cog', 'Ustawienia platformy'], ['logs', 'log', 'Logi administratorów']]]
 ];
 const PAGES = {
-  dash: ['Dashboard', 'PRZEGLĄD', dash], traffic: ['Ruch strony', 'PRZEGLĄD', traffic], connections: ['Połączenia', 'PRZEGLĄD', connections], users: ['Użytkownicy', 'SPOŁECZNOŚĆ', users], duels: ['Pojedynki', 'SPOŁECZNOŚĆ', duels],
+  dash: ['Dashboard', 'PRZEGLĄD', dash], traffic: ['Ruch strony', 'PRZEGLĄD', traffic], connections: ['Połączenia', 'PRZEGLĄD', connections], guard: ['Strażnik', 'PRZEGLĄD', guard], users: ['Użytkownicy', 'SPOŁECZNOŚĆ', users], duels: ['Pojedynki', 'SPOŁECZNOŚĆ', duels],
   rankings: ['Rankingi', 'SPOŁECZNOŚĆ', rankings], reports: ['Raporty', 'SPOŁECZNOŚĆ', reports], moderation: ['Moderacja', 'SPOŁECZNOŚĆ', moderation],
   economy: ['Ekonomia', 'EKONOMIA', economy], vip: ['VIP', 'EKONOMIA', vip], shop: ['Sklep', 'EKONOMIA', shop], inventory: ['Ekwipunek', 'EKONOMIA', inventory], badges: ['Odznaki', 'EKONOMIA', badges],
   content: ['Nowości i misje', 'TREŚCI I SYSTEM', content], notify: ['Powiadomienia', 'TREŚCI I SYSTEM', notify], settings: ['Ustawienia platformy', 'TREŚCI I SYSTEM', settings], logs: ['Logi administratorów', 'TREŚCI I SYSTEM', logs]
@@ -1707,6 +1756,9 @@ async function boot() {
   adminName = p.username || 'Admin';
   shell();
   go(tab);
+  guardPoll();
+  clearInterval(guardTimer);
+  guardTimer = setInterval(guardPoll, 30000);
 }
 try { matchMedia('(max-width:760px)').addEventListener('change', () => { if (qs('#ax')) go(tab); }); } catch (_) {}
 boot();
