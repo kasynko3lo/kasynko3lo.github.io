@@ -176,11 +176,6 @@ button.ax-stat{cursor:pointer}
 .ax-chk{display:flex;flex-direction:row;align-items:center;gap:9px;color:var(--tx);font-size:14.5px}
 .ax-f input[type=checkbox],.ax-modal input[type=checkbox]{width:20px;height:20px;min-height:0;padding:0;accent-color:var(--ac);flex:none}
 
-/* Wklej w admin.js, w funkcji injectCss(), wewnątrz st.textContent = `...`
-   Miejsce: zaraz po linii, która zaczyna się od:
-   .ax-f input[type=checkbox],.ax-modal input[type=checkbox]{width:20px;height:20px;...
-   (nie dodawaj nic z backtickami ani ${ } w tym bloku) */
- 
 /* ---------- pola wyboru (checkbox): własny wygląd ---------- */
 .ax input[type=checkbox],.ax-modal-bg input[type=checkbox]{-webkit-appearance:none;appearance:none;display:inline-grid;place-content:center;flex:none;width:22px;height:22px;min-height:0;margin:0;padding:0;border:1.5px solid var(--bd2);border-radius:7px;background:var(--bg);cursor:pointer;vertical-align:middle;transition:background .18s,border-color .18s,box-shadow .18s,transform .12s}
 .ax input[type=checkbox]::after,.ax-modal-bg input[type=checkbox]::after{content:"";width:10px;height:5px;margin-top:-2px;border:solid #04110a;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg) scale(0);transition:transform .16s var(--ease)}
@@ -1028,9 +1023,6 @@ async function itemsManager(v, o) {
   drawCrates();
 }
 
-/* ===== PODMIEŃ w admin.js: całą funkcję invPanel oraz całą funkcję inventory =====
-   (obie są w sekcji "SKLEP / EKWIPUNEK / ODZNAKI"). Resztę zostaw bez zmian. */
-
 const INVSQL = 'Brak funkcji ekwipunku w bazie. Uruchom w Supabase (SQL Editor) plik admin_inventory.sql.';
 const SKIND = { frame: 'Ramka', bg: 'Tło', title: 'Tytuł' };
 const SRAR = { common: 'ZWYKŁY', rare: 'RZADKI', epic: 'EPICKI', legendary: 'LEGENDARNY' };
@@ -1672,15 +1664,7 @@ async function guardPoll() {
   } catch (_) { /* brak guard.sql albo sieci: zakładka pokaże błąd */ }
 }
 
-/* ======================= STRAŻNIK v2 =======================
-   JAK WKLEIĆ:
-   1) W admin.js znajdź całą funkcję  async function guard(v) { ... }
-      (od "async function guard(v) {" do jej zamykającej "}" tuż przed sekcją NAWIGACJA I POWŁOKA).
-   2) USUŃ ją i w to miejsce wklej CAŁY ten plik.
-   3) guardBadge i guardPoll zostają bez zmian (są wyżej).
-   Style są wstrzykiwane same (prefiks .gx-), nic nie dopisujesz do injectCss.
-   ============================================================ */
-
+/* ---------- Strażnik v2: pomocnicy ---------- */
 let gFilter = 'open', gSort = 'new', gQ = '';
 
 const gAmount = r => {
