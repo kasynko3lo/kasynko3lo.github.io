@@ -814,12 +814,26 @@ async function duels(v) {
     '<div class="ax-grid">' + statCard('games', 'Pojedynki (ost. 200)', data.length, 'Załadowane rekordy', { i: 0 }) + statCard('games', 'Aktywne / oczekujące', data.filter(g => !DONE.includes(g.status)).length, 'Wg statusu', { i: 1 }) + statCard('econ', 'Suma stawek', stake, 'PLN wirtualne', { i: 2, suf: ' PLN' }) + '</div>' +
     '<div class="ax-grid g2"><section class="ax-card"><div class="ax-toolbar"><label class="ax-f grow">Szukaj (kod, twórca, zwycięzca)<input id="gq" placeholder="Kod pokoju lub nick…"></label><label class="ax-f">Status<select id="gs"><option value="all">Wszystkie</option>' + statuses.map(s => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('') + '</select></label></div><div id="gl"></div></section>' +
     '<section class="ax-card">' + cardHead('ANALITYKA', 'Pojedynki według typu', 'games') + hbars(types) + '</section></div>';
+  function closeGame(g) {
+    const box = openModal('<div class="ax-mh"><h3>Zamknąć bitwę ' + esc(g.room_code) + '?</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
+      '<p class="mut">' + esc(g.game_type) + ' · stawka ' + fmtN(g.stake) + ' PLN · ' + esc(nm[g.creator_id] || '—') + '</p>' +
+      '<div class="ax-btns end"><button class="ax-btn ghost" data-ref="0">Zamknij bez zwrotu</button><button class="ax-btn" data-ref="1">Zamknij i zwróć stawkę</button></div>');
+    qs('#mClose', box).onclick = () => closeModal();
+    qa('[data-ref]', box).forEach(b => b.onclick = () => busy(b, async () => {
+      try {
+        const n = await rpc('admin_close_game', { p_id: String(g.id), p_refund: b.dataset.ref === '1' });
+        toast('Bitwa zamknięta.' + (n ? ' Zwrócono stawkę (' + n + ').' : ''));
+        closeModal(); await duels(v);
+      } catch (x) { toast(isMissingFn(x) ? 'Uruchom w Supabase plik battles.sql.' : errMsg(x), 1); }
+    }));
+  }
   const draw = () => {
     const q = qs('#gq', v).value.trim().toLowerCase(), st = qs('#gs', v).value;
     const list = data.filter(g => (st === 'all' || g.status === st) && (!q || [g.room_code, nm[g.creator_id], nm[g.winner_id]].join(' ').toLowerCase().includes(q)));
     const pages = Math.max(1, Math.ceil(list.length / per)); if (pg >= pages) pg = pages - 1;
-    qs('#gl', v).innerHTML = list.length ? table(['Kod', 'Typ', 'Status', 'Stawka', 'Twórca', 'Zwycięzca', 'Start', 'Koniec'], list.slice(pg * per, pg * per + per).map(g => ({ c: [esc(g.room_code), esc(g.game_type), '<span class="ax-badge">' + esc(g.status) + '</span>', fmtN(g.stake), esc(nm[g.creator_id] || '—'), esc(nm[g.winner_id] || '—'), fdate(g.started_at), fdate(g.finished_at)] }))) + pager(list.length, pg, per) : '<p class="ax-empty">Brak pojedynków spełniających kryteria.</p>';
+    qs('#gl', v).innerHTML = list.length ? table(['Kod', 'Typ', 'Status', 'Stawka', 'Twórca', 'Zwycięzca', 'Start', 'Koniec', 'Akcje'], list.slice(pg * per, pg * per + per).map(g => ({ c: [esc(g.room_code), esc(g.game_type), '<span class="ax-badge">' + esc(g.status) + '</span>', fmtN(g.stake), esc(nm[g.creator_id] || '—'), esc(nm[g.winner_id] || '—'), fdate(g.started_at), fdate(g.finished_at), g.status === 'waiting' ? '<div class="ax-act"><button class="ax-btn danger sm" data-close="' + esc(g.id) + '">Zamknij</button></div>' : ''] }))) + pager(list.length, pg, per) : '<p class="ax-empty">Brak pojedynków spełniających kryteria.</p>';
     wirePager(qs('#gl', v), p => { pg = p; draw(); });
+    qa('[data-close]', v).forEach(b => b.onclick = () => closeGame(data.find(g => String(g.id) === b.dataset.close)));
   };
   qs('#gq', v).oninput = () => { pg = 0; draw(); }; qs('#gs', v).onchange = () => { pg = 0; draw(); };
   draw(); animateNums(v);
