@@ -438,6 +438,14 @@ header.site-head .settings-trigger{width:42px;height:42px;padding:0}
 #winsBar .wi.new{animation:wpn .6s}@keyframes wpn{0%{transform:scale(.7);opacity:0}}
 @media(prefers-reduced-motion:reduce){#winsBar .wt{animation:none;overflow-x:auto;width:auto}}
 @media(max-width:760px){#winsBar .wl{padding:0 10px;font-size:12px}}
+.nb-seg{display:flex;gap:6px;margin:10px 0}.nb-seg button{flex:1;padding:11px 4px;border-radius:12px;border:1px solid #ffffff22;background:#ffffff0d;color:#fff;font:800 13px inherit;font-family:inherit;cursor:pointer}.nb-seg button.on{background:linear-gradient(#ffe08a,#f0ad2e);color:#2a1a00;border-color:#ffd76a;box-shadow:0 4px 0 #96660f}.nb-seg button:disabled{opacity:.5}
+.nb-win{box-shadow:0 0 0 2px #ffd76a,0 0 28px #ffd76a88;border-radius:18px}
+.nb-hand{display:flex;gap:8px;justify-content:center;padding:6px 0 10px}.nb-pc{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;flex:1 1 0;min-width:0;max-width:96px}.nb-pc:disabled{cursor:default}
+.nb-pc .bj-card{margin:0;width:100%;flex:none;min-width:0;height:118px}.nb-pc.held .bj-card{transform:translateY(-10px);box-shadow:0 0 0 3px #ffd76a,0 14px 22px #000a}.nb-pc small{font:800 10px Figtree,system-ui,sans-serif;letter-spacing:.04em;color:#ffd76a;min-height:12px;white-space:nowrap}
+.nb-pt{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:8px;font-size:12px}.nb-pt div{display:flex;justify-content:space-between;padding:5px 9px;border-radius:8px;background:#0006;color:#bcd}.nb-pt div.on{background:#ffd76a;color:#2a1a00;font-weight:800}.nb-pt b{font-variant-numeric:tabular-nums}
+.nb-gems{display:flex;gap:10px;justify-content:center;padding:26px 0 14px}.nb-gem{width:clamp(44px,13vw,70px);height:clamp(44px,13vw,70px);clip-path:polygon(22% 0,78% 0,100% 36%,50% 100%,0 36%);background:linear-gradient(135deg,#fffa 0,var(--g) 38%,color-mix(in srgb,var(--g) 55%,#000) 100%);transition:opacity .3s,transform .3s}.nb-gem.empty{background:#ffffff14}.nb-gem.deal{animation:nbPop .35s cubic-bezier(.2,1.6,.4,1)}.nb-gem.dim{opacity:.3;transform:scale(.88)}.nb-gem.hit{transform:scale(1.12);filter:drop-shadow(0 0 10px var(--g))}
+.nb-board{width:min(100%,330px);display:block;margin:0 auto}.nb-zn{filter:brightness(1.35)}.nb-dart{animation:nbDrop .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes nbPop{from{transform:scale(0) rotate(-40deg);opacity:0}}@keyframes nbDrop{from{transform:scale(5);opacity:0}}
 </style><link rel="stylesheet" href="nav.css"><link rel="stylesheet" href="winter.css"><style id="liveLook">
 /* ===== ASTRA: zwykłe gry w stylu Live ===== */
 #panel{border:1px solid #ffffff1a;border-radius:24px;background:linear-gradient(150deg,#16293b,#0d1a27);box-shadow:0 30px 60px -28px #000,inset 0 1px 0 #ffffff12}
@@ -893,11 +901,96 @@ const col=m=>m==0?'#3a1220':m<2?'#2563eb':m<4?'#0fa968':'#f5b301';
 const draw=()=>{const a=T[rk];st().innerHTML='<div class="wofw"><div class="wofp">▼</div><div class="wof" id="wf" style="background:conic-gradient('+a.map((m,i)=>col(m)+' '+i*36+'deg '+(i+1)*36+'deg').join(',')+');transform:rotate('+rot+'deg)">'+a.map((m,i)=>'<i style="transform:rotate('+(i+.5)*36+'deg) translateY(-98px)">'+(m?'×'+m:'✕')+'</i>').join('')+'</div></div>'};draw();
 document.querySelectorAll('[data-r]').forEach(b=>b.onclick=async()=>{if(busy)return;rk=b.dataset.r;document.querySelectorAll('[data-r]').forEach(x=>x.classList.toggle('on',x==b));rot=0;draw();sfx('click')});
 $('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);const r=R(10),m=T[rk][r];rot=(Math.floor(rot/360)+6)*360-(r+.5)*36;const w=$('#wf');void w.offsetWidth;w.style.transition='transform 5.2s cubic-bezier(.12,.7,.1,1)';w.style.transform='rotate('+rot+'deg)';sfx('go');for(let i=0;i<22;i++)setTimeout(()=>sfx('tick'),i*i*10+i*40);await new Promise(r=>setTimeout(r,5300));pay(b,m);busy=0;lock(false)}};
-const L=[['mines','💣','Mines','Odkrywaj pola, unikaj min',1,'Pola, w których czają się miny. Każde bezpieczne pole podnosi mnożnik, a wypłacić możesz w dowolnej chwili.'],['slots','🍒','Sloty','Trzy bębny',1,'Zakręć trzema bębnami i trafiaj symbole.'],['roulette','🎡','Ruletka','Prawdziwy stół',1,'Połóż żetony na liczbach, tuzinach, kolumnach lub kolorach i zakręć kołem.'],['blackjack','🃏','Blackjack','Pokonaj krupiera',1,'Zbliż się do 21 i nie przekrocz. Blackjack płaci ×2,5.'],['dice','🎲','Dice','Ustaw próg',1,'Sam ustalasz próg. Im niższy, tym większy mnożnik.'],['coin','🪙','Moneta','Orzeł czy reszka',1,'Wybierz stronę i rzuć monetą.'],['plinko','🔺','Plinko','Spadająca kulka',1,'Kulka odbija się od kołków i ląduje w koszyku z mnożnikiem.'],['hilo','📈','Wyżej / niżej','Zgadnij kartę',1,'Zgaduj, czy następna karta będzie wyższa, czy niższa. Łącz trafienia w serię.'],['memory','🧠','Pamięć','Znajdź pary',0,'Odkrywaj karty i znajdź wszystkie pary.'],['reaction','⚡','Refleks','Test reakcji',0,'Kliknij jak najszybciej po sygnale.'],['snake','🐍','Snake','Zjadaj owoce',0,'Klasyczny wąż. Nie uderz w ścianę ani w siebie.'],['crash','🚀','Crash','Wypłać przed wybuchem',1,'Mnożnik rośnie, a rakieta może wybuchnąć w każdej chwili. Wypłać na czas albo ustaw auto wypłatę.'],['limbo','🎯','Limbo','Wybierz mnożnik',1,'Ustaw cel. Jeśli wylosowany mnożnik go dogoni, wygrywasz.'],['keno','🔢','Keno','Typuj liczby',1,'Wskaż do 5 liczb z 40, a gra wylosuje 10. Im więcej trafień, tym większa wypłata.'],['g2048','🧩','2048','Łącz kafelki',0,'Przesuwaj kafelki i łącz te same liczby. Za duże kafle dostajesz PLN.'],['cups','🥤','Kubki','Znajdź piłkę',1,'Śledź piłkę pod kubkami. Wskażesz właściwy kubek i wygrywasz od ×2,91 do ×4,85, zależnie od poziomu.'],['wheel','🌀','Koło fortuny','Zakręć i wygraj',1,'Wybierz ryzyko i zakręć kołem. Im wyższe ryzyko, tym większe mnożniki na kole.'],['tower','🗼','Wieża','Wspinaj się wyżej',1,'Na każdym piętrze wybierz kafelek bez bomby. Im wyżej, tym większy mnożnik, a wypłacić możesz w dowolnej chwili.'],['scratch','🎟️','Zdrapka','Trzy takie same',1,'Zdrap dziewięć pól. Trzy takie same symbole dają wygraną, a korona to największa nagroda.'],['duel','⚔️','Pojedynek kości','Pokonaj krupiera',1,'Ty i krupier rzucacie dwiema kośćmi. Wyższa suma wygrywa ×1,93, remis zwraca stawkę.'],['seven','🎲','Siódemka','Poniżej, powyżej czy 7',1,'Dwie kości. Obstaw sumę poniżej 7, powyżej 7 albo równo 7.']];
+const NG=(()=>{
+const bv=c=>c.r>9?0:c.r,bpt=a=>a.reduce((s,c)=>s+bv(c),0)%10;
+/* Baccarat: wynik z dobieraniem kart wg zasad kasynowych. draw() zwraca kartę. */
+const bacc=draw=>{const P=[draw(),draw()],B=[draw(),draw()];
+ const nat=bpt(P)>=8||bpt(B)>=8;let t=null;
+ if(!nat){if(bpt(P)<=5){t=draw();P.push(t)}
+  const b=bpt(B);let hit;
+  if(t===null)hit=b<=5;else{const v=bv(t);hit=b<=2||(b==3&&v!=8)||(b==4&&v>=2&&v<=7)||(b==5&&v>=4&&v<=7)||(b==6&&v>=6&&v<=7)}
+  if(hit)B.push(draw())}
+ const p=bpt(P),b=bpt(B);return{P,B,p,b,w:p>b?'p':b>p?'b':'t'}};
+const baccPay=(side,w)=>w=='t'?(side=='t'?9:1):side==w?(side=='p'?2:1.95):0;
+/* Video Poker, Jacks or Better 9/6 */
+const PT=[['Royal Flush',250],['Poker',50],['Kareta',25],['Full',9],['Kolor',6],['Strit',4],['Trójka',3],['Dwie pary',2],['Walety lub lepsze',1]];
+const pokerEval=h=>{const rs=h.map(c=>c.r).sort((a,b)=>a-b),cnt={};rs.forEach(r=>cnt[r]=(cnt[r]||0)+1);
+ const g=Object.values(cnt).sort((a,b)=>b-a),fl=h.every(c=>c.s==h[0].s);
+ const st=g[0]==1&&(rs[4]-rs[0]==4||rs.join()=='1,10,11,12,13');
+ if(st&&fl)return rs.join()=='1,10,11,12,13'?0:1;
+ if(g[0]==4)return 2;if(g[0]==3&&g[1]==2)return 3;if(fl)return 4;if(st)return 5;if(g[0]==3)return 6;if(g[0]==2&&g[1]==2)return 7;
+ if(g[0]==2){const r=+Object.keys(cnt).find(k=>cnt[k]==2);if(r==1||r>=11)return 8}return -1};
+/* Diamenty: 5 kamieni z 7 kolorów */
+const dia=g=>{const c={};g.forEach(x=>c[x]=(c[x]||0)+1);const v=Object.values(c).sort((a,b)=>b-a).join('');
+ return v=='5'?[100,'Pięć takich samych']:v=='41'?[6,'Cztery takie same']:v=='32'?[4,'Full']:v=='311'?[3,'Trzy takie same']:v=='221'?[2,'Dwie pary']:[0,v=='2111'?'Tylko para':'Brak układu']};
+/* Rzutki: promień jednostajny po polu tarczy */
+const DR={low:[6,3,1.5,.8,.25],mid:[15,5,1.5,.3,0],high:[30,6.5,.7,0,0]},DRB=[.1,.3,.55,.8,1];
+const dartZone=r=>DRB.findIndex(x=>r<x);
+return{bacc,baccPay,PT,pokerEval,dia,DR,DRB,dartZone}})();
+
+/* ===== Nowe gry w stylu Stake / Shuffle: Baccarat, Video Poker, Diamenty, Rzutki ===== */
+const NGS='♠♥♦♣',ngn=r=>r==1?'A':r>10?'JQK'[r-11]:r,ngC=()=>({r:1+R(13),s:R(4)}),ngpt=a=>a.reduce((s,c)=>s+(c.r>9?0:c.r),0)%10;
+const ngcd=(c,a)=>`<span class="bj-card ${c.s==1||c.s==2?'red':''} ${a?'deal':''}"><i>${ngn(c.r)}</i><em>${NGS[c.s]}︎</em></span>`;
+const SEG=(id,items)=>`<div class="nb-seg" id="${id}">${items.map((x,i)=>`<button type="button" class="lk${i?'':' on'}" data-s="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+const segBind=(id,f)=>{const e=$('#'+id);e.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.disabled)return;e.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));f(b.dataset.s);sfx('click')})};
+
+G.baccarat=()=>{let dead=0,side='p',busy=0,P=[],B=[],res=null,bt=0,sp=0,sb=0;off=()=>{dead=1};
+ct().innerHTML=BET+SEG('sd',[['p','Gracz ×2'],['b','Bankier ×1,95'],['t','Remis ×9']])+'<button class="go lk" id="go">Rozdaj</button>'+MSG;bindBet();segBind('sd',s=>{side=s;paint()});
+const seat=(n,a,seen,w)=>`<div class="bj-seat ${w?'nb-win':''}"><div class="bj-name">${n}<span class="bj-sum">${a.length?ngpt(a):0}</span></div><div class="bj-hand">${a.map((c,i)=>ngcd(c,i>=seen)).join('')}</div></div>`;
+const NM={p:'Gracz',b:'Bankier',t:'Remis'};
+const paint=m=>{if(dead)return;const w=res&&res.w;
+ st().innerHTML='<div class="bj-table">'+`<span class="bj-pot">🎴 ${NM[side]} · ${bt?fmt(bt)+' PLN':'wybierz stronę'}</span>`+seat('Bankier',B,sb,w=='b')+seat('Gracz',P,sp,w=='p')+
+ `<div class="bj-msg ${res?'end r'+res.r:''}">${res?(w=='t'?'Remis '+res.p+':'+res.b:'Wygrywa '+NM[w]+' '+(w=='p'?res.p+':'+res.b:res.b+':'+res.p)):m||'Postaw i rozdaj'}</div></div>`;sp=P.length;sb=B.length};
+$('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);bt=b;P=[];B=[];res=null;sp=sb=0;paint('Rozdawanie…');
+ const o=NG.bacc(ngC),seq=[[P,o.P[0]],[B,o.B[0]],[P,o.P[1]],[B,o.B[1]]];if(o.P[2])seq.push([P,o.P[2]]);if(o.B[2])seq.push([B,o.B[2]]);
+ for(const[a,c]of seq){await sleep(380);if(dead)return;a.push(c);sfx('card');paint('Rozdawanie…')}
+ await sleep(500);if(dead)return;const x=NG.baccPay(side,o.w);res={w:o.w,p:o.p,b:o.b,r:x>1?2:x==1?1:0};busy=0;lock(false);paint();pay(b,x)};
+paint()};
+
+G.poker=()=>{let dead=0,ph=0,deck,hand=[],held=[0,0,0,0,0],b=0,hi=-2,fresh=[0,0,0,0,0];off=()=>{dead=1};
+ct().innerHTML=BET+'<button class="go lk" id="go">Rozdaj</button>'+MSG;bindBet();
+const paint=()=>{if(dead)return;
+ st().innerHTML='<div class="bj-table nb-pk"><div class="nb-hand">'+[0,1,2,3,4].map(i=>hand[i]?`<button type="button" class="nb-pc ${held[i]?'held':''}" data-i="${i}" ${ph==1?'':'disabled'}>${ngcd(hand[i],fresh[i])}<small>${held[i]?'TRZYMAM':ph==1?'trzymaj':' '}</small></button>`:`<button type="button" class="nb-pc" disabled><span class="bj-card back"><em>A</em></span><small> </small></button>`).join('')+'</div>'+
+ '<div class="nb-pt">'+NG.PT.map((p,i)=>`<div class="${i==hi?'on':''}"><span>${p[0]}</span><b>×${p[1]}</b></div>`).join('')+'</div></div>';
+ st().querySelectorAll('.nb-pc').forEach(e=>e.onclick=()=>{if(ph!=1)return;const i=+e.dataset.i;held[i]^=1;fresh=[0,0,0,0,0];sfx('click');paint()});
+ $('#go').textContent=ph==1?'Wymień karty':'Rozdaj'};
+$('#go').onclick=async()=>{
+ if(ph==0){b=await take();if(!b)return;deck=shuf(Array.from({length:52},(_,i)=>({r:1+i%13,s:i/13|0})));hand=deck.splice(0,5);held=[0,0,0,0,0];fresh=[1,1,1,1,1];hi=NG.pokerEval(hand);ph=1;lock(true);$('#go').disabled=false;sfx('card');say('Kliknij karty, które chcesz zatrzymać');paint();return}
+ if(ph==1){ph=2;$('#go').disabled=true;fresh=[0,0,0,0,0];for(let i=0;i<5;i++)if(!held[i]){hand[i]=deck.pop();fresh[i]=1}sfx('card');hi=NG.pokerEval(hand);paint();await sleep(500);if(dead)return;
+  const m=hi>=0?NG.PT[hi][1]:0;ph=0;lock(false);fresh=[0,0,0,0,0];paint();pay(b,m)}};
+paint()};
+
+G.diamonds=()=>{let dead=0,busy=0,gems=[],res=null;off=()=>{dead=1};const COL=['#ff4d6d','#ffd76a','#5dffa0','#14b8e6','#8b5cf6','#ff9f5a','#f2f6ff'];
+ct().innerHTML=BET+'<button class="go lk" id="go">Rzuć kamienie</button>'+MSG;bindBet();
+const TB=[['Pięć takich samych',100],['Cztery takie same',6],['Full',4],['Trzy takie same',3],['Dwie pary',2],['Para / brak',0]];
+const paint=(n)=>{if(dead)return;const cnt={};gems.forEach(g=>cnt[g]=(cnt[g]||0)+1);
+ st().innerHTML='<div class="bj-table nb-dia"><div class="nb-gems">'+[0,1,2,3,4].map(i=>i<gems.length?`<span class="nb-gem ${i==gems.length-1&&!res?'deal':''} ${res&&res.m>0?(cnt[gems[i]]>1?'hit':'dim'):''}" style="--g:${COL[gems[i]]}"></span>`:'<span class="nb-gem empty"></span>').join('')+'</div>'+
+ `<div class="bj-msg ${res?'end r'+(res.m>0?2:0):''}">${res?res.t+(res.m>0?' · ×'+res.m:''):n||'Dopasuj kolory kamieni'}</div>`+
+ '<div class="nb-pt">'+TB.map((p,i)=>`<div class="${res&&((res.m==p[1]&&p[1])||(!res.m&&i==5))?'on':''}"><span>${p[0]}</span><b>${p[1]?'×'+p[1]:'—'}</b></div>`).join('')+'</div></div>'};
+$('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);gems=[];res=null;paint('Losowanie…');
+ const g=Array.from({length:5},()=>R(7));
+ for(const c of g){await sleep(300);if(dead)return;gems.push(c);sfx('gem',gems.length);paint('Losowanie…')}
+ await sleep(400);if(dead)return;const r=NG.dia(g);res={m:r[0],t:r[1]};busy=0;lock(false);paint();pay(b,r[0])};
+paint()};
+
+G.darts=()=>{let dead=0,busy=0,risk='mid',shot=null,zone=-1;off=()=>{dead=1};
+ct().innerHTML=BET+SEG('rk',[['low','Niskie'],['mid','Średnie'],['high','Wysokie']]).replace('class="lk on" data-s="low"','class="lk" data-s="low"').replace('class="lk" data-s="mid"','class="lk on" data-s="mid"')+'<button class="go lk" id="go">Rzuć lotkę</button>'+MSG;bindBet();segBind('rk',s=>{risk=s;shot=null;zone=-1;paint()});
+const colr=m=>m>=10?'#ffd76a':m>=3?'#2fd47a':m>=1?'#2a9ad6':m>0?'#5b6b82':'#7a2433';
+const paint=()=>{if(dead)return;const M=NG.DR[risk],S=150,rs=NG.DRB.map(x=>x*S);let svg='';
+ for(let i=4;i>=0;i--)svg+=`<circle cx="160" cy="160" r="${rs[i]}" fill="${colr(M[i])}" stroke="#0b1620" stroke-width="3" class="${zone==i?'nb-zn':''}"/>`;
+ for(let i=0;i<5;i++){const mid=i?(rs[i-1]+rs[i])/2:0;svg+=`<text x="160" y="${i?160-mid+4:164}" text-anchor="middle" font-size="${i?12:13}" font-weight="800" fill="#fff" style="paint-order:stroke;stroke:#000a;stroke-width:3px">×${M[i]}</text>`}
+ if(shot)svg+=`<g class="nb-dart" style="transform-origin:${shot.x}px ${shot.y}px"><circle cx="${shot.x}" cy="${shot.y}" r="6" fill="#fff" stroke="#000" stroke-width="2"/><circle cx="${shot.x}" cy="${shot.y}" r="2" fill="#ed4163"/></g>`;
+ st().innerHTML=`<div class="bj-table nb-dt"><svg viewBox="0 0 320 320" class="nb-board">${svg}</svg><div class="bj-msg ${zone>=0?'end r'+(M[zone]>1?2:M[zone]==1?1:0):''}">${zone>=0?(M[zone]?'Trafienie ×'+M[zone]:'Pudło'):'Wybierz ryzyko i rzuć'}</div></div>`};
+$('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);shot=null;zone=-1;paint();await sleep(250);if(dead)return;
+ const r=Math.sqrt(rnd()),a=rnd()*6.2832;shot={x:160+Math.cos(a)*r*150,y:160+Math.sin(a)*r*150};zone=NG.dartZone(r);sfx('stop');paint();await sleep(700);if(dead)return;
+ const x=NG.DR[risk][zone];busy=0;lock(false);pay(b,x)};
+paint()};
+
+const L=[['mines','💣','Mines','Odkrywaj pola, unikaj min',1,'Pola, w których czają się miny. Każde bezpieczne pole podnosi mnożnik, a wypłacić możesz w dowolnej chwili.'],['slots','🍒','Sloty','Trzy bębny',1,'Zakręć trzema bębnami i trafiaj symbole.'],['roulette','🎡','Ruletka','Prawdziwy stół',1,'Połóż żetony na liczbach, tuzinach, kolumnach lub kolorach i zakręć kołem.'],['blackjack','🃏','Blackjack','Pokonaj krupiera',1,'Zbliż się do 21 i nie przekrocz. Blackjack płaci ×2,5.'],['dice','🎲','Dice','Ustaw próg',1,'Sam ustalasz próg. Im niższy, tym większy mnożnik.'],['coin','🪙','Moneta','Orzeł czy reszka',1,'Wybierz stronę i rzuć monetą.'],['plinko','🔺','Plinko','Spadająca kulka',1,'Kulka odbija się od kołków i ląduje w koszyku z mnożnikiem.'],['hilo','📈','Wyżej / niżej','Zgadnij kartę',1,'Zgaduj, czy następna karta będzie wyższa, czy niższa. Łącz trafienia w serię.'],['memory','🧠','Pamięć','Znajdź pary',0,'Odkrywaj karty i znajdź wszystkie pary.'],['reaction','⚡','Refleks','Test reakcji',0,'Kliknij jak najszybciej po sygnale.'],['snake','🐍','Snake','Zjadaj owoce',0,'Klasyczny wąż. Nie uderz w ścianę ani w siebie.'],['crash','🚀','Crash','Wypłać przed wybuchem',1,'Mnożnik rośnie, a rakieta może wybuchnąć w każdej chwili. Wypłać na czas albo ustaw auto wypłatę.'],['limbo','🎯','Limbo','Wybierz mnożnik',1,'Ustaw cel. Jeśli wylosowany mnożnik go dogoni, wygrywasz.'],['keno','🔢','Keno','Typuj liczby',1,'Wskaż do 5 liczb z 40, a gra wylosuje 10. Im więcej trafień, tym większa wypłata.'],['g2048','🧩','2048','Łącz kafelki',0,'Przesuwaj kafelki i łącz te same liczby. Za duże kafle dostajesz PLN.'],['cups','🥤','Kubki','Znajdź piłkę',1,'Śledź piłkę pod kubkami. Wskażesz właściwy kubek i wygrywasz od ×2,91 do ×4,85, zależnie od poziomu.'],['wheel','🌀','Koło fortuny','Zakręć i wygraj',1,'Wybierz ryzyko i zakręć kołem. Im wyższe ryzyko, tym większe mnożniki na kole.'],['tower','🗼','Wieża','Wspinaj się wyżej',1,'Na każdym piętrze wybierz kafelek bez bomby. Im wyżej, tym większy mnożnik, a wypłacić możesz w dowolnej chwili.'],['scratch','🎟️','Zdrapka','Trzy takie same',1,'Zdrap dziewięć pól. Trzy takie same symbole dają wygraną, a korona to największa nagroda.'],['duel','⚔️','Pojedynek kości','Pokonaj krupiera',1,'Ty i krupier rzucacie dwiema kośćmi. Wyższa suma wygrywa ×1,93, remis zwraca stawkę.'],['seven','🎲','Siódemka','Poniżej, powyżej czy 7',1,'Dwie kości. Obstaw sumę poniżej 7, powyżej 7 albo równo 7.'],['baccarat','🎴','Baccarat','Gracz, Bankier czy Remis',1,'Obstaw, kto będzie bliżej 9: Gracz (×2), Bankier (×1,95) albo Remis (×9). Karty dobierane są wg prawdziwych zasad baccarat.'],['poker','♠️','Video Poker','Jacks or Better',1,'Dostajesz 5 kart. Zatrzymaj te, które chcesz, resztę wymień. Od pary waletów w górę płacisz mnożnik, Royal Flush ×250.'],['diamonds','💎','Diamenty','Dopasuj kolory',1,'Losujesz 5 kamieni w 7 kolorach. Im więcej takich samych, tym wyższy mnożnik, do ×100 za pięć.'],['darts','🏹','Rzutki','Trafiaj w środek tarczy',1,'Wybierz ryzyko i rzuć lotką. Środek tarczy płaci najwięcej, a przy wysokim ryzyku brzeg nie płaci nic.']];
 $('#cat').innerHTML=L.map(g=>`<button class="tile" data-g="${g[0]}"><span>${g[1]}</span><div class="tx"><b>${g[2]}${g[4]?'':'<em>ONLINE BONUS</em>'}</b><small>${g[3]}</small></div></button>`).join('');
 function open(id,scroll){off();off=()=>{};const g=L.find(x=>x[0]==id);$('#gt').textContent=g[1]+' '+g[2];$('#gd').textContent=g[5];document.querySelectorAll('.tile').forEach(t=>t.classList.toggle('on',t.dataset.g==id));$('#st').ontouchstart=$('#st').ontouchmove=$('#st').ontouchend=null;$('#st').dataset.g=id;G[id]();if(scroll)$('#panel').scrollIntoView({behavior:'smooth'});LS.s('astra_last',id)}
 document.querySelectorAll('.tile').forEach(t=>t.onclick=()=>open(t.dataset.g,1));
-const CATS=[['🃏 Stoły','roulette,blackjack,hilo,duel'],['🍒 Automaty i loteria','slots,keno,scratch'],['⚡ Szybkie gry','mines,dice,coin,plinko,crash,limbo,tower,cups,wheel,seven'],['🎁 Za darmo','memory,reaction,snake,g2048']];
+const CATS=[['🃏 Stoły','roulette,blackjack,baccarat,poker,hilo,duel'],['🍒 Automaty i loteria','slots,keno,scratch'],['⚡ Szybkie gry','mines,dice,coin,plinko,crash,limbo,tower,cups,wheel,seven,diamonds,darts'],['🎁 Za darmo','memory,reaction,snake,g2048']];
 CATS.forEach((c,i)=>{const ids=c[1].split(',');ids.forEach((id,j)=>{const t=document.querySelector('.tile[data-g="'+id+'"]');t.style.order=i*100+j+1;t.dataset.c=i});const h=document.createElement('h3');h.className='chd';h.dataset.c=i;h.style.order=i*100;h.innerHTML=c[0]+'<small>'+ids.length+(ids.length<5?' gry':' gier')+'</small>';$('#cat').append(h)});
 const fl=document.createElement('div');fl.className='flt';fl.innerHTML='<button class="on" data-c="">Wszystkie</button>'+CATS.map((c,i)=>'<button data-c="'+i+'">'+c[0]+'</button>').join('')+'<button data-c="fav">★ Ulubione</button>';
 let fc='';const sq=document.createElement('input');sq.className='srch';sq.placeholder='Szukaj gry…';sq.setAttribute('aria-label','Szukaj gry');
