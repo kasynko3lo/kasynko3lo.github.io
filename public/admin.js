@@ -1434,20 +1434,33 @@ async function connections(v) {
 
   v.innerHTML =
     '<div class="ax-grid ax-g4" id="kStats"></div>' +
+    '<div class="ax-grid g2">' +
+      '<section class="ax-card hov">' + cardHead('AKTYWNOŚĆ', 'Wejścia – ostatnie 24 godziny', 'traffic', 'Nowe wejścia w każdej godzinie') + '<div id="kChart">' + skelRows(3) + '</div></section>' +
+      '<section class="ax-card hov">' + cardHead('SKĄD', 'Kraje', 'online', 'Liczba unikalnych adresów IP') + '<div id="kCountries"></div></section>' +
+    '</div>' +
+    '<div class="ax-grid g3">' +
+      '<section class="ax-card hov">' + cardHead('SPRZĘT', 'Urządzenia', 'dash') + '<div id="kDevices"></div></section>' +
+      '<section class="ax-card hov">' + cardHead('MIEJSCA', 'Miasta', 'target') + '<div id="kCities"></div></section>' +
+      '<section class="ax-card hov">' + cardHead('ROZGRYWKA', 'Otwierane gry', 'games') + '<div id="kGames"></div></section>' +
+    '</div>' +
     '<div id="kAlerts"></div>' +
-    '<div class="ax-toolbar"><label class="ax-f grow">Szukaj (IP, nick, miasto, dostawca, gra)<input id="kq" autocomplete="off" placeholder="np. anna, Kraków, cups…"></label>' +
-    '<label class="ax-f">Kraj<select id="kc"><option value="">Wszystkie</option></select></label>' +
-    '<label class="ax-chk" style="min-height:44px"><input type="checkbox" id="kAuto"> Odświeżaj co 30 s</label>' +
-    '<div class="ax-tools"><button class="ax-btn ghost sm" id="kKey">🛡 Klucz VPN</button><button class="ax-btn ghost sm" id="kCsv">⬇ CSV</button><button class="ax-btn danger sm" id="kClear">Wyczyść log</button></div></div>' +
-    '<section class="ax-card"><div id="kList"></div></section>' +
+    '<div class="ax-seg" id="kSeg">' + [['all', 'Wszyscy'], ['online', '🟢 Teraz online'], ['user', 'Zalogowani'], ['guest', 'Goście'], ['risk', 'VPN / podejrzane']].map((x, i) => '<button data-m="' + x[0] + '"' + (i ? '' : ' class="active"') + '>' + x[1] + '</button>').join('') + '</div>' +
+    '<section class="ax-card">' + cardHead('DZIENNIK', 'Ostatnie połączenia', 'log', 'Kliknij „Szczegóły”, aby zobaczyć wszystkie dane') +
+      '<div class="ax-toolbar"><label class="ax-f grow">Szukaj<input id="kq" autocomplete="off" placeholder="IP, nick, miasto, dostawca, gra…"></label>' +
+      '<label class="ax-f">Kraj<select id="kc"><option value="">Wszystkie</option></select></label>' +
+      '<label class="ax-chk" style="min-height:44px"><input type="checkbox" id="kAuto"> Odświeżaj co 30 s</label>' +
+      '<div class="ax-tools"><button class="ax-btn ghost sm" id="kKey">🛡 Klucz VPN</button><button class="ax-btn ghost sm" id="kCsv">⬇ CSV</button><button class="ax-btn danger sm" id="kClear">Wyczyść log</button></div></div>' +
+      '<div id="kList">' + skelRows(5) + '</div></section>' +
     '<p class="mut" id="kNote" style="font-size:12px;margin-top:12px"></p>';
 
   const $v = s => v.querySelector(s);
-  let rows = [], pg = 0;
+  let rows = [], pg = 0, mode = 'all';
 
+  const device = r => /iPad|Tablet/i.test(r.user_agent || '') ? 'Tablet' : /iPhone|Android|Mobi/i.test(r.user_agent || '') ? 'Telefon' : 'Komputer';
+  const inMode = r => mode === 'all' || (mode === 'online' && online(r)) || (mode === 'user' && r.username) || (mode === 'guest' && !r.username) || (mode === 'risk' && (risk(r) || r.country === 'T1'));
   const filtered = () => {
     const q = $v('#kq').value.trim().toLowerCase(), c = $v('#kc').value;
-    return rows.filter(r => (!c || (r.country || '??') === c) &&
+    return rows.filter(r => inMode(r) && (!c || (r.country || '??') === c) &&
       (!q || [r.ip, r.username || 'gość', r.page, browser(r.user_agent), system(r), r.model, country(r.country), place(r), geo(r).isp, (r.games || []).map(x => x.g).join(' ')].join(' ').toLowerCase().includes(q)));
   };
 
@@ -1487,22 +1500,22 @@ async function connections(v) {
     const strong = [...new Set(group('visitor_id'))], weak = [...new Set(group('ip'))].filter(x => !strong.includes(x));
     const items = strong.map(x => ['Ta sama przeglądarka (mocny sygnał)', x]).concat(weak.map(x => ['To samo IP (może to być dom, szkoła lub sieć komórkowa)', x]));
     $v('#kAlerts').innerHTML = items.length ? '<section class="ax-card" style="margin-bottom:16px">' + cardHead('UWAGA', 'Możliwe multikonta', 'mod') +
-      '<div class="ax-list">' + items.slice(0, 20).map(x => '<div class="ax-li wrap"><div><small>' + x[0] + '</small><b>' + esc(x[1]) + '</b></div></div>').join('') + '</div></section>' : '';
+      '<div class="ax-list">' + items.slice(0, 20).map(x => { const hot = x[0].startsWith('Ta sama'); return '<div class="ax-li wrap"><span class="ax-uav">' + (hot ? '🚨' : '👥') + '</span><div><b>' + esc(x[1]) + '</b><small>' + x[0] + '</small></div><span class="ax-badge ' + (hot ? 'ban' : 'cfg') + '">' + (hot ? 'MOCNY' : 'SŁABY') + '</span></div>'; }).join('') + '</div></section>' : '';
   }
 
   function draw() {
     const list = filtered();
     const pages = Math.max(1, Math.ceil(list.length / PER)); if (pg >= pages) pg = pages - 1;
     const shown = list.slice(pg * PER, (pg + 1) * PER);
-    $v('#kList').innerHTML = list.length ? table(['Ostatnio', 'IP', 'Skąd', 'Konto', 'Na stronie', 'Gra', 'Urządzenie', 'Akcje'],
+    const icon = { Telefon: '📱', Tablet: '📱', Komputer: '💻' };
+    const two = (a, b) => '<div>' + a + '<br><small class="mut">' + b + '</small></div>';
+    $v('#kList').innerHTML = list.length ? table(['Gracz', 'Status', 'Skąd', 'Adres IP', 'Na stronie', 'Akcje'],
       shown.map(r => ({ c: [
-        (online(r) ? '🟢 ' : '') + esc(fmtTime(seen(r))),
-        '<b>' + esc(r.ip || '—') + '</b> ' + risk(r),
-        esc(country(r.country)) + '<br><small class="mut">' + esc([geo(r).city, geo(r).isp].filter(Boolean).join(' · ')) + '</small>',
-        r.username ? esc(r.username) : '<span class="mut">gość</span>',
-        esc(dur(r.active_seconds)),
-        esc(((r.games || []).slice(-1)[0] || {}).g || '—'),
-        esc([system(r), browser(r.user_agent), r.model].filter(Boolean).join(' · ')),
+        '<div class="ax-ucell"><span class="ax-uav">' + icon[device(r)] + '</span><div><b>' + esc(r.username || 'Gość') + '</b><br><small class="mut">' + esc([system(r), browser(r.user_agent), r.model].filter(Boolean).join(' · ')) + '</small></div></div>',
+        two(online(r) ? '<span class="ax-badge ok">ONLINE</span>' : '<span class="ax-badge">OFFLINE</span>', esc(fmtTime(seen(r)))),
+        two(esc(country(r.country)), esc([geo(r).city, geo(r).isp].filter(Boolean).join(' · ') || '—')),
+        two('<b>' + esc(r.ip || '—') + '</b>', risk(r)),
+        two(esc(dur(r.active_seconds)), esc(((r.games || []).slice(-1)[0] || {}).g || '')),
         '<div class="ax-act"><button class="ax-btn ghost sm" data-k="' + Number(r.id) + '">Szczegóły</button></div>'
       ] }))) + pager(list.length, pg, PER)
       : '<p class="ax-empty">Brak połączeń do wyświetlenia.</p>';
@@ -1511,10 +1524,26 @@ async function connections(v) {
     $v('#kNote').textContent = 'Ostatnie 1000 wpisów, czas polski, kasowane po 30 dniach. 🟢 = aktywny teraz. Miasto i dostawca są przybliżone.' + (geoError ? ' Nie udało się sprawdzić części adresów: ' + geoError : '');
   }
 
+  function charts() {
+    const top = (pairs) => {
+      const m = new Map();
+      pairs.forEach(([k, id]) => { if (k) { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(id); } });
+      return [...m].map(([k, set]) => [k, set.size]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    };
+    const H = 36e5, start = Math.floor(Date.now() / H) * H - 23 * H;
+    const hours = Array.from({ length: 24 }, (_, i) => ({ l: new Date(start + i * H).toLocaleTimeString('pl-PL', { timeZone: TZ, hour: '2-digit', minute: '2-digit' }), v: 0 }));
+    rows.forEach(r => { const i = Math.floor((new Date(r.created_at) - start) / H); if (i >= 0 && i < 24) hours[i].v++; });
+    $v('#kChart').innerHTML = lineChart('kc24', hours, '#2de38e');
+    $v('#kCountries').innerHTML = hbars(top(rows.map(r => [country(r.country), r.ip])));
+    $v('#kDevices').innerHTML = hbars(top(rows.map(r => [device(r), r.visitor_id || r.ip])));
+    $v('#kCities').innerHTML = hbars(top(rows.map(r => [geo(r).city, r.ip])));
+    $v('#kGames').innerHTML = hbars(top(rows.flatMap(r => (r.games || []).map((x, i) => [x.g, r.id + ':' + i]))));
+  }
+
   // dociąga miasto i dostawcę dla widocznej strony
   async function enrich() {
     const n = await geoMany(filtered().slice(pg * PER, (pg + 1) * PER).map(r => r.ip));
-    if (n && v.isConnected) draw();
+    if (n && v.isConnected) { draw(); charts(); }
   }
 
   async function load() {
@@ -1534,9 +1563,14 @@ async function connections(v) {
     sel.innerHTML = '<option value="">Wszystkie</option>' + [...new Set(rows.map(r => r.country || '??'))].sort()
       .map(c => '<option value="' + esc(c) + '">' + esc(country(c === '??' ? null : c)) + '</option>').join('');
     sel.value = cur; if (sel.selectedIndex < 0) sel.value = '';
-    alerts(); draw(); enrich();
+    alerts(); charts(); draw(); enrich();
   }
 
+  v.querySelectorAll('#kSeg button').forEach(b => b.onclick = () => {
+    mode = b.dataset.m; pg = 0;
+    v.querySelectorAll('#kSeg button').forEach(x => x.classList.toggle('active', x === b));
+    draw(); enrich();
+  });
   $v('#kq').oninput = () => { pg = 0; draw(); };
   $v('#kc').onchange = () => { pg = 0; draw(); enrich(); };
   $v('#kKey').onclick = () => {
