@@ -1354,15 +1354,149 @@ async function logs(v) {
   draw();
 }
 
+/* ======================= POŁĄCZENIA ======================= */
+async function connections(v) {
+const PER = 25;
+const fmtTime = d => new Date(d).toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+let names = null;
+try { names = new Intl.DisplayNames(['pl'], { type: 'region' }); } catch (_) {}
+
+function country(code) {
+  if (!code || code === 'XX') return 'Nieznany';
+  if (code === 'T1') return '🧅 Tor';
+  if (!/^[A-Z]{2}$/.test(code)) return code;
+  const flag = String.fromCodePoint(...[...code].map(c => 127397 + c.charCodeAt(0)));
+  let n = code; try { n = (names && names.of(code)) || code; } catch (_) {}
+  return flag + ' ' + n;
+}
+function browser(ua) {
+  ua = ua || '';
+  if (/bot|crawl|spider|headless|curl|wget|python/i.test(ua)) return 'Bot / skrypt';
+  if (/Edg(e|A|iOS)?\//.test(ua)) return 'Edge';
+  if (/OPR\/|Opera/.test(ua)) return 'Opera';
+  if (/SamsungBrowser/.test(ua)) return 'Samsung Internet';
+  if (/Firefox\/|FxiOS/.test(ua)) return 'Firefox';
+  if (/Chrome\/|CriOS/.test(ua)) return 'Chrome';
+  if (/Safari\//.test(ua)) return 'Safari';
+  return 'Inna';
+}
+function system(ua) {
+  ua = ua || '';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  if (/Android/.test(ua)) return 'Android';
+  if (/Windows/.test(ua)) return 'Windows';
+  if (/Mac OS X/.test(ua)) return 'macOS';
+  if (/Linux/.test(ua)) return 'Linux';
+  return 'Inny';
+}
+
+v.innerHTML =
+  '<div class="ax-grid ax-g4" id="kStats"></div>' +
+  '<div class="ax-toolbar"><label class="ax-f grow">Szukaj (IP, nick, strona, przeglądarka)<input id="kq" autocomplete="off" placeholder="np. 83.12, anna, index…"></label>' +
+  '<label class="ax-f">Kraj<select id="kc"><option value="">Wszystkie</option></select></label>' +
+  '<label class="ax-chk" style="min-height:44px"><input type="checkbox" id="kAuto"> Odświeżaj co 30 s</label>' +
+  '<div class="ax-tools"><button class="ax-btn ghost sm" id="kCsv">⬇ CSV</button><button class="ax-btn danger sm" id="kClear">Wyczyść log</button></div></div>' +
+  '<section class="ax-card"><div id="kList"></div></section>' +
+  '<p class="mut" style="font-size:12px;margin-top:12px">Ostatnie 1000 wpisów. Godziny w czasie polskim. Wpisy starsze niż 30 dni są automatycznie kasowane.</p>';
+
+const $v = s => v.querySelector(s);
+let rows = [], pg = 0;
+
+const filtered = () => {
+  const q = $v('#kq').value.trim().toLowerCase(), c = $v('#kc').value;
+  return rows.filter(r => (!c || (r.country || '??') === c) &&
+    (!q || [r.ip, r.username || 'gość', r.page, browser(r.user_agent), system(r.user_agent), country(r.country)].join(' ').toLowerCase().includes(q)));
+};
+
+function details(r) {
+  const same = rows.filter(x => x.ip === r.ip);
+  const accounts = [...new Set(same.map(x => x.username).filter(Boolean))];
+  const list = [
+    ['Data i godzina', fmtTime(r.created_at)], ['Adres IP', r.ip], ['Kraj', country(r.country)],
+    ['Konto', r.username || 'gość'], ['ID konta', r.user_id], ['ID przeglądarki', r.visitor_id],
+    ['Strona', r.page], ['Skąd wszedł', r.referrer], ['Przeglądarka', browser(r.user_agent)], ['System', system(r.user_agent)],
+    ['Platforma', r.platform], ['Ekran dotykowy', r.touch ? 'tak' : 'nie'], ['Rozdzielczość', r.screen], ['Okno', r.viewport],
+    ['Język', r.language], ['Języki (nagłówek)', r.accept_lang], ['Strefa czasowa', r.timezone], ['Typ łącza (szacowany)', r.network],
+    ['User-Agent', r.user_agent], ['Wpisy z tego IP', same.length], ['Konta z tego IP', accounts.join(', ')]
+  ];
+  const box = openModal('<div class="ax-mh"><h3>Szczegóły połączenia</h3><button class="ax-ico-btn" id="mClose" aria-label="Zamknij">✕</button></div>' +
+    '<div class="ax-list">' + list.map(x => '<div class="ax-li wrap"><div><small>' + x[0] + '</small><b>' + esc(x[1] || x[1] === 0 ? String(x[1]) : '—') + '</b></div></div>').join('') + '</div>' +
+    '<div class="ax-btns end" style="margin-top:12px"><button class="ax-btn" id="kCopy">Kopiuj IP</button></div>', true);
+  box.querySelector('#mClose').onclick = () => closeModal();
+  box.querySelector('#kCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(r.ip || ''); toast('IP skopiowane.'); } catch (_) { toast(r.ip || '—'); }
+  };
+}
+
+function draw() {
+  const list = filtered();
+  const pages = Math.max(1, Math.ceil(list.length / PER)); if (pg >= pages) pg = pages - 1;
+  $v('#kList').innerHTML = list.length ? table(['Kiedy', 'IP', 'Kraj', 'Konto', 'Strona', 'Urządzenie', 'Akcje'],
+    list.slice(pg * PER, (pg + 1) * PER).map(r => ({ c: [
+      esc(fmtTime(r.created_at)), '<b>' + esc(r.ip || '—') + '</b>', esc(country(r.country)),
+      r.username ? esc(r.username) : '<span class="mut">gość</span>', esc(r.page || '—'),
+      esc(system(r.user_agent) + ' · ' + browser(r.user_agent)),
+      '<div class="ax-act"><button class="ax-btn ghost sm" data-k="' + Number(r.id) + '">Szczegóły</button></div>'
+    ] }))) + pager(list.length, pg, PER)
+    : '<p class="ax-empty">Brak połączeń do wyświetlenia.</p>';
+  v.querySelectorAll('[data-k]').forEach(b => b.onclick = () => details(rows.find(r => String(r.id) === b.dataset.k)));
+  wirePager($v('#kList'), p => { pg = p; draw(); });
+}
+
+async function load() {
+  try { rows = (await rpc('admin_connections', { p_limit: 1000 })) || []; }
+  catch (x) {
+    $v('#kList').innerHTML = notReady('Połączenia', 'Nie udało się pobrać logu. Uruchom w Supabase plik connections.sql.', null, errMsg(x));
+    return;
+  }
+  const now = Date.now();
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' });
+  const uniq = a => new Set(a.filter(Boolean)).size;
+  $v('#kStats').innerHTML =
+    statCard('online', 'Aktywne IP', uniq(rows.filter(r => now - new Date(r.created_at) < 5 * 60e3).map(r => r.ip)), 'Wejścia z ostatnich 5 minut', { i: 0 }) +
+    statCard('traffic', 'Wejścia dzisiaj', rows.filter(r => new Date(r.created_at).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }) === today).length, 'Z załadowanych wpisów', { i: 1 }) +
+    statCard('users', 'Unikalne IP', uniq(rows.map(r => r.ip)), 'Z załadowanych wpisów', { i: 2 }) +
+    statCard('rank', 'Kraje', uniq(rows.map(r => r.country)), 'Z załadowanych wpisów', { i: 3 });
+  animateNums(v);
+  const sel = $v('#kc'), cur = sel.value;
+  sel.innerHTML = '<option value="">Wszystkie</option>' + [...new Set(rows.map(r => r.country || '??'))].sort()
+    .map(c => '<option value="' + esc(c) + '">' + esc(country(c === '??' ? null : c)) + '</option>').join('');
+  sel.value = cur; if (sel.selectedIndex < 0) sel.value = '';
+  draw();
+}
+
+$v('#kq').oninput = () => { pg = 0; draw(); };
+$v('#kc').onchange = () => { pg = 0; draw(); };
+$v('#kCsv').onclick = () => {
+  const cell = x => { let s = String(x ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+  const cols = ['created_at', 'ip', 'country', 'username', 'user_id', 'visitor_id', 'page', 'referrer', 'user_agent', 'language', 'accept_lang', 'timezone', 'screen', 'viewport', 'platform', 'touch', 'network'];
+  download('astra-polaczenia.csv', [cols.join(',')].concat(filtered().map(r => cols.map(c => cell(r[c])).join(','))).join('\n'));
+};
+$v('#kClear').onclick = async () => {
+  if (!await ask('Wyczyścić cały log?', 'Wszystkie zapisane połączenia zostaną usunięte.', { danger: true, ok: 'Usuń' })) return;
+  try { await rpc('admin_connections_clear'); toast('Log wyczyszczony.'); pg = 0; await load(); }
+  catch (x) { toast(errMsg(x), 1); }
+};
+
+// auto-odświeżanie kończy się samo po zmianie zakładki
+const timer = setInterval(() => {
+  if (!v.isConnected) return clearInterval(timer);
+  if ($v('#kAuto').checked && !document.hidden) load();
+}, 30000);
+
+await load();
+}
+
 /* ======================= NAWIGACJA I POWŁOKA ======================= */
 const NAV = [
-  ['Przegląd', [['dash', 'dash', 'Dashboard'], ['traffic', 'traffic', 'Ruch strony']]],
+  ['Przegląd', [['dash', 'dash', 'Dashboard'], ['traffic', 'traffic', 'Ruch strony'], ['connections', 'online', 'Połączenia']]],
   ['Społeczność', [['users', 'users', 'Użytkownicy'], ['duels', 'games', 'Pojedynki'], ['rankings', 'rank', 'Rankingi'], ['reports', 'report', 'Raporty'], ['moderation', 'mod', 'Moderacja']]],
   ['Ekonomia', [['economy', 'econ', 'Ekonomia'], ['vip', 'vip', 'VIP'], ['shop', 'shop', 'Sklep'], ['inventory', 'inv', 'Ekwipunek'], ['badges', 'badge', 'Odznaki']]],
   ['Treści i system', [['content', 'content', 'Nowości i misje'], ['notify', 'bell', 'Powiadomienia'], ['settings', 'cog', 'Ustawienia platformy'], ['logs', 'log', 'Logi administratorów']]]
 ];
 const PAGES = {
-  dash: ['Dashboard', 'PRZEGLĄD', dash], traffic: ['Ruch strony', 'PRZEGLĄD', traffic], users: ['Użytkownicy', 'SPOŁECZNOŚĆ', users], duels: ['Pojedynki', 'SPOŁECZNOŚĆ', duels],
+  dash: ['Dashboard', 'PRZEGLĄD', dash], traffic: ['Ruch strony', 'PRZEGLĄD', traffic], connections: ['Połączenia', 'PRZEGLĄD', connections], users: ['Użytkownicy', 'SPOŁECZNOŚĆ', users], duels: ['Pojedynki', 'SPOŁECZNOŚĆ', duels],
   rankings: ['Rankingi', 'SPOŁECZNOŚĆ', rankings], reports: ['Raporty', 'SPOŁECZNOŚĆ', reports], moderation: ['Moderacja', 'SPOŁECZNOŚĆ', moderation],
   economy: ['Ekonomia', 'EKONOMIA', economy], vip: ['VIP', 'EKONOMIA', vip], shop: ['Sklep', 'EKONOMIA', shop], inventory: ['Ekwipunek', 'EKONOMIA', inventory], badges: ['Odznaki', 'EKONOMIA', badges],
   content: ['Nowości i misje', 'TREŚCI I SYSTEM', content], notify: ['Powiadomienia', 'TREŚCI I SYSTEM', notify], settings: ['Ustawienia platformy', 'TREŚCI I SYSTEM', settings], logs: ['Logi administratorów', 'TREŚCI I SYSTEM', logs]
