@@ -1672,33 +1672,238 @@ async function guardPoll() {
   } catch (_) { /* brak guard.sql albo sieci: zakładka pokaże błąd */ }
 }
 
+/* ======================= STRAŻNIK v2 =======================
+   JAK WKLEIĆ:
+   1) W admin.js znajdź całą funkcję  async function guard(v) { ... }
+      (od "async function guard(v) {" do jej zamykającej "}" tuż przed sekcją NAWIGACJA I POWŁOKA).
+   2) USUŃ ją i w to miejsce wklej CAŁY ten plik.
+   3) guardBadge i guardPoll zostają bez zmian (są wyżej).
+   Style są wstrzykiwane same (prefiks .gx-), nic nie dopisujesz do injectCss.
+   ============================================================ */
+
+let gFilter = 'open', gSort = 'new', gQ = '';
+
+const gAmount = r => {
+  const m = String(r.reason || '').match(/([+-]?\d[\d\s]*)\s*PLN/);
+  return m ? Math.abs(parseInt(m[1].replace(/\s/g, ''), 10)) || 0 : 0;
+};
+const gSev = r => { const a = gAmount(r); return r.kind === 'auto' || a >= 1e7 ? 'crit' : a >= 1e6 ? 'high' : a >= 1e5 ? 'mid' : 'low'; };
+const G_SEV = { crit: ['KRYTYCZNY', 4], high: ['WYSOKI', 3], mid: ['ŚREDNI', 2], low: ['NISKI', 1] };
+const G_ST = { open: ['cfg', 'DO SPRAWDZENIA'], dismissed: ['', 'W PORZĄDKU'], reset: ['ban', 'WYZEROWANE'], restored: ['ok', 'PRZYWRÓCONE'] };
+const gCat = r => {
+  const t = String(r.reason || '').toLowerCase();
+  if (/wpłat/.test(t)) return 'Duża wpłata';
+  if (/wygran|zysk/.test(t)) return 'Podejrzane wygrane';
+  if (/stawk/.test(t)) return 'Nietypowe stawki';
+  if (/saldo/.test(t)) return 'Skok salda';
+  return 'Inne';
+};
+const gAgo = d => {
+  const s = Math.max(0, (Date.now() - new Date(d)) / 1000);
+  if (s < 60) return 'przed chwilą';
+  if (s < 3600) return Math.floor(s / 60) + ' min temu';
+  if (s < 86400) return Math.floor(s / 3600) + ' godz. temu';
+  return Math.floor(s / 86400) + ' dn. temu';
+};
+const gShort = n => { n = Number(n) || 0; return n >= 1e6 ? (Math.round(n / 1e5) / 10).toLocaleString('pl-PL') + ' mln' : n >= 1e3 ? (Math.round(n / 100) / 10).toLocaleString('pl-PL') + ' tys.' : fmtN(n); };
+
+function gxStyle() {
+  if (qs('#gxStyle')) return;
+  const s = document.createElement('style'); s.id = 'gxStyle';
+  s.textContent = `
+@keyframes gxRing{0%{box-shadow:0 0 0 0 rgba(var(--hc),.45)}100%{box-shadow:0 0 0 24px rgba(var(--hc),0)}}
+@keyframes gxScan{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+.gx-hero{--hc:34,229,127;position:relative;overflow:hidden;display:flex;align-items:center;gap:22px;flex-wrap:wrap;padding:26px;border-radius:20px;border:1px solid rgba(var(--hc),.35);margin-bottom:16px;background:radial-gradient(700px 220px at 0% 0%,rgba(var(--hc),.2),transparent 70%),var(--p1);animation:axPop .5s var(--ease) both}
+.gx-hero.warn{--hc:245,185,66}.gx-hero.crit{--hc:255,93,115}
+.gx-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,rgb(var(--hc)),transparent);animation:gxScan 3.2s linear infinite}
+.gx-shield{position:relative;flex:none;width:86px;height:86px;border-radius:50%;display:grid;place-items:center;color:rgb(var(--hc));background:rgba(var(--hc),.12);border:1px solid rgba(var(--hc),.45);animation:gxRing 2.4s ease-out infinite}
+.gx-hero.ok .gx-shield{animation-duration:4s}
+.gx-shield .ax-i{width:40px;height:40px}
+.gx-hero-t{flex:1;min-width:240px}
+.gx-hero-t h2{margin:0 0 4px;font-size:clamp(20px,2.4vw,27px);letter-spacing:-.02em}
+.gx-hero-t p{margin:0;color:var(--mut);font-size:14px}
+.gx-pills{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.gx-pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:5px 11px;border-radius:999px;background:rgba(148,163,184,.08);border:1px solid var(--bd)}
+.gx-pill b{font-variant-numeric:tabular-nums}
+.gx-hero-a{display:flex;gap:8px;flex-wrap:wrap}
+.gx-split{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));margin-bottom:16px}
+.gx-rep{display:flex;align-items:center;gap:11px;padding:10px 4px;border-bottom:1px solid rgba(148,163,184,.08)}
+.gx-rep:last-child{border-bottom:0}
+.gx-rep>div{flex:1;min-width:0}.gx-rep b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gx-rep small{color:var(--mut);font-size:12px}
+.gx-cnt{min-width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:700;background:rgba(255,93,115,.14);color:var(--dg)}
+.gx-a{--sc:56,189,248;position:relative;display:flex;background:var(--p2);border:1px solid var(--bd);border-radius:16px;overflow:hidden;margin-bottom:12px;animation:axIn .35s var(--ease) both;transition:border-color .2s,transform .2s}
+.gx-a:hover{border-color:var(--bd2);transform:translateY(-2px)}
+.gx-a.sev-crit{--sc:255,93,115}.gx-a.sev-high{--sc:255,138,76}.gx-a.sev-mid{--sc:245,185,66}
+.gx-a-bar{width:5px;flex:none;background:rgb(var(--sc));box-shadow:0 0 16px rgba(var(--sc),.6)}
+.gx-a.done{opacity:.82}.gx-a.done .gx-a-bar{background:var(--bd2);box-shadow:none}
+.gx-a-in{flex:1;min-width:0;padding:16px 18px}
+.gx-a-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.gx-a-who{flex:1;min-width:180px;display:flex;align-items:center;gap:11px}
+.gx-a-who b{font-size:16px}
+.gx-a-who small{display:block;color:var(--mut);font-size:12px}
+.gx-sev{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.06em;color:rgb(var(--sc))}
+.gx-sev span{display:inline-flex;gap:3px}
+.gx-sev i{width:16px;height:5px;border-radius:3px;background:var(--bd2)}
+.gx-sev i.on{background:rgb(var(--sc))}
+.gx-amt{font-size:clamp(22px,3vw,28px);font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:rgb(var(--sc));margin:12px 0 2px}
+.gx-amt small{font-size:13px;font-weight:500;color:var(--mut);margin-left:6px}
+.gx-reason{margin:4px 0 12px;font-size:14px;overflow-wrap:anywhere}
+.gx-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
+.gx-a-act{display:flex;gap:8px;flex-wrap:wrap}
+.gx-more{display:flex;justify-content:center;margin-top:6px}
+@media (max-width:760px){.gx-a-act .ax-btn{flex:1 1 calc(50% - 8px)}.gx-hero{padding:18px}.gx-hero-a{width:100%}.gx-hero-a .ax-btn{flex:1}}
+`;
+  document.head.appendChild(s);
+}
+
 async function guard(v) {
+  gxStyle();
   let rows;
   try { rows = (await rpc('admin_guard_list')) || []; }
   catch (x) { v.innerHTML = notReady('Strażnik', 'Nie udało się pobrać alertów. Uruchom w Supabase plik guard.sql.', null, errMsg(x)); return; }
-  const open = rows.filter(r => r.status === 'open'), auto = rows.filter(r => r.kind === 'auto');
+
+  const now = Date.now();
+  const open = rows.filter(r => r.status === 'open');
+  const auto = rows.filter(r => r.kind === 'auto');
+  const done = rows.filter(r => r.status !== 'open');
+  const critOpen = open.filter(r => gSev(r) === 'crit').length;
+  const today = rows.filter(r => dayKey(r.created_at) === dayKey(now)).length;
+  const okN = rows.filter(r => r.status === 'dismissed').length;
+  const fp = done.length ? Math.round(okN / done.length * 100) : null;
+  const sumOpen = open.reduce((a, r) => a + gAmount(r), 0);
+  const level = !open.length ? 'ok' : critOpen ? 'crit' : 'warn';
+  const head = {
+    ok: ['Wszystko spokojnie', 'Strażnik nie widzi nic podejrzanego. Nie ma alertów czekających na decyzję.'],
+    warn: ['Są alerty do sprawdzenia', 'Strażnik nie jest pewny. Nic nie zostało zmienione, decyzja należy do Ciebie.'],
+    crit: ['Wykryto poważne podejrzenie', 'Co najmniej jeden alert ma krytyczną wagę. Sprawdź go jak najszybciej.']
+  }[level];
   guardBadge(open.length);
-  const ST = { open: ['cfg', 'DO SPRAWDZENIA'], dismissed: ['', 'W PORZĄDKU'], reset: ['ban', 'WYZEROWANE'], restored: ['ok', 'PRZYWRÓCONE'] };
-  const btn = (r, a, label, cls) => '<button class="ax-btn sm ' + cls + '" data-g="' + Number(r.id) + '" data-a="' + a + '">' + label + '</button>';
-  const item = r => '<div class="ax-li wrap" style="flex-wrap:wrap"><span class="ax-uav">' + (r.kind === 'auto' ? '🚨' : '⚠️') + '</span>' +
-    '<div style="min-width:200px"><b>' + esc(r.username || 'gracz') + '</b> <span class="ax-badge ' + ST[r.status][0] + '">' + ST[r.status][1] + '</span><br>' + esc(r.reason) +
-    '<br><small>' + esc(fdate(r.created_at)) + ' · saldo teraz: ' + fmtN(r.balance) + ' PLN' + (r.old_balance != null ? ' · przed zerowaniem: ' + fmtN(r.old_balance) + ' PLN' : '') + '</small></div>' +
-    '<div class="ax-btns">' + (r.status === 'open' ? btn(r, 'dismiss', 'W porządku', 'ghost') + btn(r, 'reset', 'Wyzeruj konto', 'danger') : r.status === 'reset' ? btn(r, 'restore', 'Przywróć saldo', 'ghost') : '') + '</div></div>';
-  const card = (kick, title, sub, list, empty) => '<section class="ax-card" style="margin-bottom:16px">' + cardHead(kick, title, 'mod', sub) +
-    (list.length ? '<div class="ax-list">' + list.map(item).join('') + '</div>' : '<p class="ax-empty">' + empty + '</p>') + '</section>';
+
+  // wykres 14 dni
+  const days = []; for (let i = 13; i >= 0; i--) days.push(dayKey(now - i * 864e5));
+  const dm = Object.fromEntries(days.map(k => [k, 0]));
+  rows.forEach(r => { const k = dayKey(r.created_at); if (k in dm) dm[k]++; });
+  const chart = days.map(k => ({ l: ddmm(k), v: dm[k] }));
+
+  // kategorie, ważność, powtarzający się gracze
+  const count = (arr, f) => Object.entries(arr.reduce((m, r) => { const k = f(r); m[k] = (m[k] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+  const cats = count(rows, gCat);
+  const sevs = count(rows, r => G_SEV[gSev(r)][0]);
+  const per = {};
+  rows.forEach(r => { const k = r.username || 'gracz'; (per[k] = per[k] || { n: 0, amt: 0, open: 0, uid: r.user_id }); per[k].n++; per[k].amt += gAmount(r); if (r.status === 'open') per[k].open++; });
+  const rep = Object.entries(per).sort((a, b) => b[1].n - a[1].n || b[1].amt - a[1].amt).slice(0, 6);
+
   v.innerHTML =
+    '<section class="gx-hero ' + level + '"><div class="gx-shield">' + ICON('lock') + '</div>' +
+      '<div class="gx-hero-t"><h2>' + head[0] + '</h2><p>' + head[1] + '</p><div class="gx-pills">' +
+        '<span class="gx-pill">Do sprawdzenia: <b>' + fmtN(open.length) + '</b></span>' +
+        '<span class="gx-pill">Krytyczne: <b>' + fmtN(critOpen) + '</b></span>' +
+        '<span class="gx-pill">Kwota w podejrzeniu: <b>' + gShort(sumOpen) + ' PLN</b></span>' +
+        '<span class="gx-pill">Sprawdzono: <b>' + new Date().toLocaleTimeString('pl-PL', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '</b></span>' +
+      '</div></div>' +
+      '<div class="gx-hero-a">' + (open.length ? '<button class="ax-btn" id="gxAllOk">✓ Wszystko w porządku (' + open.length + ')</button>' : '') + '<button class="ax-btn ghost" id="gxCsv">⬇ CSV</button></div></section>' +
+
     '<div class="ax-grid">' +
-      statCard('report', 'Do sprawdzenia', open.length, 'Czekają na Twoją decyzję', { i: 0 }) +
-      statCard('mod', 'Zerowania automatyczne', auto.length, 'Z ostatnich 300 alertów', { i: 1 }) +
-      statCard('log', 'Wszystkie alerty', rows.length, 'Ostatnie 300', { i: 2 }) + '</div>' +
-    card('UWAGA', 'Do sprawdzenia', 'Strażnik nie ma pewności. Nic nie zostało zmienione.', open, 'Brak podejrzanych ruchów.') +
-    card('HISTORIA', 'Zerowania i rozpatrzone', 'Zerowanie można cofnąć.', rows.filter(r => r.status !== 'open').slice(0, 50), 'Jeszcze nic tu nie ma.');
+      statCard('report', 'Do sprawdzenia', open.length, 'Czekają na decyzję', { i: 0 }) +
+      statCard('mod', 'Krytyczne', critOpen, 'Otwarte, najwyższa waga', { i: 1 }) +
+      statCard('traffic', 'Dzisiaj', today, 'Nowe alerty od północy', { i: 2 }) +
+      statCard('lock', 'Zerowania automatyczne', auto.length, 'Strażnik zadziałał sam', { i: 3 }) +
+      statCard('econ', 'Kwota w podejrzeniu', sumOpen, 'Suma otwartych alertów', { i: 4, suf: ' PLN' }) +
+      statCard('rank', 'Fałszywe alarmy', fp, done.length ? 'Z ' + done.length + ' rozpatrzonych' : 'Brak rozpatrzonych', { i: 5, suf: '%' }) +
+    '</div>' +
+
+    '<div class="gx-split">' +
+      '<section class="ax-card hov">' + cardHead('AKTYWNOŚĆ', 'Alerty – 14 dni', 'traffic', 'Ile alertów dziennie') + lineChart('gx', chart, '#f5b942') + '</section>' +
+      '<section class="ax-card hov">' + cardHead('RODZAJE', 'Co najczęściej wzbudza alarm', 'target') + hbars(cats) + '<div style="height:14px"></div>' + cardHead('WAGA', 'Rozkład ważności', 'mod') + hbars(sevs) + '</section>' +
+    '</div>' +
+
+    '<div class="gx-split">' +
+      '<section class="ax-card">' + cardHead('GRACZE', 'Powtarzające się alerty', 'users', 'Kto pojawia się najczęściej') +
+        (rep.length ? rep.map(([n, d], i) => '<div class="gx-rep"><span class="ax-rank r' + (i + 1) + '">' + (i + 1) + '</span><div><b>' + esc(n) + '</b><small>' + (d.amt ? gShort(d.amt) + ' PLN łącznie' : 'bez kwoty') + (d.open ? ' · ' + d.open + ' otwartych' : '') + '</small></div><span class="gx-cnt">' + d.n + '</span><button class="ax-btn ghost sm" data-prof="' + esc(n) + '" data-uid="' + esc(d.uid || '') + '">Profil</button></div>').join('') : '<p class="ax-empty">Brak danych.</p>') + '</section>' +
+      '<section class="ax-card">' + cardHead('SKUTECZNOŚĆ', 'Jak rozpatrywane są alerty', 'rank') +
+        hbars([['W porządku (fałszywy alarm)', okN], ['Wyzerowane', rows.filter(r => r.status === 'reset').length], ['Przywrócone', rows.filter(r => r.status === 'restored').length], ['Czeka na decyzję', open.length]]) + '</section>' +
+    '</div>' +
+
+    '<section class="ax-card">' + cardHead('ALERTY', 'Lista alertów', 'log', 'Kolor paska oznacza wagę. Zerowanie można cofnąć.') +
+      '<div class="ax-seg" id="gxSeg">' + [['open', 'Do sprawdzenia', open.length], ['all', 'Wszystkie', rows.length], ['auto', 'Automatyczne', auto.length], ['done', 'Rozpatrzone', done.length]].map(x => '<button data-f="' + x[0] + '"' + (gFilter === x[0] ? ' class="active"' : '') + '>' + x[1] + ' (' + x[2] + ')</button>').join('') + '</div>' +
+      '<div class="ax-toolbar"><label class="ax-f grow">Szukaj<input id="gxQ" autocomplete="off" placeholder="Nick, powód, numer alertu…" value="' + esc(gQ) + '"></label>' +
+      '<label class="ax-f">Sortuj<select id="gxSort"><option value="new">Najnowsze</option><option value="old">Najstarsze</option><option value="amt">Największa kwota</option><option value="sev">Najwyższa waga</option></select></label><span class="ax-chip" id="gxCount"></span></div>' +
+      '<div id="gxFeed"></div></section>';
   animateNums(v);
-  qa('[data-g]', v).forEach(b => b.onclick = async () => {
+  qs('#gxSort', v).value = gSort;
+
+  let lim = 12;
+  const filtered = () => {
+    const q = gQ.trim().toLowerCase();
+    let l = rows.filter(r => gFilter === 'all' || (gFilter === 'open' && r.status === 'open') || (gFilter === 'auto' && r.kind === 'auto') || (gFilter === 'done' && r.status !== 'open'));
+    if (q) l = l.filter(r => [r.id, r.username, r.reason].join(' ').toLowerCase().includes(q));
+    const t = r => new Date(r.created_at).getTime();
+    l.sort(gSort === 'old' ? (a, b) => t(a) - t(b) : gSort === 'amt' ? (a, b) => gAmount(b) - gAmount(a) : gSort === 'sev' ? (a, b) => G_SEV[gSev(b)][1] - G_SEV[gSev(a)][1] || t(b) - t(a) : (a, b) => t(b) - t(a));
+    return l;
+  };
+  const btn = (r, a, label, cls) => '<button class="ax-btn sm ' + cls + '" data-g="' + Number(r.id) + '" data-a="' + a + '">' + label + '</button>';
+  const card = r => {
+    const sv = gSev(r), amt = gAmount(r), isOpen = r.status === 'open', st = G_ST[r.status] || ['', String(r.status).toUpperCase()];
+    return '<article class="gx-a sev-' + sv + (isOpen ? '' : ' done') + '"><div class="gx-a-bar"></div><div class="gx-a-in">' +
+      '<div class="gx-a-top"><div class="gx-a-who"><span class="ax-uav">' + (r.kind === 'auto' ? '🚨' : '⚠️') + '</span><div><b>' + esc(r.username || 'gracz') + '</b> <span class="ax-badge ' + st[0] + '">' + st[1] + '</span>' +
+        (r.kind === 'auto' ? ' <span class="ax-badge ban">AUTO</span>' : '') + '<small>' + esc(gAgo(r.created_at)) + ' · ' + esc(fdate(r.created_at)) + ' · alert #' + Number(r.id) + '</small></div></div>' +
+        '<span class="gx-sev">' + G_SEV[sv][0] + '<span>' + [1, 2, 3, 4].map(i => '<i' + (i <= G_SEV[sv][1] ? ' class="on"' : '') + '></i>').join('') + '</span></span></div>' +
+      (amt ? '<div class="gx-amt">' + fmtN(amt) + ' PLN<small>kwota z alertu</small></div>' : '') +
+      '<p class="gx-reason">' + esc(r.reason) + '</p>' +
+      '<div class="gx-facts"><div class="ax-mstat"><span>Rodzaj</span><b>' + esc(gCat(r)) + '</b></div><div class="ax-mstat"><span>Saldo teraz</span><b>' + fmtN(r.balance) + ' PLN</b></div>' +
+        (r.old_balance != null ? '<div class="ax-mstat"><span>Przed zerowaniem</span><b>' + fmtN(r.old_balance) + ' PLN</b></div>' : '') + '</div>' +
+      '<div class="gx-a-act">' + (isOpen ? btn(r, 'dismiss', '✓ W porządku', 'ghost') + btn(r, 'reset', 'Wyzeruj konto', 'danger') : r.status === 'reset' ? btn(r, 'restore', '↺ Przywróć saldo', '') : '') +
+        '<button class="ax-btn ghost sm" data-prof="' + esc(r.username || '') + '" data-uid="' + esc(r.user_id || '') + '">Profil gracza</button></div>' +
+      '</div></article>';
+  };
+  const drawFeed = () => {
+    const l = filtered();
+    qs('#gxCount', v).textContent = l.length + ' / ' + rows.length + ' alertów';
+    qs('#gxFeed', v).innerHTML = l.length ? l.slice(0, lim).map(card).join('') + (l.length > lim ? '<div class="gx-more"><button class="ax-btn ghost" id="gxMore">Pokaż więcej (' + (l.length - lim) + ')</button></div>' : '')
+      : '<p class="ax-empty">' + (gFilter === 'open' ? 'Brak alertów do sprawdzenia. Strażnik nie widzi nic podejrzanego.' : 'Brak alertów spełniających kryteria.') + '</p>';
+    const more = qs('#gxMore', v); if (more) more.onclick = () => { lim += 12; drawFeed(); };
+  };
+
+  const openProfile = async b => {
+    const uid = b.dataset.uid, name = b.dataset.prof;
+    await busy(b, async () => {
+      try {
+        const found = (await fetchUsers(uid || name)).rows;
+        const u = found.find(x => uid && x.id === uid) || found.find(x => String(x.username).toLowerCase() === String(name).toLowerCase());
+        if (!u) return toast('Nie znaleziono konta gracza.', 1);
+        manage(u, () => guard(v));
+      } catch (x) { toast(errMsg(x), 1); }
+    });
+  };
+  const doAction = async b => {
     const a = b.dataset.a;
     if (a !== 'dismiss' && !await ask(a === 'reset' ? 'Wyzerować konto?' : 'Przywrócić saldo?', a === 'reset' ? 'Saldo spadnie do 0, a gracz dostanie powiadomienie z powodem.' : 'Dawne saldo zostanie dodane do obecnego.', { danger: a === 'reset', ok: a === 'reset' ? 'Wyzeruj' : 'Przywróć' })) return;
     busy(b, async () => { try { await rpc('admin_guard_action', { p_id: Number(b.dataset.g), p_action: a }); toast('Zapisano.'); await guard(v); } catch (x) { toast(errMsg(x), 1); } });
-  });
+  };
+  v.onclick = e => {
+    const p = e.target.closest('[data-prof]'); if (p && v.contains(p)) return openProfile(p);
+    const g = e.target.closest('[data-g]'); if (g && v.contains(g)) return doAction(g);
+  };
+
+  qa('#gxSeg button', v).forEach(b => b.onclick = () => { gFilter = b.dataset.f; lim = 12; qa('#gxSeg button', v).forEach(x => x.classList.toggle('active', x === b)); drawFeed(); });
+  qs('#gxQ', v).oninput = e => { gQ = e.target.value; lim = 12; drawFeed(); };
+  qs('#gxSort', v).onchange = e => { gSort = e.target.value; drawFeed(); };
+
+  const allOk = qs('#gxAllOk', v);
+  if (allOk) allOk.onclick = async () => {
+    if (!await ask('Oznaczyć wszystkie jako w porządku?', 'Wszystkie alerty czekające na decyzję (' + open.length + ') zostaną uznane za fałszywe alarmy. Konta nie zostaną zmienione.', { ok: 'Oznacz wszystkie' })) return;
+    busy(allOk, async () => {
+      let n = 0;
+      try { for (const r of open) { await rpc('admin_guard_action', { p_id: Number(r.id), p_action: 'dismiss' }); n++; } toast('Rozpatrzono alerty: ' + n + '.'); }
+      catch (x) { toast(errMsg(x), 1); }
+      await guard(v);
+    });
+  };
+  qs('#gxCsv', v).onclick = () => {
+    const cell = x => { let s = String(x ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    download('astra-straznik.csv', ['id,data,gracz,status,rodzaj,waga,kwota,saldo,saldo_przed,powod'].concat(filtered().map(r => [r.id, r.created_at, r.username, r.status, gCat(r), G_SEV[gSev(r)][0], gAmount(r), r.balance, r.old_balance, r.reason].map(cell).join(','))).join('\n'));
+  };
+  drawFeed();
 }
 
 /* ======================= NAWIGACJA I POWŁOKA ======================= */
