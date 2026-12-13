@@ -544,13 +544,13 @@ const def=()=>({v:1,cfg:{},bet:{},rm:0,name:'Gracz',av:'🦊',rounds:0,wins:0,hi
 const sv=()=>LS.s('astra_st',JSON.stringify(ST)),today=()=>new Date().toISOString().slice(0,10);
 const A=[['first','Pierwsza runda','Zagraj 1 rundę',()=>ST.rounds>=1],['w10','Dobra passa','Wygraj 10 rund',()=>ST.wins>=10],['x10','Mocny strzał','Wygraj mnożnik ×10',(x)=>x>=10],['r100','Weteran','Zagraj 100 rund',()=>ST.rounds>=100],['all','Odkrywca','Zagraj w 10 różnych gier',()=>Object.keys(ST.pg).length>=10],['hr','High roller','Postaw 1 000 PLN naraz',(x,b)=>b>=1000],['rich','Magnat','Zgromadź 10 000 PLN',()=>bal>=10000],['lv5','Wspinaczka','Dojdź do poziomu 5',()=>lvl()>=5]];
 const CH=[['c1','Zagraj 10 rund',d=>d.r,10,100],['c2','Wygraj 5 rund',d=>d.w,5,150],['c3','Zagraj w 3 różne gry',d=>d.g.length,3,100]];
-const rec=async(b,x)=>{const id=$('#st').dataset.g,g=L.find(q=>q[0]==id),profit=Math.round(b*x)-b;ST.rounds++;if(x>1)ST.wins++;await rpc('casino_record_round',{p_game_type:id,p_won:profit>0,p_profit:profit});ST.hist.unshift([Date.now(),g?g[2]:'?',b,x,Math.round(bal)]);ST.hist.length=Math.min(ST.hist.length,60);if(profit>(ST.best[id]||0))ST.best[id]=profit;ST.pg[id]=(ST.pg[id]||0)+1;if(ST.d.day!=today())ST.d={day:today(),r:0,w:0,g:[],cl:{}};ST.d.r++;if(x>1)ST.d.w++;if(!ST.d.g.includes(id))ST.d.g.push(id);for(const a of A)if(!ST.ach[a[0]]&&a[3](x,b)){ST.ach[a[0]]=1;toast('🏆 Osiągnięcie: '+a[1]);sfx('big')}sv()};
+const rec=async(b,x,srv)=>{const id=$('#st').dataset.g,g=L.find(q=>q[0]==id),profit=Math.round(b*x)-b;ST.rounds++;if(x>1)ST.wins++;if(!srv)await rpc('casino_record_round',{p_game_type:id,p_won:profit>0,p_profit:profit});ST.hist.unshift([Date.now(),g?g[2]:'?',b,x,Math.round(bal)]);ST.hist.length=Math.min(ST.hist.length,60);if(profit>(ST.best[id]||0))ST.best[id]=profit;ST.pg[id]=(ST.pg[id]||0)+1;if(ST.d.day!=today())ST.d={day:today(),r:0,w:0,g:[],cl:{}};ST.d.r++;if(x>1)ST.d.w++;if(!ST.d.g.includes(id))ST.d.g.push(id);for(const a of A)if(!ST.ach[a[0]]&&a[3](x,b)){ST.ach[a[0]]=1;toast('🏆 Osiągnięcie: '+a[1]);sfx('big')}sv()};
 let xp=+LS.g('astra_xp')||0;const lvl=()=>Math.floor(Math.sqrt(xp/4))+1,lvu=()=>{const l=lvl(),a=(l-1)**2*4,b=l*l*4,earned=Math.max(0,xp-a),need=b-a,left=Math.max(0,b-xp),tip=earned+' / '+need+' XP do poziomu '+(l+1)+' · pozostało '+left+' XP';$('#lv b').textContent='Poziom '+l;$('#lv u').style.width=Math.max(0,Math.min(100,earned/need*100))+'%';$('#lv').dataset.tip=tip;$('#lv').title=tip;$('#lv').setAttribute('aria-label','Poziom '+l+'. '+tip)},gain=()=>{const o=lvl();xp++;LS.s('astra_xp',xp);lvu();if(lvl()>o){toast('Nowy poziom: '+lvl()+'!');sfx('big')}};
 const confetti=()=>{if(RM||ST.rm)return;const c=document.createElement('canvas');c.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:20';c.width=innerWidth;c.height=innerHeight;document.body.append(c);const x=c.getContext('2d'),P=[...Array(130)].map(()=>({x:innerWidth/2,y:innerHeight*.45,vx:(rnd()-.5)*18,vy:-rnd()*16-4,r:rnd()*6+3,c:['#00e701','#ffc857','#8b5cf6','#ff4d6d','#14b8e6'][R(5)],a:rnd()*6}));let n=0;const f=()=>{x.clearRect(0,0,c.width,c.height);P.forEach(p=>{p.vy+=.5;p.x+=p.vx;p.y+=p.vy;p.a+=.2;x.fillStyle=p.c;x.save();x.translate(p.x,p.y);x.rotate(p.a);x.fillRect(-p.r/2,-p.r/2,p.r,p.r*1.6);x.restore()});if(++n<110)requestAnimationFrame(f);else c.remove()};f()};
 /* Okienka i efekty jak w ASTRA Live */
 function liveBurst(n){if(RM||ST.rm)return;const c=document.createElement('canvas');c.className='lv-fx';c.width=innerWidth;c.height=innerHeight;document.body.append(c);const x=c.getContext('2d'),col=['#ffd76a','#8fe8ff','#5dffa0','#ff6b7d','#fff'],P=[...Array(n)].map((_,i)=>{const a=Math.random()*6.283,v=3+Math.random()*9;return{x:innerWidth/2,y:innerHeight*.45,vx:Math.cos(a)*v,vy:Math.sin(a)*v-5,r:3+Math.random()*5,c:col[i%5],l:1}});const f=()=>{x.clearRect(0,0,c.width,c.height);let on=0;for(const p of P){p.vy+=.22;p.x+=p.vx;p.y+=p.vy;p.l-=.011;if(p.l>0){on=1;x.globalAlpha=p.l;x.fillStyle=p.c;x.fillRect(p.x,p.y,p.r,p.r*1.6)}}on?requestAnimationFrame(f):c.remove()};f()}
 function liveRes(stake,payout){document.querySelectorAll('.lv-res,.lv-flash').forEach(e=>e.remove());const net=payout-stake,x=stake>0?payout/stake:0,col=net>0?'#00e701':net<0?'#ed4163':'#8fe8ff';const o=document.createElement('div');o.className='lv-res';o.setAttribute('role','status');o.style.setProperty('--c',col);o.innerHTML='<small>'+(net>0?(x>=5?'MEGA WYGRANA':'WYGRANA'):net<0?'PRZEGRANA':stake?'ZWROT':'KONIEC GRY')+'</small><b>'+(net>0?'+':net<0?'−':'')+'<span>0</span> PLN</b>'+(stake>0?'<em>mnożnik ×'+x.toFixed(2)+'</em>':'');$('#st').append(o);const el=o.querySelector('span'),to=Math.abs(net),t0=performance.now();const up=t=>{const p=Math.max(0,Math.min(1,(t-t0)/800));el.textContent=fmt(Math.round(to*(1-Math.pow(1-p,3))));if(p<1&&el.isConnected)requestAnimationFrame(up)};requestAnimationFrame(up);setTimeout(()=>{if(el.isConnected)el.textContent=fmt(to)},900);}
-let best=+LS.g('astra_best')||0;const HS=[],hist=x=>{HS.unshift(x);HS.length=Math.min(HS.length,14);$('#hist').innerHTML=HS.map(v=>`<span class="hc ${v>1?'w':v<1?'l':''}">${v?v.toFixed(2)+'×':'−'}</span>`).join('')};let rn=0,nt=0;async function pay(b,x,paid){const payout=Math.max(0,Math.round(b*x)),profit=payout-b;if(walletBusy){toast('Trwa rozliczanie poprzedniej rundy.');return}walletBusy=true;try{if(payout>0&&!paid)await walletChange(payout);await rec(b,x);loadRank(rankKey).catch(()=>{})}catch(e){toast('Błąd rozliczenia: '+errMsg(e),1);try{await refreshProfile()}catch(_){}}finally{walletBusy=false}liveRes(b,payout);rn++;hist(x);gain();nt+=profit;if(profit>best){best=profit;LS.s('astra_best',best)}$('#ss').textContent='Sesja: '+rn+' rund · '+(nt>=0?'+':'−')+fmt(Math.abs(nt))+' PLN · rekord +'+fmt(best)+' PLN';say(x>=1?(x>1?'Wygrana +'+fmt(profit)+' PLN':'Zwrot stawki'):'Przegrana −'+fmt(Math.abs(profit))+' PLN',x>1?'w':'l');sfx(x>=5?'big':x>1?'win':x<1?'lose':'click');if(x<1){const e=$('#bal').parentNode;e.classList.remove('lf');void e.offsetWidth;e.classList.add('lf')}}
+let best=+LS.g('astra_best')||0;const HS=[],hist=x=>{HS.unshift(x);HS.length=Math.min(HS.length,14);$('#hist').innerHTML=HS.map(v=>`<span class="hc ${v>1?'w':v<1?'l':''}">${v?v.toFixed(2)+'×':'−'}</span>`).join('')};let rn=0,nt=0;async function pay(b,x,paid,srv){const payout=Math.max(0,Math.round(b*x)),profit=payout-b;if(walletBusy){toast('Trwa rozliczanie poprzedniej rundy.');return}walletBusy=true;try{if(!srv&&payout>0&&!paid)await walletChange(payout);await rec(b,x,srv);loadRank(rankKey).catch(()=>{})}catch(e){toast('Błąd rozliczenia: '+errMsg(e),1);try{await refreshProfile()}catch(_){}}finally{walletBusy=false}liveRes(b,payout);rn++;hist(x);gain();nt+=profit;if(profit>best){best=profit;LS.s('astra_best',best)}$('#ss').textContent='Sesja: '+rn+' rund · '+(nt>=0?'+':'−')+fmt(Math.abs(nt))+' PLN · rekord +'+fmt(best)+' PLN';say(x>=1?(x>1?'Wygrana +'+fmt(profit)+' PLN':'Zwrot stawki'):'Przegrana −'+fmt(Math.abs(profit))+' PLN',x>1?'w':'l');sfx(x>=5?'big':x>1?'win':x<1?'lose':'click');if(x<1){const e=$('#bal').parentNode;e.classList.remove('lf');void e.offsetWidth;e.classList.add('lf')}}
 async function awardFreeRound(gameType,amount,won){const reward=Math.max(0,Math.min(1000000,Math.round(Number(amount)||0)));if(walletBusy){toast('Trwa rozliczanie poprzedniej transakcji.');return false}walletBusy=true;try{if(reward>0)await walletChange(reward);await rpc('casino_record_round',{p_game_type:gameType,p_won:!!won,p_profit:reward});loadRank(rankKey).catch(()=>{});liveRes(0,reward);return true}catch(e){toast('Nie udało się zapisać wyniku: '+errMsg(e),1);return false}finally{walletBusy=false}}
 const G={};
 const ct=()=>$('#ct'),st=()=>$('#st');
@@ -788,19 +788,80 @@ document.querySelectorAll('.q:not(:first-of-type) button').forEach(b=>b.onclick=
 st().innerHTML='<div class="coin" id="cn">O</div>';
 $('#go').onclick=async()=>{const b=await take();if(!b)return;lock(true);const res=R(2);sfx('flip');rot+=1080+(res^((rot/180)&1))*180;$('#cn').style.transform=`rotateY(${rot}deg)`;await sleep(1050);$('#cn').textContent=res?'R':'O';pay(b,res==pk?1.94:0);lock(false)}};
 
-G.plinko=()=>{const RS={n:[5.6,2.1,1.1,1,.5,1,1.1,2.1,5.6],s:[10,3,1.4,.7,.4,.7,1.4,3,10],w:[29,4,1.5,.3,.2,.3,1.5,4,29]};let B=RS.s,busy=0;ct().innerHTML=BET+'<label>Ryzyko<select id="rk"><option value="n">Niskie<option value="s" selected>Średnie<option value="w">Wysokie</select></label><button class="go lk" id="go">Puść kulkę</button>'+MSG;bindBet();
-const dr=()=>{B=RS[$('#rk').value];let h='<div class="board">';for(let r=0;r<8;r++)for(let j=0;j<=r;j++)h+=`<i style="left:${50+(2*j-r)*100/18}%;top:${r*10+12}%"></i>`;
-h+=B.map((m,k)=>`<div class="bk" id="b${k}" style="left:${(k+.5)*100/9}%">×${m}</div>`).join('')+'<div class="ball" id="ball" style="left:50%;top:2%"></div></div>';st().innerHTML=h};$('#rk').onchange=dr;dr();
-$('#go').onclick=async()=>{if(busy)return;const b=await take();if(!b)return;busy=1;lock(true);document.querySelectorAll('.bk').forEach(x=>x.classList.remove('hit'));const bl=$('#ball');bl.style.left='50%';bl.style.top='2%';let rt=0;await sleep(250);
-// kulka leci łukiem od kołka do kołka, spłaszcza się przy uderzeniu, a na końcu podskakuje w koszyku
-bl.style.transition='none';const pegs=document.querySelectorAll('.board i');let x=50,y=2;
-const hop=(tx,ty,ms,h)=>new Promise(done=>{const x0=x,y0=y,t0=performance.now();x=tx;y=ty;const f=t=>{const k=Math.min(1,(t-t0)/ms),sq=h&&k<.2?(1-k/.2)*.3:0;
-bl.style.left=x0+(tx-x0)*k+'%';bl.style.top=y0+(ty-y0)*k*k-h*4*k*(1-k)+'%';bl.style.scale=(1+sq)+' '+(1-sq);if(k<1&&bl.isConnected)requestAnimationFrame(f);else done()};requestAnimationFrame(f)});
-const peg=(r,j)=>{const e=pegs[r*(r+1)/2+j];if(e&&e.animate)e.animate([{scale:2,background:'#ffd76a',boxShadow:'0 0 14px #ffd76a'},{scale:1}],350);sfx('peg',r+1)};
-await hop(50,8,300,0);peg(0,0);
-for(let r=1;r<=8;r++){rt+=R(2);await hop(50+(2*rt-r)*100/18+(r<8?Math.random()-.5:0),r<8?r*10+8:84,r<8?330:380,r<8?4:6);if(r<8)peg(r,rt);else sfx('stop')}
-await hop(x,84,260,4);await hop(x,84,170,1.5);bl.style.scale='1';
-$('#b'+rt).classList.add('hit');pay(b,B[rt]);busy=0;lock(false)}};
+/* ===== wspólne: style i komunikaty błędów dla Plinko i Kubków (wynik losuje serwer) ===== */
+const fx2css=()=>{if(document.getElementById('fx2'))return;const s=document.createElement('style');s.id='fx2';s.textContent=`
+.pl2{width:100%;display:grid;place-items:center;padding:6px 0}.pl2 canvas{display:block;border-radius:14px;background:radial-gradient(120% 90% at 50% 0%,#14304a,#07121d 70%);box-shadow:0 0 0 1px #8fe8ff22,0 14px 40px #0009,inset 0 0 40px #0008;touch-action:manipulation}
+.cp2{position:relative;margin:auto;max-width:100%}.cp2:before{content:'';position:absolute;left:-4%;right:-4%;bottom:0;height:34px;border-radius:50%;background:radial-gradient(closest-side,#3a2a14,#1a1008 80%);box-shadow:0 12px 30px #000a}
+.cpw{position:absolute;left:0;bottom:16px;width:var(--cw);height:calc(var(--cw)*1.2);will-change:transform}.cpw:after{content:'';position:absolute;left:6%;right:6%;bottom:-7px;height:13px;border-radius:50%;background:#000a;filter:blur(3px)}
+.cup{position:absolute;inset:0;z-index:2;border:0;background:none;padding:0;cursor:pointer;transition:transform .5s cubic-bezier(.3,1.5,.5,1),filter .3s;transform-origin:50% 100%}
+.cup:disabled{cursor:default}.cup:not(:disabled):hover{transform:translateY(-10px)}.cup:focus-visible{outline:3px solid #ffd76a;outline-offset:4px;border-radius:12px}
+.cup .cb{position:absolute;inset:0;clip-path:polygon(13% 0,87% 0,100% 100%,0 100%);background:linear-gradient(90deg,#7a1414,#ef4444 28%,#ffb4b4 46%,#ef4444 60%,#701010)}
+.cup .cb:after{content:'';position:absolute;left:0;right:0;bottom:0;height:11%;background:linear-gradient(#ffffff55,#ffffff00),#b91c1c;opacity:.9}
+.cup .cr{position:absolute;left:13%;right:13%;top:-5%;height:12%;border-radius:50%;background:linear-gradient(#ffe0e0,#e24b4b);box-shadow:inset 0 -3px 5px #0004}
+.cup .cg{position:absolute;left:24%;top:12%;width:9%;height:62%;border-radius:99px;background:linear-gradient(#ffffffaa,#ffffff00);transform:skewX(-6deg)}
+.cup.up{transform:translateY(-78%) rotate(-7deg)}.cup.sel .cb{filter:brightness(1.18) saturate(1.2)}
+.cpw.win .cup .cb{filter:drop-shadow(0 0 16px #5dffa0) brightness(1.1)}.cpw.lose .cup .cb{filter:grayscale(.55) brightness(.75)}
+.cpw.pick .cup{animation:cpPulse 1s ease-in-out infinite}@keyframes cpPulse{50%{filter:drop-shadow(0 0 14px #ffd76a)}}
+.cball{position:absolute;left:50%;bottom:3%;width:calc(var(--cw)*.32);height:calc(var(--cw)*.32);margin-left:calc(var(--cw)*-.16);border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#ffd04a 38%,#b45309);box-shadow:0 0 20px #ffd04a;opacity:0;transform:scale(.3);transition:opacity .25s,transform .45s cubic-bezier(.3,1.6,.5,1);z-index:1}
+.cpw.hasb .cball{opacity:1;transform:scale(1)}
+.cpn{font-size:12px;opacity:.75;line-height:1.4;margin-top:2px}
+@media(prefers-reduced-motion:reduce){.cup{transition:none}.cpw.pick .cup{animation:none}}`;document.head.appendChild(s)};
+const cErr=e=>{const m=String(e&&e.message||e||'');if(/too_fast/.test(m))return'Zwolnij: maksymalnie 2 rundy na sekundę.';if(/insufficient_funds/.test(m))return'Masz za mało PLN na koncie';if(/could not find the function|does not exist|schema cache/i.test(m))return'Brak migracji 015_plinko_cups_server.sql w bazie.';if(/bad_amount/.test(m))return'Stawka musi mieścić się w przedziale 1–100 000 PLN.';return errMsg(e)};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+
+G.plinko=()=>{
+const TB={"low8":[7.38,3.4,1.36,0.61,0.5,0.61,1.36,3.4,7.38],"mid8":[15.9,5.23,1.27,0.36,0.3,0.36,1.27,5.23,15.9],"high8":[25.9,6.31,1.0,0.23,0.2,0.23,1.0,6.31,25.9],"low10":[10.0,5.39,2.56,1.11,0.58,0.5,0.58,1.11,2.56,5.39,10.0],"mid10":[24.2,10.1,3.4,0.91,0.34,0.3,0.34,0.91,3.4,10.1,24.2],"high10":[43.7,14.4,3.58,0.64,0.21,0.2,0.21,0.64,3.58,14.4,43.7],"low12":[13.0,7.73,4.2,2.06,0.96,0.56,0.5,0.56,0.96,2.06,4.2,7.73,13.0],"mid12":[34.4,16.7,7.03,2.43,0.72,0.33,0.3,0.33,0.72,2.43,7.03,16.7,34.4],"high12":[67.2,27.1,9.03,2.29,0.48,0.21,0.2,0.21,0.48,2.29,9.03,27.1,67.2]},RK={low:'Niskie',mid:'Średnie',high:'Wysokie'};
+let risk='mid',rows=10,busy=0,turbo=0,auto=0,stopA=0,mults=TB[risk+rows],balls=[],parts=[],flashP={},slotF=null,W=0,H=0,dpr=1;
+fx2css();
+ct().innerHTML=BET+'<div class="q" id="rkb">'+Object.keys(RK).map(k=>'<button class="lk'+(k==risk?' on':'')+'" data-r="'+k+'">'+RK[k]+'</button>').join('')+'</div><div class="q" id="rwb">'+[8,10,12].map(n=>'<button class="lk'+(n==rows?' on':'')+'" data-n="'+n+'">'+n+' rzędów</button>').join('')+'</div><button class="go lk" id="go">Puść kulkę</button><div class="q"><button class="lk" id="tb">⚡ Turbo: wył.</button><button id="au">Auto ×10</button></div><div class="cpn">🔒 Tor kulki losuje serwer i zapisuje wynik, zanim ruszy animacja. Nagrywanie, zwalnianie ekranu ani edycja strony niczego nie zmienia.</div>'+MSG;
+bindBet();
+st().innerHTML='<div class="pl2"><canvas id="plc" aria-label="Plansza Plinko"></canvas></div>';
+const cv=$('#plc'),x=cv.getContext('2d');
+const mc=m=>m<.5?'#ff3b5c':m<1?'#ff8a3b':m<2?'#ffc83b':m<5?'#a3d94a':m<15?'#4ad9a3':m<40?'#22d3ee':'#e879f9';
+const fmtM=m=>m>=100?String(Math.round(m)):m>=10?String(Math.round(m*10)/10).replace('.',','):String(m).replace('.',',');
+const G_=()=>{const n=rows,m=12,cx=W/2,oy=34,dx=(W-2*m)/(n+1),dy=(H-oy-50)/n;return{n,cx,oy,dx,dy,pr:Math.max(2.6,dx*.085),br:Math.max(5,dx*.2),sy:oy+n*dy+6,sh:32}};
+const fit=()=>{const w=Math.max(260,Math.min(st().clientWidth-12||360,480)),h=Math.round(w*.96),d=Math.min(devicePixelRatio||1,2);if(w!==W||h!==H||d!==dpr){W=w;H=h;dpr=d;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*d);cv.height=Math.round(h*d)}};
+const pegXY=(g,i,j)=>[g.cx+(j-i/2)*g.dx,g.oy+i*g.dy];
+const burst=(px,py,n,col,sp)=>{if(RM||ST.rm)n=Math.ceil(n/3);for(let i=0;i<n;i++){const a=Math.random()*6.283,v=(sp||2)*(.4+Math.random());parts.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,l:1,c:col,r:1.5+Math.random()*2.2})}};
+const SD=()=>turbo?105:235;
+const bpos=(g,b,s)=>{const n=g.n;if(s<0)return[g.cx,g.oy-g.dy*1.25];if(s<n){const[px,py]=pegXY(g,s,b.p[s]);return[px,py-g.pr-g.br]}return[g.cx+(b.k-n/2)*g.dx,g.sy+g.sh*.5+2]};
+const frame=ts=>{if(!cv.isConnected)return;requestAnimationFrame(frame);fit();const g=G_(),n=g.n;x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,W,H);
+// sloty
+for(let k=0;k<=n;k++){const sx=g.cx+(k-n/2)*g.dx,m=mults[k],col=mc(m),f=slotF&&slotF.k==k?Math.max(0,1-(ts-slotF.t)/900):0,dp=f?Math.sin((ts-slotF.t)/55)*3*f:0,w=g.dx-4;
+x.save();x.translate(sx,g.sy+dp);x.shadowColor=col;x.shadowBlur=f?22:5;x.fillStyle=col+(f?'ee':'55');x.beginPath();x.roundRect?x.roundRect(-w/2,0,w,g.sh,6):x.rect(-w/2,0,w,g.sh);x.fill();x.shadowBlur=0;x.strokeStyle=col;x.globalAlpha=.9;x.lineWidth=1.2;x.stroke();x.globalAlpha=1;
+x.fillStyle=f?'#0b1420':'#fff';x.font='800 '+Math.max(9,Math.min(13,Math.round(g.dx*.34)))+'px system-ui,sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(fmtM(m)+(g.dx>30?'×':''),0,g.sh/2+1);x.restore()}
+// kołki
+for(let i=0;i<n;i++)for(let j=0;j<=i;j++){const[px,py]=pegXY(g,i,j),k=i+','+j,a=flashP[k]?Math.max(0,1-(ts-flashP[k])/420):0;
+if(a){x.fillStyle='rgba(255,215,106,'+a*.35+')';x.beginPath();x.arc(px,py,g.pr*(2+a*2.2),0,6.283);x.fill()}
+x.fillStyle=a?'#ffd76a':'#dbe9ff';x.shadowColor=a?'#ffd76a':'#8fb4ff';x.shadowBlur=a?16:7;x.beginPath();x.arc(px,py,g.pr*(1+a*.5),0,6.283);x.fill();x.shadowBlur=0}
+// kulki
+for(const b of balls){const el=ts-b.t0,sd=b.sd;if(el<0)continue;const s=Math.floor(el/sd),t=Math.min(1,(el-Math.min(s,n)*sd)/sd);
+while(b.h<Math.min(s,n)){const i=b.h++,j=b.p[i],[px,py]=pegXY(g,i,j);flashP[i+','+j]=ts;b.sq=ts;sfx('peg',i+1);burst(px,py-g.pr,6,'#ffd76a',2.4)}
+let A=bpos(g,b,Math.min(s,n)-1),B=bpos(g,b,Math.min(s,n)),px,py;
+if(s>n){px=B[0];py=B[1]+Math.sin((el-n*sd-sd)/70)*Math.max(0,1-(el-n*sd-sd)/420)*-5;if(!b.done){b.done=1;slotF={k:b.k,t:ts};burst(B[0],g.sy,b.big?60:22,mc(mults[b.k]),b.big?5.5:3);b.res&&b.res()}}
+else{const e=t*t*(3-2*t);px=A[0]+(B[0]-A[0])*(s==0?t:e);const hop=s>0&&s<n?g.dy*.5:s==n?g.dy*.15:0;py=A[1]+(B[1]-A[1])*(s==n||s==0?t*t:t)-hop*4*t*(1-t)}
+b.tr.push([px,py,ts]);b.tr=b.tr.filter(q=>ts-q[2]<230);
+for(const q of b.tr){const a=1-(ts-q[2])/230;x.fillStyle='rgba(255,208,74,'+a*.28+')';x.beginPath();x.arc(q[0],q[1],g.br*a*.9,0,6.283);x.fill()}
+const sq=b.sq?Math.max(0,1-(ts-b.sq)/130)*.28:0;x.save();x.translate(px,py);x.scale(1+sq,1-sq);const gr=x.createRadialGradient(-g.br*.3,-g.br*.35,g.br*.1,0,0,g.br);gr.addColorStop(0,'#fff');gr.addColorStop(.45,'#ffd04a');gr.addColorStop(1,'#c2410c');x.fillStyle=gr;x.shadowColor='#ffd04a';x.shadowBlur=16;x.beginPath();x.arc(0,0,g.br,0,6.283);x.fill();x.restore()}
+balls=balls.filter(b=>!(b.done&&ts-b.t0>(b.k>=0?(n+1)*b.sd+1600:0)));
+// cząstki
+parts=parts.filter(p=>p.l>0);for(const p of parts){p.vy+=.07;p.x+=p.vx;p.y+=p.vy;p.l-=.024;x.globalAlpha=Math.max(0,p.l);x.fillStyle=p.c;x.beginPath();x.arc(p.x,p.y,p.r,0,6.283);x.fill()}x.globalAlpha=1};
+requestAnimationFrame(frame);
+const drop=r=>new Promise(res=>{const p=[];let k=0;for(const bit of r.path){p.push(k);k+=bit}balls.push({p,k:r.slot,t0:performance.now()+120,sd:SD(),h:0,tr:[],big:r.mult>=5,res})});
+const play=async()=>{if(busy||walletBusy)return false;const v=Math.floor(Number($('#bet').value));if(!Number.isSafeInteger(v)||v<1){toast('Wpisz stawkę od 1 PLN');return false}if(v>bal){toast('Masz za mało PLN na koncie');return false}
+busy=1;walletBusy=true;lock(true);const bal0=bal;let r;
+try{const{data,error}=await sb.rpc('casino_plinko_play',{p_bet:v,p_risk:risk,p_rows:rows});if(error)throw error;r=data}
+catch(e){toast(cErr(e),1);try{await refreshProfile()}catch(_){}walletBusy=false;busy=0;lock(false);return false}
+walletBusy=false;bal=Number(r.balance);if(profile)profile.balance=bal;tw(bal0-v);const g=$('#st').dataset.g;if(g){ST.bet[g]=v;sv()}if(typeof liveStake==='function')liveStake(v);
+if(Array.isArray(r.table))mults=r.table;say('');
+await drop(r);tw(bal);await pay(v,r.payout/v,1,1);busy=0;lock(false);return true};
+$('#go').onclick=()=>{if(!auto)play()};
+document.querySelectorAll('[data-r]').forEach(e=>e.onclick=()=>{if(busy)return;risk=e.dataset.r;mults=TB[risk+rows];document.querySelectorAll('[data-r]').forEach(y=>y.classList.toggle('on',y==e));sfx('click')});
+document.querySelectorAll('[data-n]').forEach(e=>e.onclick=()=>{if(busy)return;rows=+e.dataset.n;mults=TB[risk+rows];flashP={};slotF=null;document.querySelectorAll('[data-n]').forEach(y=>y.classList.toggle('on',y==e));sfx('click')});
+$('#tb').onclick=()=>{turbo=!turbo;$('#tb').textContent='⚡ Turbo: '+(turbo?'wł.':'wył.');$('#tb').classList.toggle('on',!!turbo);sfx('click')};
+$('#au').onclick=async()=>{const b=$('#au');if(auto){stopA=1;b.textContent='Zatrzymuję…';return}if(busy)return;auto=1;stopA=0;let left=10;
+while(left>0&&!stopA&&cv.isConnected){b.textContent='Stop ('+left+')';const ok=await play();if(!ok)break;left--;if(stopA||!cv.isConnected)break;await wait(turbo?120:380)}
+auto=0;b.textContent='Auto ×10';lock(false)}};
 
 G.hilo=()=>{let c,b,mult,live=0;const nm=r=>r<11?r:'JQKA'[r-11];ct().innerHTML=BET+'<button class="go lk" id="go">Start</button><div class="row"><button class="btn" id="hi" disabled>Wyżej</button><button class="btn ghost" id="lo" disabled>Niżej</button></div>'+MSG;bindBet();
 const P=()=>[(15-c)/13,(c-1)/13];
@@ -872,21 +933,45 @@ let tx,ty;st().ontouchstart=e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY}
 $('#go').onclick=start;$('#fin').onclick=fin;start()};
 
 const DICE='⚀⚁⚂⚃⚄⚅',dface=n=>DICE[n-1],rollD=async(el,fin)=>{for(let i=0;i<12;i++){el.textContent=fin.map(()=>dface(1+R(6))).join(' ');sfx('tick');await sleep(60+i*12)}el.textContent=fin.map(dface).join(' ')};
-G.cups=()=>{const D={'Łatwe':3,'Trudne':4,'Ekspert':5};let dk='Trudne',busy=0,live=0,pos=[],b=0,lv=dk,cs=[],sp=0;
-const mx=()=>(.97*D[dk]).toFixed(2).replace('.',',');
-ct().innerHTML=BET+'<div class="q">'+Object.keys(D).map(k=>'<button class="lk'+(k==dk?' on':'')+'" data-d="'+k+'">'+k+'</button>').join('')+'</div><button class="go lk" id="go"></button>'+MSG;bindBet();
-const go=$('#go'),lab=()=>go.textContent='Wymieszaj ×'+mx();
-const place=()=>cs.forEach((c,i)=>c.style.transform='translateX('+pos[i]*sp+'px)');
-// Piłki nie ma pod żadnym kubkiem, dopóki gracz nie wybierze. Losuje ją baza (casino_cups_play).
-const pick=async i=>{if(!live||walletBusy)return;live=0;walletBusy=true;cs.forEach(x=>x.disabled=true);let r;try{const {data,error}=await sb.rpc('casino_cups_play',{p_level:lv,p_bet:b,p_pick:pos[i]});if(error)throw error;r=data;bal=Number(r.balance);if(profile)profile.balance=bal;tw(bal);const g=$('#st').dataset.g;if(g){ST.bet[g]=b;sv()}if(typeof liveStake==='function')liveStake(b)}catch(e){toast(errMsg(e),1);try{await refreshProfile()}catch(_){}say('');busy=0;lock(false);return}finally{walletBusy=false}
-const c=pos.indexOf(r.ball);cs[c].dataset.b=1;cs[c].classList.add('show');cs[i].classList.add('show');await sleep(500);await pay(b,c===i?+(.97*D[lv]).toFixed(2):0,true);busy=0;lock(false)};
-const draw=()=>{const n=D[dk],cw=n==3?92:n==4?76:62;sp=cw+12;pos=[...Array(n).keys()];const w=(n-1)*sp+cw;st().innerHTML='<div class="cups" style="width:'+w+'px;height:'+(cw*1.05+36)+'px;--cw:'+cw+'px;zoom:'+Math.min(1,(st().clientWidth-24)/w||1)+'">'+pos.map(()=>'<button class="cup" disabled><b></b><u></u></button>').join('')+'</div>';cs=[...st().querySelectorAll('.cup')];cs.forEach((c,i)=>c.onclick=()=>pick(i));place();lab()};draw();
-document.querySelectorAll('[data-d]').forEach(x=>x.onclick=async()=>{if(busy)return;dk=x.dataset.d;document.querySelectorAll('[data-d]').forEach(y=>y.classList.toggle('on',y==x));draw();sfx('click')});
-go.onclick=async()=>{if(busy||walletBusy)return;const v=Math.floor(Number($('#bet').value));if(!Number.isSafeInteger(v)||v<1)return toast('Wpisz stawkę od 1 PLN');if(v>bal)return toast('Masz za mało PLN na koncie');b=v;lv=dk;busy=1;lock(true);say('Mieszam kubki…');sfx('go');
-cs.forEach(c=>{c.disabled=true;delete c.dataset.b;c.classList.remove('show');c.style.transitionDuration='.3s'});
-// animacja: wszystkie kubki zjeżdżają w jedno miejsce i rozchodzą się z powrotem
-for(let k=0;k<3;k++){cs.forEach(c=>c.style.transform='translateX('+(D[lv]-1)*sp/2+'px)');sfx('tick');await sleep(240);place();sfx('tick');await sleep(240)}
-say('Wskaż kubek (stawka zejdzie po wyborze)');cs.forEach(c=>c.disabled=false);live=1}};
+G.cups=()=>{
+const D={'Łatwe':3,'Trudne':4,'Ekspert':5},CF={'Łatwe':[9,430],'Trudne':[12,330],'Ekspert':[16,250]};
+let dk='Trudne',busy=0,live=0,b=0,lv=dk,n=0,cw=0,sp=0,slot=[],cs=[],cps=[];
+const mx=()=>(.97*D[dk]).toFixed(2).replace('.',','),alive=()=>cs.length&&cs[0].isConnected;
+fx2css();
+ct().innerHTML=BET+'<div class="q">'+Object.keys(D).map(k=>'<button class="lk'+(k==dk?' on':'')+'" data-d="'+k+'">'+k+' · '+D[k]+'</button>').join('')+'</div><button class="go lk" id="go"></button><div class="cpn">🔒 Piłkę losuje serwer dopiero PO Twoim wyborze. Mieszanie to tylko pokaz, więc nagranie ani zwolnione tempo nie pomogą. Szansa 1 do '+'<span id="cn"></span>, wypłata ×<span id="cx"></span> (zwrot 97%).</div>'+MSG;
+bindBet();
+const go=$('#go'),lab=()=>{go.textContent='Wymieszaj ×'+mx();$('#cn').textContent=D[dk];$('#cx').textContent=mx()};
+const xf=(i,xv,y,s,r)=>cps[i].style.transform='translate3d('+xv.toFixed(1)+'px,'+(-(y||0)).toFixed(1)+'px,0) scale('+(s||1)+') rotate('+(r||0)+'deg)';
+const place=()=>cps.forEach((c,i)=>xf(i,slot[i]*sp));
+const tween=(fn,ms)=>new Promise(res=>{const t0=performance.now(),f=t=>{const k=Math.min(1,(t-t0)/ms);fn(k);if(k<1&&alive())requestAnimationFrame(f);else res()};requestAnimationFrame(f)});
+const ease=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+const swap=(a,c,ms)=>{const sa=slot[a],sc=slot[c],xa=sa*sp,xc=sc*sp,h=cw*.5,dir=xc>xa?1:-1;cps[a].style.zIndex=4;cps[c].style.zIndex=2;sfx('tick');
+return tween(k=>{const e=ease(k),ar=Math.sin(Math.PI*k);xf(a,xa+(xc-xa)*e,ar*h,1+ar*.1,dir*ar*7);xf(c,xc+(xa-xc)*e,-ar*cw*.06,1-ar*.06,-dir*ar*3)},ms).then(()=>{slot[a]=sc;slot[c]=sa;cps[a].style.zIndex=3;cps[c].style.zIndex=3;xf(a,sc*sp);xf(c,sa*sp)})};
+const draw=()=>{n=D[dk];const sw=st().clientWidth||360;cw=Math.max(52,Math.min(96,Math.floor((sw-30)/(n*1.18))));sp=Math.round(cw*1.18);const w=(n-1)*sp+cw;
+st().innerHTML='<div class="cp2" style="width:'+w+'px;height:'+Math.round(cw*1.2+44)+'px;--cw:'+cw+'px">'+[...Array(n).keys()].map(i=>'<div class="cpw"><i class="cball"></i><button class="cup" disabled aria-label="Kubek '+(i+1)+'"><span class="cb"></span><span class="cr"></span><span class="cg"></span></button></div>').join('')+'</div>';
+cps=[...st().querySelectorAll('.cpw')];cs=cps.map(c=>c.querySelector('.cup'));slot=[...Array(n).keys()];cs.forEach((c,i)=>c.onclick=()=>pick(i));place();lab()};
+draw();
+document.querySelectorAll('[data-d]').forEach(e=>e.onclick=()=>{if(busy)return;dk=e.dataset.d;document.querySelectorAll('[data-d]').forEach(y=>y.classList.toggle('on',y==e));draw();sfx('click')});
+const pick=async i=>{if(!live||walletBusy)return;live=0;walletBusy=true;cs.forEach(c=>{c.disabled=true});cps.forEach(c=>c.classList.remove('pick'));cs[i].classList.add('sel');sfx('click');say('Serwer losuje piłkę…');
+const bal0=bal;let r;
+try{const{data,error}=await sb.rpc('casino_cups_play',{p_level:lv,p_bet:b,p_pick:slot[i]});if(error)throw error;r=data}
+catch(e){toast(cErr(e),1);try{await refreshProfile()}catch(_){}cs[i].classList.remove('sel');walletBusy=false;busy=0;say('');lock(false);draw();return}
+walletBusy=false;bal=Number(r.balance);if(profile)profile.balance=bal;tw(bal0-b);const g=$('#st').dataset.g;if(g){ST.bet[g]=b;sv()}if(typeof liveStake==='function')liveStake(b);
+// napięcie: kubek drży, potem odsłonięcie
+for(let k=0;k<5&&alive();k++){sfx('tick');await tween(q=>xf(i,slot[i]*sp+Math.sin(q*18)*3,4*Math.sin(Math.PI*q)),130)}xf(i,slot[i]*sp);
+const bi=slot.indexOf(r.ball),won=bi===i;cps[bi].classList.add('hasb');await wait(120);
+cs[i].classList.add('up');sfx('flip');await wait(420);
+if(!won){cs[bi].classList.add('up');cps[i].classList.add('lose');await wait(480)}
+cps[bi].classList.add(won?'win':'hasb');if(won){cps[i].classList.add('win')}
+await wait(500);if(!alive())return;tw(bal);await pay(b,r.payout/b,1,1);busy=0;lock(false)};
+go.onclick=async()=>{if(busy||walletBusy)return;const v=Math.floor(Number($('#bet').value));if(!Number.isSafeInteger(v)||v<1)return toast('Wpisz stawkę od 1 PLN');if(v>bal)return toast('Masz za mało PLN na koncie');
+b=v;lv=dk;busy=1;lock(true);say('Mieszam kubki…');sfx('go');
+cps.forEach(c=>{c.classList.remove('win','lose','hasb','pick')});cs.forEach(c=>{c.classList.remove('up','sel');c.disabled=true});await wait(380);
+const[N,ms]=CF[lv],T=RM||ST.rm?Math.ceil(N/2.5):N;
+for(let s=0;s<T&&alive();s++){const a=Math.floor(Math.random()*n);let c=Math.floor(Math.random()*(n-1));if(c>=a)c++;const jobs=[swap(a,c,ms)];
+if(n>=5&&s>2&&Math.random()<.55){const rest=[...Array(n).keys()].filter(z=>z!=a&&z!=c);if(rest.length>=2){const p=rest.splice(Math.floor(Math.random()*rest.length),1)[0],q=rest[Math.floor(Math.random()*rest.length)];jobs.push(swap(p,q,ms))}}
+await Promise.all(jobs)}
+if(!alive())return;say('Wskaż kubek. Stawka zejdzie po wyborze.');cs.forEach(c=>{c.disabled=false});cps.forEach(c=>c.classList.add('pick'));live=1}};
 G.seven=()=>{const O={u:['Poniżej 7','×2,33',2.33],s:['Siódemka','×5,82',5.82],o:['Powyżej 7','×2,33',2.33]};let pk='u',busy=0;
 ct().innerHTML=BET+'<div class="q">'+Object.keys(O).map(k=>'<button class="lk'+(k==pk?' on':'')+'" data-p="'+k+'">'+O[k][0]+' '+O[k][1]+'</button>').join('')+'</div><button class="go lk" id="go">Rzuć kośćmi</button>'+MSG;bindBet();
 st().innerHTML='<div class="dz"><div class="dd" id="d1">⚀ ⚀</div><div class="ds" id="ds">?</div></div>';
