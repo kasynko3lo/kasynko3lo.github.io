@@ -63,7 +63,7 @@ const IC = {
 const ICON = n => '<svg class="ax-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>';
 
 /* ======================= STYLE (zakres .ax-) ======================= */
-function injectCss() {
+function ) {
   if (qs('#axStyle')) return;
   const st = document.createElement('style'); st.id = 'axStyle';
   st.textContent = `
@@ -175,6 +175,26 @@ button.ax-stat{cursor:pointer}
 .ax-form2{display:grid;gap:12px;grid-template-columns:1fr 1fr}.ax-form2 .full{grid-column:1/-1}
 .ax-chk{display:flex;flex-direction:row;align-items:center;gap:9px;color:var(--tx);font-size:14.5px}
 .ax-f input[type=checkbox],.ax-modal input[type=checkbox]{width:20px;height:20px;min-height:0;padding:0;accent-color:var(--ac);flex:none}
+
+/* Wklej w admin.js, w funkcji injectCss(), wewnątrz st.textContent = `...`
+   Miejsce: zaraz po linii, która zaczyna się od:
+   .ax-f input[type=checkbox],.ax-modal input[type=checkbox]{width:20px;height:20px;...
+   (nie dodawaj nic z backtickami ani ${ } w tym bloku) */
+ 
+/* ---------- pola wyboru (checkbox): własny wygląd ---------- */
+.ax input[type=checkbox],.ax-modal-bg input[type=checkbox]{-webkit-appearance:none;appearance:none;display:inline-grid;place-content:center;flex:none;width:22px;height:22px;min-height:0;margin:0;padding:0;border:1.5px solid var(--bd2);border-radius:7px;background:var(--bg);cursor:pointer;vertical-align:middle;transition:background .18s,border-color .18s,box-shadow .18s,transform .12s}
+.ax input[type=checkbox]::after,.ax-modal-bg input[type=checkbox]::after{content:"";width:10px;height:5px;margin-top:-2px;border:solid #04110a;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg) scale(0);transition:transform .16s var(--ease)}
+.ax input[type=checkbox]:hover:not(:disabled),.ax-modal-bg input[type=checkbox]:hover:not(:disabled){border-color:rgba(34,229,127,.65)}
+.ax input[type=checkbox]:checked,.ax-modal-bg input[type=checkbox]:checked{background:linear-gradient(135deg,var(--ac),#1fc9a0);border-color:transparent;box-shadow:0 0 12px -2px rgba(34,229,127,.55)}
+.ax input[type=checkbox]:checked::after,.ax-modal-bg input[type=checkbox]:checked::after{transform:rotate(-45deg) scale(1)}
+.ax input[type=checkbox]:active:not(:disabled),.ax-modal-bg input[type=checkbox]:active:not(:disabled){transform:scale(.88)}
+.ax input[type=checkbox]:disabled,.ax-modal-bg input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
+.ax-chk{white-space:nowrap;cursor:pointer;user-select:none;-webkit-user-select:none}
+.ax-modal label.ax-chk{flex-direction:row;align-items:center;gap:9px;color:var(--tx);font-size:14.5px}
+.ax-toolbar>.ax-chk{padding:0 14px;border:1px solid var(--bd);border-radius:11px;background:rgba(148,163,184,.05);transition:border-color .2s,background .2s}
+.ax-toolbar>.ax-chk:hover{border-color:var(--bd2)}
+.ax-toolbar>.ax-chk:has(input:checked){border-color:rgba(34,229,127,.45);background:var(--ac-soft)}
+
 /* ---------- tabele ---------- */
 .ax-tw{overflow-x:auto;max-width:100%}
 .ax-table{width:100%;border-collapse:collapse;font-size:14.5px}
