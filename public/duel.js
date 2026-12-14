@@ -110,7 +110,7 @@ const FACE = '⚀⚁⚂⚃⚄⚅', AV = ['🦊','🐯','🦁','🐼','🐲','�
 const STL = { new: 'NOWE', in_progress: 'W TRAKCIE', resolved: 'ROZWIĄZANE', rejected: 'ODRZUCONE' };
 const app = $('#app');
 // FIX: curGame = id aktualnie otwartego pokoju, showSeq = licznik odpowiedzi (odrzucamy spóźnione).
-let gk = '', lastG = null, live = {}, arenaFor = null, curGame = null, showSeq = 0, failCnt = 0;
+let gk = '', lastG = null, live = {}, arenaFor = null, partyFor = null, partyFoot = '', curGame = null, showSeq = 0, failCnt = 0;
 // misje: każda zakończona bitwa PvP liczy się raz (pamięć także po odświeżeniu strony)
 function countOnce(id, won) {
   if (!window.AstraRetention) return;
@@ -141,7 +141,7 @@ function roundPopup(title, sub, ms, done) {
     else { const c = document.getElementById('roundCnt'); if (c) c.textContent = left; sfx('tick'); }
   }, 1000);
 }
-const stop = () => { if (window.AstraMP) AstraMP.unmount(); hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
+const stop = () => { if (window.AstraMP) AstraMP.unmount(); if (window.AstraParty) { try { AstraParty.unmount(); } catch (_) {} } partyFor = null; partyFoot = ''; hideRound(); seenNo = 0; pauseUntil = 0; curGame = null; showSeq++; arenaFor = null; gk = ''; chatLog = []; chatCleanup(); const rc = document.getElementById('roomChat'); if (rc) rc.remove(); if (window.Arena) { try { Arena.close(); } catch (_) {} } if (ch) { sb.removeChannel(ch); ch = null; } clearInterval(pt); };
 
 function authView(mode = 'login') {
   stop(); friendsStop(); AstraAuth.unwatch(); app.innerHTML = ''; AstraAuth.show(mode);
@@ -300,9 +300,10 @@ function openGame(id) {
   setPresence(); pt = setInterval(() => showGame(id), 2500); // zapasowe odpytywanie, gdy Realtime jest niedostępny
 }
 
-const MODES = { dice_duel: ['🎲', 'Kości'], cards_duel: ['🔢', 'Wyższa karta'], rps_duel: ['✂️', 'Papier, kamień, nożyce'], coin_duel: ['🪙', 'Orzeł czy reszka'], aim_duel: ['🎯', 'Celność'], archery_duel: ['🏹', 'Łucznictwo'], bowling_duel: ['🎳', 'Kręgle'], mines_duel: ['💣', 'Minefield'], bj_duel: ['🃏', 'Blackjack (najbliżej 21)'] };
+const MODES = { dice_duel: ['🎲', 'Kości'], cards_duel: ['🔢', 'Wyższa karta'], rps_duel: ['✂️', 'Papier, kamień, nożyce'], coin_duel: ['🪙', 'Orzeł czy reszka'], aim_duel: ['🎯', 'Celność'], archery_duel: ['🏹', 'Łucznictwo'], bowling_duel: ['🎳', 'Kręgle'], mines_duel: ['💣', 'Minefield'], bj_duel: ['🃏', 'Blackjack (najbliżej 21)'], c4_duel: ['🔴', 'Czwórka'], checkers_duel: ['♟️', 'Warcaby'], ships_duel: ['🚢', 'Statki'], liar_duel: ['🎲', 'Kości oszusta'] };
+const PARTY = { c4_duel: 1, checkers_duel: 1, ships_duel: 1, liar_duel: 1 };
 const PVP = MODES, ARENA_OF = { aim_duel: 'aim', archery_duel: 'archery', bowling_duel: 'bowling', mines_duel: 'mines', bj_duel: 'bj' };
-const poolFor = n => Object.keys(MODES).filter(m => n == 2 || (m != 'rps_duel' && m != 'coin_duel'));
+const poolFor = n => Object.keys(MODES).filter(m => PARTY[m] ? (n == 2 ? true : (n <= 4 && m == 'liar_duel')) : (n == 2 || (m != 'rps_duel' && m != 'coin_duel')));
 const RPS = { r: '✊ Kamień', p: '✋ Papier', s: '✌️ Nożyce' }, COIN = { h: '🦅 Orzeł', t: '🪙 Reszka' };
 const CARD_RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 
@@ -648,6 +649,39 @@ async function showGame(id) {
     }
     liveStrip(g); return;
   }
+  // Gry planszowe i imprezowe (Czwórka, Warcaby, Statki, Kości oszusta): jedna plansza na całą grę, bez przerysowywania.
+  if (PARTY[g.type] && window.AstraParty && (playing || g.status == 'finished') && !meP.left) {
+    const ptok = id + ':' + (g.game_no || 1) + ':' + g.type;
+    if (partyFor !== ptok) {
+      if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
+      partyFor = ptok; partyFoot = ''; gk = '';
+      v.innerHTML = '<div class="card center"><div class="mut" id="ptHead"></div><div id="ptHost"></div><div id="ptFoot"></div></div>';
+      const reload = () => { gk = ''; return showGame(id); };
+      try { AstraParty.mount($('#ptHost'), g.type, { rpc, avH, esc, toast, errMsg, sfx, reload }); } catch (e) { toast('Nie udało się uruchomić gry. Odśwież stronę.', 1); }
+    }
+    const head = $('#ptHead'); if (head) head.textContent = MODES[g.type][0] + ' ' + MODES[g.type][1] + ' · pula ' + g.pot + ' PLN* · kod ' + g.code + ((+g.games || 1) > 1 ? ' · seria best of ' + g.games + ' (gra ' + Math.min(g.game_no || 1, g.games) + '/' + g.games + ': ' + g.players.map(p => p.username + ' ' + ((S.series || {})[p.id] || 0)).join(' – ') + ')' : '');
+    try { AstraParty.update(g); } catch (e) { console.error(e); }
+    const fkey = g.status + ':' + (g.idle ? 1 : 0) + ':' + (S.rematch_id || '') + ':' + (meP.result || '');
+    if (fkey !== partyFoot) {
+      partyFoot = fkey; const ft = $('#ptFoot'); if (ft) {
+        if (g.status == 'finished') {
+          const win = g.players.filter(p => p.result == 'win'), iWon = meP.result == 'win', gain = win.length ? Math.floor(g.pot / win.length) - g.stake : 0;
+          ft.innerHTML = '<h2 class="' + (iWon ? 'win' : 'lose') + '">' + (iWon ? 'Wygrana! +' + gain : 'Przegrana −' + g.stake) + ' PLN*' + (win.length > 1 ? ' (remis, pula dzielona)' : '') + '</h2><p class="mut">Zwycięża: ' + win.map(p => esc(p.username)).join(', ') + '</p><p><button class="btn" id="rm">🔁 ' + (S.rematch_id ? 'Dołącz do rewanżu' : 'Rewanż') + '</button> <button class="btn ghost" id="bk">Wróć do lobby</button></p>';
+        } else ft.innerHTML = '<p><button class="btn ghost" id="lv" data-leave>Opuść grę</button>' + (g.idle ? ' <button class="btn" id="kk">⏱ Wyrzuć nieaktywnych</button>' : '') + '</p>';
+        if ($('#kk')) $('#kk').onclick = async () => { try { await rpc('kick_idle', { p_game: id }); } catch (x) { toast(errMsg(x), 1); } await loadProf(); gk = ''; showGame(id); };
+        if ($('#rm')) $('#rm').onclick = async () => { if (!(await hasFunds(g.stake))) return; try { const r = await rpc('rematch', { p_game: id }); await loadProf(); openGame(r.game_id); } catch (x) { toast(errMsg(x), 1); } };
+        if ($('#bk')) $('#bk').onclick = () => go('play');
+      }
+    }
+    if (g.status == 'finished' && meP.result && g.stake > 0 && !resultShown.has(id) && g.players.some(p => p.result == 'win')) {
+      resultShown.add(id); const winners = g.players.filter(p => p.result == 'win').length;
+      setTimeout(() => { if (curGame === id) showResult(g.stake, meP.result == 'win' ? Math.floor(g.pot / winners) : 0); }, 2600);
+    }
+    if (g.status == 'finished' && meP.result) countOnce(id, meP.result == 'win');
+    if (g.status == 'finished') loadProf();
+    return;
+  }
+  if (partyFor) { if (window.AstraParty) { try { AstraParty.unmount(); } catch (_) {} } partyFor = null; partyFoot = ''; gk = ''; }
   if (arenaFor) { if (window.Arena) { try { Arena.close(); } catch (_) {} } arenaFor = null; }
   const key = JSON.stringify(g) + JSON.stringify(g.players.map(p => COS[p.username]));
   // FIX: jeśli stan pokoju się nie zmienił, ale box zaproszeń nie powstał (wolna sieć, przerwane ładowanie) — dorysuj go.
