@@ -905,7 +905,7 @@ class Stocks extends Table {
     const s = this.s, p = Number(s.price), me = s.me, un = Number(me.units), cost = Number(me.cost);
     const hourAgo = this.ticks.length ? this.ticks[0][2] : p, chg = (p / hourAgo - 1) * 100;
     this.set('mkp', p.toFixed(2)); this.set('mkc', (chg >= 0 ? '▲ +' : '▼ ') + chg.toFixed(2) + '% · ' + Math.max(1, Math.round(this.ticks.length / 60)) + ' min', chg >= 0 ? 'mk-up' : 'mk-dn');
-    const val = Math.floor(un * p * 0.995), pn = val - cost, rz = Number(me.realized), sign = n => (n >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(n))) + ' PLN*';
+    const val = Math.floor(1e7 * Math.log1p(un * p / 1e7) * 0.995), pn = val - cost, rz = Number(me.realized), sign = n => (n >= 0 ? '+' : '−') + fmt(Math.floor(Math.abs(n))) + ' PLN*';
     this.set('eq', fmt(val) + ' PLN*');
     this.set('pn', un > 0 ? sign(pn) + ' (' + (pn >= 0 ? '+' : '') + (pn / cost * 100).toFixed(1) + '%)' : '—', un > 0 ? (pn >= 0 ? 'mk-up' : 'mk-dn') : '');
     this.set('av', un > 0 ? (cost / un).toFixed(2) : '—'); this.set('rz', sign(rz), rz >= 0 ? 'mk-up' : 'mk-dn');
